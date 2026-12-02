@@ -45,10 +45,43 @@ import {
   ArticlePriority,
   ArticleStatus,
   EditorialFactCheckResult,
+  PhotoPlacement,
   ReporterProfile,
 } from '../types';
 import { BnwAiService } from '../services/aiService';
 import { apiClient } from '../services/apiClient';
+
+const PHOTO_PLACEMENT_OPTIONS: Array<{ value: PhotoPlacement; label: string }> = [
+  { value: 'AFTER_HEADLINE', label: 'मुख्य शीर्षक के ठीक नीचे (Default)' },
+  { value: 'ABOVE_HEADLINE', label: 'मुख्य शीर्षक के ऊपर (Banner)' },
+  { value: 'AFTER_SUBHEADING', label: 'उप-शीर्षक के नीचे' },
+  { value: 'AFTER_PARAGRAPH_1', label: 'पहले पैराग्राफ के बाद' },
+  { value: 'AFTER_PARAGRAPH_2', label: 'दूसरे पैराग्राफ के बाद' },
+  { value: 'MID_BODY', label: 'खबर के मध्य में (Mid-Body)' },
+  { value: 'END_GALLERY', label: 'खबर के अंत / गैलरी में' },
+];
+
+export type SourceChannelFilter = 'ALL' | 'RSS' | 'REPORTER' | 'MANUAL';
+
+export function getArticleSourceChannel(art: Partial<ArticleDetail>): 'RSS' | 'REPORTER' | 'MANUAL' {
+  if (
+    art.sourceUrl ||
+    art.sourceFeedUrl ||
+    (art.sourceName && art.sourceName.trim().length > 0) ||
+    (art.sourceAttribution && art.sourceAttribution.includes('वायर')) ||
+    (art.authorRole && art.authorRole.includes('वायर'))
+  ) {
+    return 'RSS';
+  }
+  if (
+    (art.authorId && art.authorId.startsWith('rep-')) ||
+    art.authorRole === 'REPORTER' ||
+    (art.authorRole && art.authorRole.includes('संवाददाता'))
+  ) {
+    return 'REPORTER';
+  }
+  return 'MANUAL';
+}
 
 export interface NewsroomDeskScreenProps {
   pendingArticles: ArticleItem[];
@@ -58,6 +91,8 @@ export interface NewsroomDeskScreenProps {
   districts?: Array<string | { nameHi?: string; nameEn?: string; slug?: string }>;
   currentUser?: { id: string; name: string; role: string };
   initialQueueTab?: QueueTab;
+  initialOpenCreateNew?: boolean;
+  onClearInitialOpenCreateNew?: () => void;
   unifiedReviewMode?: boolean;
   onApproveAndPublish: (
     articleId: string,
@@ -121,6 +156,8 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   districts = ['भोपाल', 'इंदौर', 'ग्वालियर', 'जबलपुर', 'उज्जैन', 'सागर', 'रीवा', 'सतना', 'छिंदवाड़ा', 'विदिशा', 'सीहोर', 'धार'],
   currentUser = { id: 'usr-desk-chief', name: 'मुख्य संपादक (Desk Editor)', role: 'CHIEF_EDITOR' },
   initialQueueTab = 'ALL',
+  initialOpenCreateNew = false,
+  onClearInitialOpenCreateNew,
   unifiedReviewMode = false,
   onApproveAndPublish,
   onRequestRevision,
@@ -160,6 +197,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
 
   // Tab & Filters
   const [activeQueueTab, setActiveQueueTab] = useState<QueueTab>(initialQueueTab);
+  const [filterChannel, setFilterChannel] = useState<SourceChannelFilter>('ALL');
   const [filterDistrict, setFilterDistrict] = useState<string>('ALL');
   const [filterCategory, setFilterCategory] = useState<string>('ALL');
   const [filterPriority, setFilterPriority] = useState<string>('ALL');
@@ -174,12 +212,15 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   // New Story Creation & Advanced Photo States
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [editedFeaturedImage, setEditedFeaturedImage] = useState('');
+  const [featuredPlacement, setFeaturedPlacement] = useState<PhotoPlacement>('AFTER_HEADLINE');
   const [editedImageCaption, setEditedImageCaption] = useState('');
   const [editedImageCredit, setEditedImageCredit] = useState('');
-  const [galleryImages, setGalleryImages] = useState<Array<{ id: string; url: string; caption: string; credit?: string }>>([]);
+  const [galleryImages, setGalleryImages] = useState<Array<{ id: string; url: string; caption: string; credit?: string; placement?: PhotoPlacement }>>([]);
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
   const [newGalleryCaption, setNewGalleryCaption] = useState('');
   const [newGalleryCredit, setNewGalleryCredit] = useState('');
+  const [newGalleryPlacement, setNewGalleryPlacement] = useState<PhotoPlacement>('AFTER_PARAGRAPH_1');
+  const [isSavingQuickPhoto, setIsSavingQuickPhoto] = useState(false);
   const [showAddGalleryModal, setShowAddGalleryModal] = useState(false);
   const [showPresetPicker, setShowPresetPicker] = useState(false);
   const [editedOfficialStatement, setEditedOfficialStatement] = useState('');
@@ -245,8 +286,8 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  // Filter articles based on tab and criteria
-  const filteredArticles = useMemo(() => {
+  // Filter articles based on tab, source channel, and criteria
+  const filteredByTabAndCriteria = useMemo(() => {
     return combinedArticles.filter((art) => {
       // Tab filter
       if (activeQueueTab === 'PENDING_REVIEW' && art.status !== 'PENDING_REVIEW') return false;
@@ -275,6 +316,20 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       return true;
     });
   }, [combinedArticles, activeQueueTab, filterDistrict, filterCategory, filterPriority, searchQuery]);
+
+  const channelCounts = useMemo(() => {
+    const counts: Record<SourceChannelFilter, number> = { ALL: filteredByTabAndCriteria.length, RSS: 0, REPORTER: 0, MANUAL: 0 };
+    filteredByTabAndCriteria.forEach((art) => {
+      const ch = getArticleSourceChannel(art);
+      counts[ch] += 1;
+    });
+    return counts;
+  }, [filteredByTabAndCriteria]);
+
+  const filteredArticles = useMemo(() => {
+    if (filterChannel === 'ALL') return filteredByTabAndCriteria;
+    return filteredByTabAndCriteria.filter((art) => getArticleSourceChannel(art) === filterChannel);
+  }, [filteredByTabAndCriteria, filterChannel]);
 
   // Tab count badges
   const queueCounts = useMemo(() => {
@@ -320,6 +375,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       setEditedPriority(detail.priority || 'NORMAL');
       setIsBreakingTag(Boolean(detail.isBreaking));
       setEditedFeaturedImage(detail.featuredImage || detail.imageUrl || '');
+      setFeaturedPlacement((detail.featuredImagePlacement as PhotoPlacement) || 'AFTER_HEADLINE');
       setEditedImageCaption(detail.imageCaption || '');
       setEditedImageCredit(detail.imageCredit || detail.imageAttribution || '');
       setGalleryImages(
@@ -329,6 +385,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
               url: g.url,
               caption: g.caption || '',
               credit: g.credit || '',
+              placement: (g.placement as PhotoPlacement) || 'END_GALLERY',
             }))
           : []
       );
@@ -363,16 +420,25 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     setEditedSeoDesc('');
     setEditedPriority('NORMAL');
     setIsBreakingTag(false);
-    setEditedFeaturedImage(MP_PHOTO_PRESETS[0].url);
-    setEditedImageCaption('मंत्रालय व प्रशासनिक भवन, भोपाल');
-    setEditedImageCredit('बीएनडब्ल्यू विशेष ब्यूरो');
+    setEditedFeaturedImage('');
+    setFeaturedPlacement('AFTER_HEADLINE');
+    setEditedImageCaption('');
+    setEditedImageCredit('बीएनडब्ल्यू न्यूज़ डेस्क');
     setGalleryImages([]);
     setEditedOfficialStatement('');
     setEditedAuthorName(currentUser?.name || 'मुख्य संपादक');
     setEditedTags('मध्य प्रदेश, ताज़ा खबर');
+    setEditedHashtags('#BreakingNewsWala #MadhyaPradesh');
     setIsEditing(true);
     setFactCheckResult(null);
   };
+
+  useEffect(() => {
+    if (initialOpenCreateNew) {
+      handleStartNewArticle();
+      onClearInitialOpenCreateNew?.();
+    }
+  }, [initialOpenCreateNew]);
 
   const handleCancelNewArticle = () => {
     setIsCreatingNew(false);
@@ -392,6 +458,12 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       return;
     }
 
+    const parsedHashtags = editedHashtags
+      .split(/[\s,]+/)
+      .map((h) => h.trim())
+      .filter(Boolean)
+      .map((h) => (h.startsWith('#') ? h : `#${h}`));
+
     const newId = `desk-${Date.now()}`;
     const newArticlePayload: Partial<ArticleDetail> = {
       id: newId,
@@ -403,8 +475,9 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       categoryName: editedCategory,
       priority: editedPriority,
       isBreaking: isBreakingTag,
-      featuredImage: editedFeaturedImage || MP_PHOTO_PRESETS[0].url,
-      imageUrl: editedFeaturedImage || MP_PHOTO_PRESETS[0].url,
+      featuredImage: editedFeaturedImage || undefined,
+      featuredImagePlacement: featuredPlacement,
+      imageUrl: editedFeaturedImage || undefined,
       imageCaption: editedImageCaption,
       imageCredit: editedImageCredit,
       galleryImages: galleryImages,
@@ -412,6 +485,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       authorName: editedAuthorName || currentUser?.name || 'मुख्य संपादक',
       authorRole: 'DESK_CHIEF',
       tags: editedTags.split(',').map((t) => t.trim()).filter(Boolean),
+      hashtags: parsedHashtags,
       seoTitle: editedSeoTitle || editedTitle,
       seoDescription: editedSeoDesc || editedSubheadline || editedContent.substring(0, 150),
       status: targetStatus as any,
@@ -444,14 +518,35 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     }
   };
 
+  const persistQuickPhotoChange = async (overrides: Partial<ArticleDetail>) => {
+    if (isCreatingNew || !selectedArticle?.id) return;
+    setIsSavingQuickPhoto(true);
+    try {
+      await apiClient.reporter.updateDraft(selectedArticle.id, overrides);
+    } catch {
+      // Non-fatal fallback for offline local state
+    } finally {
+      setIsSavingQuickPhoto(false);
+    }
+  };
+
   const handleFeaturedImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         if (typeof reader.result === 'string') {
-          setEditedFeaturedImage(reader.result);
-          setDeskNotice({ type: 'success', text: `फोटो अपलोड सफल: ${file.name}` });
+          const nextUrl = reader.result;
+          setEditedFeaturedImage(nextUrl);
+          if (!isEditing && !isCreatingNew && selectedArticle?.id) {
+            await persistQuickPhotoChange({
+              featuredImage: nextUrl,
+              imageUrl: nextUrl,
+              featuredImagePlacement: featuredPlacement,
+              imageCaption: editedImageCaption || selectedArticle.imageCaption || file.name,
+            });
+          }
+          setDeskNotice({ type: 'success', text: `मुख्य फ़ोटो अपडेट सफल: ${file.name}` });
         }
       };
       reader.readAsDataURL(file);
@@ -462,44 +557,92 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         if (typeof reader.result === 'string') {
           const newPhoto = {
             id: `gal-${Date.now()}`,
             url: reader.result,
             caption: newGalleryCaption || file.name,
             credit: newGalleryCredit || 'बीएनडब्ल्यू न्यूज़ डेस्क',
+            placement: newGalleryPlacement,
           };
-          setGalleryImages((prev) => [...prev, newPhoto]);
+          const updatedGallery = [...galleryImages, newPhoto];
+          setGalleryImages(updatedGallery);
           setShowAddGalleryModal(false);
           setNewGalleryUrl('');
           setNewGalleryCaption('');
           setNewGalleryCredit('');
-          setDeskNotice({ type: 'success', text: 'अतिरिक्त फोटो गैलरी में जोड़ी गई।' });
+          if (!isEditing && !isCreatingNew && selectedArticle?.id) {
+            await persistQuickPhotoChange({ galleryImages: updatedGallery });
+          }
+          setDeskNotice({ type: 'success', text: 'फ़ोटो व प्लेसमेंट सेटिंग सफलतापूर्वक जोड़ी गई!' });
         }
       };
       reader.readAsDataURL(file);
     }
   };
 
-  const handleAddGalleryUrl = () => {
+  const handleAddGalleryUrl = async () => {
     if (!newGalleryUrl.trim()) return;
     const newPhoto = {
       id: `gal-${Date.now()}`,
       url: newGalleryUrl.trim(),
       caption: newGalleryCaption.trim() || 'ग्राउंड फोटो',
       credit: newGalleryCredit.trim() || 'बीएनडब्ल्यू न्यूज़ डेस्क',
+      placement: newGalleryPlacement,
     };
-    setGalleryImages((prev) => [...prev, newPhoto]);
+    const updatedGallery = [...galleryImages, newPhoto];
+    setGalleryImages(updatedGallery);
     setShowAddGalleryModal(false);
     setNewGalleryUrl('');
     setNewGalleryCaption('');
     setNewGalleryCredit('');
-    setDeskNotice({ type: 'success', text: 'अतिरिक्त फोटो गैलरी में जोड़ी गई।' });
+    if (!isEditing && !isCreatingNew && selectedArticle?.id) {
+      await persistQuickPhotoChange({ galleryImages: updatedGallery });
+    }
+    setDeskNotice({ type: 'success', text: 'अतिरिक्त फोटो व स्थान सेटिंग जोड़ी गई।' });
   };
 
-  const handleRemoveGalleryPhoto = (id: string) => {
-    setGalleryImages((prev) => prev.filter((p) => p.id !== id));
+  const handleUpdateGalleryPlacement = async (id: string, placement: PhotoPlacement) => {
+    const next = galleryImages.map((g) => (g.id === id ? { ...g, placement } : g));
+    setGalleryImages(next);
+    if (!isEditing && !isCreatingNew && selectedArticle?.id) {
+      await persistQuickPhotoChange({ galleryImages: next });
+    }
+    setDeskNotice({ type: 'success', text: 'फ़ोटो का स्थान अपडेट किया गया!' });
+  };
+
+  const handleRemoveGalleryPhoto = async (id: string) => {
+    const next = galleryImages.filter((p) => p.id !== id);
+    setGalleryImages(next);
+    if (!isEditing && !isCreatingNew && selectedArticle?.id) {
+      await persistQuickPhotoChange({ galleryImages: next });
+    }
+  };
+
+  const insertInlineImageMarker = (
+    url: string,
+    caption: string = 'संबंधित समाचार दृश्य',
+    placement: PhotoPlacement = 'MID_BODY',
+    credit: string = ''
+  ) => {
+    if (!url) return;
+    if (!isEditing && !isCreatingNew) setIsEditing(true);
+    const marker = `\n\n[INLINE_IMAGE:${url}|${caption}|${placement}|${credit}]\n\n`;
+    const textarea = document.getElementById('newsroom-content-editor') as HTMLTextAreaElement | null;
+    if (!textarea) {
+      setEditedContent((prev) => `${prev}${marker}`.trim());
+      setDeskNotice({ type: 'success', text: 'फ़ोटो समाचार टेक्स्ट में जुड़ गई!' });
+      return;
+    }
+    const start = textarea.selectionStart ?? editedContent.length;
+    const end = textarea.selectionEnd ?? editedContent.length;
+    const nextContent = editedContent.substring(0, start) + marker + editedContent.substring(end);
+    setEditedContent(nextContent);
+    setDeskNotice({ type: 'success', text: 'फ़ोटो टेक्स्ट में चयनित स्थान पर जोड़ दी गई!' });
+    setTimeout(() => {
+      textarea.focus();
+    }, 50);
   };
 
   const insertFormatting = (prefix: string, suffix: string = '') => {
@@ -671,6 +814,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       districtName: editedDistrict,
       categoryName: editedCategory,
       featuredImage: editedFeaturedImage,
+      featuredImagePlacement: featuredPlacement,
       imageUrl: editedFeaturedImage,
       imageCaption: editedImageCaption,
       imageCredit: editedImageCredit,
@@ -897,6 +1041,42 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
               );
             })}
           </div>
+
+          {/* Source Origin Channel Separation Tabs: RSS Links vs Reporters vs Admin Manual */}
+          <div className="flex flex-wrap items-center gap-1.5 py-2 border-t border-slate-100 text-[11px] font-bold">
+            <span className="text-slate-500 mr-1">स्रोत चैनल:</span>
+            {(
+              [
+                { key: 'ALL', label: '🌐 सभी स्रोत' },
+                { key: 'RSS', label: '📡 RSS / वेब लिंक खबरें' },
+                { key: 'REPORTER', label: '🎙️ रिपोर्टर / संवाददाता खबरें' },
+                { key: 'MANUAL', label: '✍️ एडमिन / मैनुअल' },
+              ] as const
+            ).map(({ key, label }) => {
+              const active = filterChannel === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilterChannel(key)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[#ED1727] border-[#ED1727] text-white shadow-xs'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <span>{label}</span>
+                  <span
+                    className={`text-[10px] px-1.5 rounded-full font-black ${
+                      active ? 'bg-white/25 text-white' : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {channelCounts[key] || 0}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -1023,10 +1203,32 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1 text-[11px] mb-1.5">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
                             {art.districtName || 'मध्य प्रदेश'}
                           </span>
+                          {(() => {
+                            const ch = getArticleSourceChannel(art);
+                            if (ch === 'RSS') {
+                              return (
+                                <span className="font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded text-[10px]">
+                                  📡 RSS
+                                </span>
+                              );
+                            }
+                            if (ch === 'REPORTER') {
+                              return (
+                                <span className="font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-[10px]">
+                                  🎙️ रिपोर्टर
+                                </span>
+                              );
+                            }
+                            return (
+                              <span className="font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded text-[10px]">
+                                ✍️ मैनुअल
+                              </span>
+                            );
+                          })()}
                           {renderPriorityBadge(art.priority)}
                         </div>
                         {renderStatusBadge(art.status)}
@@ -1348,46 +1550,57 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                     </div>
                   )}
 
-                  {/* Photo Management Section (Featured Image + Multiple Photo Gallery) */}
+                  {/* Photo Management Section (Featured Image + Multiple Photo Gallery — Enabled in Both Holding View & Edit Mode) */}
                   <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <ImageIcon className="w-4 h-4 text-red-600" />
                         <h4 className="text-xs font-bold text-slate-800">
-                          फोटो प्रबंधन (Featured Photo & Gallery)
+                          फोटो प्रबंधन व प्लेसमेंट (Featured Photo, Inline Placement & Gallery)
                         </h4>
+                        {isSavingQuickPhoto && (
+                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                            सहेजा जा रहा है...
+                          </span>
+                        )}
                       </div>
-                      {(isEditing || isCreatingNew) && (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setShowPresetPicker(!showPresetPicker)}
-                            className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 px-2 py-1 bg-indigo-50 border border-indigo-200 rounded-md"
-                          >
-                            <Layers className="w-3.5 h-3.5" />
-                            <span>म.प्र. प्रेस लाइब्रेरी</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => featuredFileInputRef.current?.click()}
-                            className="text-[11px] font-bold text-slate-700 hover:text-slate-900 flex items-center gap-1 px-2.5 py-1 bg-white border border-slate-300 rounded-md shadow-2xs"
-                          >
-                            <Upload className="w-3.5 h-3.5 text-blue-600" />
-                            <span>फ़ोटो अपलोड</span>
-                          </button>
-                          <input
-                            type="file"
-                            ref={featuredFileInputRef}
-                            accept="image/*"
-                            onChange={handleFeaturedImageUpload}
-                            className="hidden"
-                          />
-                        </div>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowPresetPicker(!showPresetPicker)}
+                          className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 px-2 py-1 bg-indigo-50 border border-indigo-200 rounded-md cursor-pointer"
+                        >
+                          <Layers className="w-3.5 h-3.5" />
+                          <span>म.प्र. प्रेस लाइब्रेरी</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => featuredFileInputRef.current?.click()}
+                          className="text-[11px] font-bold text-slate-700 hover:text-slate-900 flex items-center gap-1 px-2.5 py-1 bg-white border border-slate-300 rounded-md shadow-2xs cursor-pointer"
+                        >
+                          <Upload className="w-3.5 h-3.5 text-blue-600" />
+                          <span>{editedFeaturedImage ? 'कवर फ़ोटो बदलें' : 'कवर फ़ोटो जोड़ें'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddGalleryModal(true)}
+                          className="text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 flex items-center gap-1 px-2.5 py-1 rounded-md shadow-2xs cursor-pointer"
+                        >
+                          <PlusCircle className="w-3.5 h-3.5" />
+                          <span>+ इनलाइन / गैलरी फ़ोटो</span>
+                        </button>
+                        <input
+                          type="file"
+                          ref={featuredFileInputRef}
+                          accept="image/*"
+                          onChange={handleFeaturedImageUpload}
+                          className="hidden"
+                        />
+                      </div>
                     </div>
 
-                    {/* MP Photo Presets Drawer if toggled */}
-                    {showPresetPicker && (isEditing || isCreatingNew) && (
+                    {/* MP Photo Presets Drawer (Available in Holding View & Edit Mode) */}
+                    {showPresetPicker && (
                       <div className="p-3 bg-white border border-indigo-200 rounded-xl space-y-2">
                         <div className="flex items-center justify-between text-xs font-bold text-indigo-950">
                           <span>मध्य प्रदेश प्रेस फोटो लाइब्रेरी (8 थीम्स)</span>
@@ -1403,11 +1616,20 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           {MP_PHOTO_PRESETS.map((preset, idx) => (
                             <div
                               key={idx}
-                              onClick={() => {
+                              onClick={async () => {
                                 setEditedFeaturedImage(preset.url);
                                 setEditedImageCaption(preset.label);
                                 setEditedImageCredit(preset.credit);
                                 setShowPresetPicker(false);
+                                if (!isEditing && !isCreatingNew && selectedArticle?.id) {
+                                  await persistQuickPhotoChange({
+                                    featuredImage: preset.url,
+                                    imageUrl: preset.url,
+                                    featuredImagePlacement: featuredPlacement,
+                                    imageCaption: preset.label,
+                                    imageCredit: preset.credit,
+                                  });
+                                }
                                 setDeskNotice({ type: 'success', text: `फोटो चुनी गई: ${preset.label}` });
                               }}
                               className="group border border-slate-200 hover:border-indigo-500 rounded-lg overflow-hidden cursor-pointer transition-all bg-slate-50 hover:bg-indigo-50/30"
@@ -1426,7 +1648,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                       </div>
                     )}
 
-                    {/* Featured Image Display or Edit */}
+                    {/* Featured Image Display + Placement Control */}
                     {(isEditing || isCreatingNew) ? (
                       <div className="space-y-2.5">
                         <div className="flex flex-col sm:flex-row gap-2">
@@ -1437,6 +1659,18 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                             placeholder="मुख्य फोटो का वेब URL दर्ज करें (https://...)"
                             className="flex-1 text-xs p-2 border border-slate-300 rounded-lg bg-white"
                           />
+                          <select
+                            value={featuredPlacement}
+                            onChange={(e) => setFeaturedPlacement(e.target.value as PhotoPlacement)}
+                            title="मुख्य फोटो खबर में किस स्थान पर दिखे"
+                            className="text-xs p-2 border border-indigo-300 rounded-lg bg-indigo-50 font-bold text-indigo-950"
+                          >
+                            {PHOTO_PLACEMENT_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                📍 {opt.label}
+                              </option>
+                            ))}
+                          </select>
                         </div>
 
                         {editedFeaturedImage && (
@@ -1447,7 +1681,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                               className="w-full h-48 sm:h-56 object-cover"
                             />
                             <div className="absolute top-2 right-2 bg-slate-900/80 text-white text-[10px] px-2 py-0.5 rounded backdrop-blur-xs font-semibold">
-                              मुख्य फोटो
+                              मुख्य फोटो • {PHOTO_PLACEMENT_OPTIONS.find((o) => o.value === featuredPlacement)?.label}
                             </div>
                           </div>
                         )}
@@ -1507,6 +1741,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                                               url: imgUrl,
                                               caption: selectedArticle?.sourceName || 'मूल वेबसाइट फ़ोटो',
                                               credit: selectedArticle?.sourceName || 'वेब स्रोत',
+                                              placement: 'AFTER_PARAGRAPH_1',
                                             },
                                           ]);
                                         }
@@ -1523,78 +1758,144 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                         )}
                       </div>
                     ) : (
-                      (editedFeaturedImage || selectedArticle?.featuredImage) && (
-                        <div className="rounded-xl overflow-hidden border border-slate-200">
-                          <img
-                            src={editedFeaturedImage || selectedArticle?.featuredImage}
-                            alt="ग्राउंड फोटो"
-                            className="w-full h-48 sm:h-56 object-cover"
-                          />
-                          {(editedImageCaption || selectedArticle?.imageCaption || editedImageCredit || selectedArticle?.imageCredit) && (
-                            <div className="text-[11px] text-slate-600 bg-slate-50 p-2 border-t border-slate-200 flex items-center justify-between">
-                              <span>{editedImageCaption || selectedArticle?.imageCaption}</span>
-                              {(editedImageCredit || selectedArticle?.imageCredit) && (
-                                <span className="text-slate-400">
-                                  फोटो साभार: {editedImageCredit || selectedArticle?.imageCredit}
-                                </span>
-                              )}
+                      <div className="space-y-2.5">
+                        {(editedFeaturedImage || selectedArticle?.featuredImage) ? (
+                          <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
+                            <img
+                              src={editedFeaturedImage || selectedArticle?.featuredImage}
+                              alt="ग्राउंड फोटो"
+                              className="w-full h-48 sm:h-56 object-cover"
+                            />
+                            <div className="text-[11px] text-slate-700 bg-slate-50 p-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="truncate">{editedImageCaption || selectedArticle?.imageCaption || 'मुख्य समाचार फ़ोटो'}</span>
+                                {(editedImageCredit || selectedArticle?.imageCredit) && (
+                                  <span className="text-slate-400 shrink-0">
+                                    • साभार: {editedImageCredit || selectedArticle?.imageCredit}
+                                  </span>
+                                )}
+                              </div>
+                              <select
+                                value={featuredPlacement}
+                                onChange={async (e) => {
+                                  const nextPlace = e.target.value as PhotoPlacement;
+                                  setFeaturedPlacement(nextPlace);
+                                  await persistQuickPhotoChange({ featuredImagePlacement: nextPlace });
+                                  setDeskNotice({ type: 'success', text: 'मुख्य फ़ोटो स्थान अपडेट कर दिया गया!' });
+                                }}
+                                className="text-[11px] px-2 py-1 border border-indigo-200 rounded bg-white font-bold text-indigo-900"
+                              >
+                                {PHOTO_PLACEMENT_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    📍 {opt.label}
+                                  </option>
+                                ))}
+                              </select>
                             </div>
-                          )}
-                        </div>
-                      )
+                          </div>
+                        ) : (
+                          <div className="p-4 bg-white border border-dashed border-amber-300 rounded-xl text-center space-y-2">
+                            <p className="text-xs font-bold text-amber-800">
+                              इस लंबित / होल्डिंग खबर में अभी कोई कवर फ़ोटो नहीं जुड़ी है।
+                            </p>
+                            <div className="flex flex-wrap items-center justify-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => featuredFileInputRef.current?.click()}
+                                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg cursor-pointer"
+                              >
+                                📷 अभी फ़ोटो अपलोड करें
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setShowAddGalleryModal(true)}
+                                className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg cursor-pointer"
+                              >
+                                🔗 URL से फ़ोटो जोड़ें
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
 
-                    {/* Multiple Photo Gallery Section */}
+                    {/* Multiple Photo Gallery Section with Placement Selection (Works in Holding View & Edit Mode) */}
                     <div className="pt-2 border-t border-slate-200 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                           <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
-                          <span>अतिरिक्त फोटो गैलरी ({galleryImages.length})</span>
+                          <span>अतिरिक्त / इनलाइन फोटो सेटअप ({galleryImages.length})</span>
                         </span>
-                        {(isEditing || isCreatingNew) && (
-                          <button
-                            type="button"
-                            onClick={() => setShowAddGalleryModal(true)}
-                            className="text-[11px] font-bold text-red-600 hover:text-red-700 flex items-center gap-1"
-                          >
-                            <PlusCircle className="w-3.5 h-3.5" />
-                            <span>+ फोटो जोड़ें</span>
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setShowAddGalleryModal(true)}
+                          className="text-[11px] font-bold text-red-600 hover:text-red-700 flex items-center gap-1 cursor-pointer"
+                        >
+                          <PlusCircle className="w-3.5 h-3.5" />
+                          <span>+ नई फ़ोटो जोड़ें</span>
+                        </button>
                       </div>
 
                       {galleryImages.length > 0 ? (
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
                           {galleryImages.map((img) => (
                             <div
                               key={img.id}
-                              className="relative group rounded-lg overflow-hidden border border-slate-200 bg-white"
+                              className="relative group rounded-xl overflow-hidden border border-slate-200 bg-white flex flex-col"
                             >
                               <img
                                 src={img.url}
                                 alt={img.caption || 'गैलरी फोटो'}
-                                className="w-full h-20 object-cover"
+                                className="w-full h-24 object-cover"
                               />
-                              {(isEditing || isCreatingNew) && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveGalleryPhoto(img.id)}
+                                title="फोटो हटाएं"
+                                className="absolute top-1.5 right-1.5 bg-red-600/90 text-white rounded-full p-1 hover:bg-red-700 shadow-xs cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                              <div className="p-2 space-y-1.5 bg-slate-50 border-t border-slate-100 flex-1 flex flex-col justify-between">
+                                {img.caption && (
+                                  <p className="text-[10px] font-semibold text-slate-700 truncate">
+                                    {img.caption}
+                                  </p>
+                                )}
+                                <select
+                                  value={img.placement || 'END_GALLERY'}
+                                  onChange={(e) =>
+                                    handleUpdateGalleryPlacement(img.id, e.target.value as PhotoPlacement)
+                                  }
+                                  className="w-full text-[10px] p-1 border border-slate-300 rounded bg-white font-bold text-slate-800"
+                                >
+                                  {PHOTO_PLACEMENT_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      📍 {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
                                 <button
                                   type="button"
-                                  onClick={() => handleRemoveGalleryPhoto(img.id)}
-                                  className="absolute top-1 right-1 bg-red-600 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-700"
+                                  onClick={() =>
+                                    insertInlineImageMarker(
+                                      img.url,
+                                      img.caption || 'संबंधित दृश्य',
+                                      img.placement || 'MID_BODY',
+                                      img.credit || ''
+                                    )
+                                  }
+                                  className="w-full py-1 px-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-bold cursor-pointer"
                                 >
-                                  <Trash2 className="w-3 h-3" />
+                                  📝 टेक्स्ट में यहां डालें
                                 </button>
-                              )}
-                              {img.caption && (
-                                <p className="text-[10px] text-slate-600 p-1 truncate bg-slate-50 border-t border-slate-100">
-                                  {img.caption}
-                                </p>
-                              )}
+                              </div>
                             </div>
                           ))}
                         </div>
                       ) : (
-                        <p className="text-[11px] text-slate-400 italic">
-                          कोई अतिरिक्त फोटो नहीं जोड़ी गई है। खबर में कई तस्वीरें शामिल करने हेतु '+ फोटो जोड़ें' पर क्लिक करें।
+                        <p className="text-[11px] text-slate-500 italic">
+                          खबर के शीर्षक, उप-शीर्षक या पैराग्राफ के बीच में फोटो सेट करने हेतु "+ इनलाइन / गैलरी फ़ोटो" पर क्लिक करें।
                         </p>
                       )}
                     </div>
@@ -1663,6 +1964,15 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                             title="प्रशासनिक बयान बॉक्स"
                           >
                             + प्रशासनिक बयान
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowAddGalleryModal(true)}
+                            className="px-2 py-0.5 bg-red-50 border border-red-200 rounded font-bold text-[11px] text-red-700 hover:bg-red-100 flex items-center gap-1"
+                            title="टेक्स्ट के बीच इनलाइन फ़ोटो जोड़ें"
+                          >
+                            <ImageIcon className="w-3 h-3" />
+                            <span>+ इनलाइन फ़ोटो डालें</span>
                           </button>
                         </div>
 
@@ -2563,6 +2873,23 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                   placeholder="उदा. बीएनडब्ल्यू ब्यूरो"
                   className="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  खबर में फोटो का स्थान (Photo Placement):
+                </label>
+                <select
+                  value={newGalleryPlacement}
+                  onChange={(e) => setNewGalleryPlacement(e.target.value as PhotoPlacement)}
+                  className="w-full text-xs p-2 border border-indigo-300 rounded-lg bg-indigo-50/40 font-bold text-slate-800"
+                >
+                  {PHOTO_PLACEMENT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      📍 {opt.label}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 

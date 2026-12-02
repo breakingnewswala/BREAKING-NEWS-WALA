@@ -36,6 +36,7 @@ import {
   INITIAL_EPAPER_TEMPLATES,
   INITIAL_HEADER_TEMPLATES,
   parseNormalizedTimestamp,
+  isDemoSeedEnabled,
 } from './adapter.js';
 import { validateTemplate, BROADSHEET_CONSTANTS as TEMPLATE_CONSTANTS } from '../epaper/templateValidator.js';
 import { BroadsheetAdManager, ALL_SUPPORTED_SLOTS, BROADSHEET_RATE_CARDS } from '../monetization/epaperAds.js';
@@ -454,6 +455,9 @@ export class FirestoreAdapter {
       article.featuredImage = img;
       article.imageUrl = img;
     }
+    if (payload.featuredImagePlacement !== undefined) {
+      article.featuredImagePlacement = payload.featuredImagePlacement;
+    }
     if (payload.imageCaption !== undefined) article.imageCaption = payload.imageCaption;
     if (payload.imageCredit !== undefined || payload.imageAttribution !== undefined) {
       const credit = payload.imageCredit !== undefined ? payload.imageCredit : payload.imageAttribution;
@@ -474,6 +478,7 @@ export class FirestoreAdapter {
   }
 
   _seedBaselineCollections() {
+    const seedDemo = isDemoSeedEnabled();
     // 1. Categories
     const catMap = this._collections.get('categories');
     INITIAL_CATEGORIES.forEach((c) => catMap.set(c.id, { ...c, name: c.name || c.nameHi }));
@@ -482,21 +487,29 @@ export class FirestoreAdapter {
     const distMap = this._collections.get('districts');
     INITIAL_DISTRICTS.forEach((d) => distMap.set(d.id, { ...d, name: d.name || d.nameHi, level: 'district' }));
 
-    // 3. Reporters & Profiles
+    // 3. Reporters & Profiles (Demo seed only in test mode)
     const repMap = this._collections.get('reporterProfiles');
-    INITIAL_REPORTERS.forEach((r) => repMap.set(r.id, { ...r }));
+    if (seedDemo) {
+      INITIAL_REPORTERS.forEach((r) => repMap.set(r.id, { ...r }));
+    }
 
-    // 4. Articles
+    // 4. Articles (Demo seed only in test mode)
     const artMap = this._collections.get('newsArticles');
-    INITIAL_ARTICLES.forEach((a) => artMap.set(a.id, { ...a, version: a.version || 1 }));
+    if (seedDemo) {
+      INITIAL_ARTICLES.forEach((a) => artMap.set(a.id, { ...a, version: a.version || 1 }));
+    }
 
-    // 5. Tickers
+    // 5. Tickers (Demo seed only in test mode)
     const tickMap = this._collections.get('tickers');
-    INITIAL_TICKERS.forEach((t) => tickMap.set(t.id, { ...t }));
+    if (seedDemo) {
+      INITIAL_TICKERS.forEach((t) => tickMap.set(t.id, { ...t }));
+    }
 
-    // 6. Ads
+    // 6. Ads (Demo seed only in test mode)
     const adMap = this._collections.get('advertisements');
-    INITIAL_ADS.forEach((ad) => adMap.set(ad.id, { ...ad }));
+    if (seedDemo) {
+      INITIAL_ADS.forEach((ad) => adMap.set(ad.id, { ...ad }));
+    }
 
     // 7. Users
     const userMap = this._collections.get('users');
@@ -535,15 +548,15 @@ export class FirestoreAdapter {
       CANONICAL_SEED_PROVIDERS.forEach((p) => provMap.set(p.id, { ...p }));
     }
 
-    // 13. News Sources
+    // 13. News Sources (Demo seed only in test mode)
     const srcMap = this._collections.get('newsSources');
-    if (Array.isArray(INITIAL_NEWS_SOURCES)) {
+    if (seedDemo && Array.isArray(INITIAL_NEWS_SOURCES)) {
       INITIAL_NEWS_SOURCES.forEach((s) => srcMap.set(s.id, { ...s }));
     }
 
-    // 14. Social Accounts
+    // 14. Social Accounts (Demo seed only in test mode)
     const socMap = this._collections.get('socialAccounts');
-    if (Array.isArray(INITIAL_SOCIAL_ACCOUNTS)) {
+    if (seedDemo && Array.isArray(INITIAL_SOCIAL_ACCOUNTS)) {
       INITIAL_SOCIAL_ACCOUNTS.forEach((a) => socMap.set(a.id, { ...a }));
     }
 
@@ -553,9 +566,9 @@ export class FirestoreAdapter {
       INITIAL_WHATSAPP_TEMPLATES.forEach((t) => waTmplMap.set(t.id, { ...t }));
     }
 
-    // 16. WhatsApp Subscribers
+    // 16. WhatsApp Subscribers (Demo seed only in test mode)
     const waSubMap = this._collections.get('whatsappSubscribers');
-    if (Array.isArray(INITIAL_WHATSAPP_SUBSCRIBERS)) {
+    if (seedDemo && Array.isArray(INITIAL_WHATSAPP_SUBSCRIBERS)) {
       INITIAL_WHATSAPP_SUBSCRIBERS.forEach((s) => waSubMap.set(s.phoneNumber, { ...s }));
     }
 
@@ -565,15 +578,15 @@ export class FirestoreAdapter {
       CANONICAL_SUBSCRIPTION_PLANS.forEach((p) => planMap.set(p.id, { ...p }));
     }
 
-    // 18. Advertisers
+    // 18. Advertisers (Demo seed only in test mode)
     const advMap = this._collections.get('advertisers');
-    if (Array.isArray(CANONICAL_SEED_ADVERTISERS)) {
+    if (seedDemo && Array.isArray(CANONICAL_SEED_ADVERTISERS)) {
       CANONICAL_SEED_ADVERTISERS.forEach((a) => advMap.set(a.id, { ...a }));
     }
 
-    // 19. Campaigns
+    // 19. Campaigns (Demo seed only in test mode)
     const cmpMap = this._collections.get('campaigns');
-    if (Array.isArray(CANONICAL_SEED_CAMPAIGNS)) {
+    if (seedDemo && Array.isArray(CANONICAL_SEED_CAMPAIGNS)) {
       CANONICAL_SEED_CAMPAIGNS.forEach((c) => cmpMap.set(c.id, { ...c }));
     }
 
@@ -3192,9 +3205,13 @@ export class FirestoreAdapter {
     const pagesMap = this._collections.get('epaperPages');
     const publicationDate = editionData.publicationDate || new Date().toISOString().split('T')[0];
     const rawType = editionData.editionType ? String(editionData.editionType).trim().toUpperCase() : 'DAILY';
-    const editionType = rawType === 'SPECIAL' ? 'SPECIAL' : 'DAILY';
-    // Backend Invariant: Daily Edition strictly 12 pages (P1–P12); Special Edition 1-48 pages
-    const totalPages = editionType === 'DAILY' ? 12 : Math.min(48, Math.max(1, parseInt(editionData.totalPages || '4', 10)));
+    const editionType = rawType === 'SPECIAL' ? 'SPECIAL' : rawType === 'QUICK_DIGITAL' ? 'QUICK_DIGITAL' : 'DAILY';
+    // Backend Invariant: Daily strictly 12 pages; Quick Digital 1-24 pages; Special 1-48 pages
+    const totalPages = editionType === 'DAILY'
+      ? 12
+      : editionType === 'QUICK_DIGITAL'
+      ? Math.min(24, Math.max(1, parseInt(editionData.totalPages || '4', 10)))
+      : Math.min(48, Math.max(1, parseInt(editionData.totalPages || '4', 10)));
     const districtId = editionData.districtId || 'dist-bhopal';
     const distSlug = districtId.replace(/^dist-/, '').toUpperCase();
     const cleanDate = publicationDate.replace(/-/g, '');
@@ -3235,13 +3252,57 @@ export class FirestoreAdapter {
     const innerFtr = findRoleTemplate('FOOTER', 'INNER_PAGES', 'ftr-inner-02');
     const lastFtr = findRoleTemplate('FOOTER', 'LAST_PAGE', 'ftr-last-03') || innerFtr;
 
+    const autoPack = editionType === 'QUICK_DIGITAL' && editionData.autoPopulatePublished !== false;
+    const artMap = this._collections.get('newsArticles');
+    const liveStoriesPool = autoPack && artMap
+      ? Array.from(artMap.values())
+          .filter((a) => a.status === 'PUBLISHED')
+          .sort((a, b) => new Date(b.publishedAt || b.createdAt || 0).getTime() - new Date(a.publishedAt || a.createdAt || 0).getTime())
+      : [];
+    let storyCursor = 0;
+
+    const buildQuickPageElements = (pageIdx) => {
+      if (!autoPack || liveStoriesPool.length === 0) return [];
+      const slots = [
+        { x: 32, y: pageIdx === 1 ? 148 : 112, width: 528, height: 390, colSpan: 5, role: 'LEAD' },
+        { x: 572, y: pageIdx === 1 ? 148 : 112, width: 328, height: 390, colSpan: 3, role: 'SECOND_LEAD' },
+        { x: 32, y: pageIdx === 1 ? 554 : 518, width: 280, height: 390, colSpan: 3, role: 'ANCHOR' },
+        { x: 324, y: pageIdx === 1 ? 554 : 518, width: 280, height: 390, colSpan: 3, role: 'BRIEF' },
+        { x: 616, y: pageIdx === 1 ? 554 : 518, width: 284, height: 390, colSpan: 2, role: 'BRIEF' },
+      ];
+      const pageEls = [];
+      for (const slot of slots) {
+        if (storyCursor >= liveStoriesPool.length) break;
+        const art = liveStoriesPool[storyCursor++];
+        const imgUrl = art.featuredImage || art.imageUrl || '';
+        pageEls.push({
+          id: `qd-el-${editionId}-p${pageIdx}-${storyCursor}`,
+          elementType: 'STORY',
+          articleId: art.id,
+          bounds: { x: slot.x, y: slot.y, width: slot.width, height: slot.height },
+          colSpan: slot.colSpan,
+          customHeadline: art.title || 'प्रमुख समाचार',
+          customSubheadline: art.subheadline || art.summary || '',
+          customBodyText: art.content || art.summary || '',
+          byline: `${art.districtName || 'मध्य प्रदेश'} | ${art.authorName || 'बीएनडब्ल्यू डेस्क'}`,
+          imageUrl: imgUrl || undefined,
+          imageCaption: art.imageCaption || '',
+          photoCredit: art.imageCredit || art.sourceName || 'बीएनडब्ल्यू ब्यूरो',
+          objectFit: 'cover',
+          role: slot.role,
+          zIndex: 2,
+        });
+      }
+      return pageEls;
+    };
+
     const pages = [];
     const pageIds = [];
     for (let i = 1; i <= totalPages; i++) {
       const preset = pageCanonicalSections[i - 1] || {
         pageNumber: i,
         sectionType: 'SPECIAL',
-        pageTitle: `पृष्ठ ${i} (विशेष)`,
+        pageTitle: `पृष्ठ ${i} (${editionType === 'QUICK_DIGITAL' ? 'क्विक डिजिटल' : 'विशेष'})`,
         gridColumns: 8,
         templateId: undefined,
       };
@@ -3262,7 +3323,7 @@ export class FirestoreAdapter {
         footerTemplateId: roleFooter?.id,
         customFooterConfig: roleFooter ? JSON.parse(JSON.stringify(roleFooter)) : undefined,
         gridColumns: preset.gridColumns,
-        elements: [],
+        elements: buildQuickPageElements(i),
         version: 1,
         createdAt: now,
         updatedAt: now,

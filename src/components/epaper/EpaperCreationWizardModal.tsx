@@ -51,6 +51,7 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
   const [editionDescription, setEditionDescription] = useState<string>('');
   const [totalPages, setTotalPages] = useState<number>(12);
   const [specialTheme, setSpecialTheme] = useState<string>('');
+  const [autoPopulatePublished, setAutoPopulatePublished] = useState<boolean>(true);
 
   // Filtered districts based on selected division
   const filteredDistricts = districts.filter((d) => {
@@ -64,11 +65,17 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
     const distName = distObj?.nameHi || distObj?.nameEn || 'भोपाल';
     const distSlug = (distObj?.nameEn || 'bhopal').toLowerCase().replace(/[^a-z0-9]/g, '-');
     const dateSlug = publicationDate || 'date';
-    const typeSlug = editionType === 'DAILY' ? 'daily' : 'special';
+    const typeSlug =
+      editionType === 'DAILY' ? 'daily' : editionType === 'QUICK_DIGITAL' ? 'quick-digital' : 'special';
 
     if (editionType === 'DAILY') {
       setEditionTitle(`${distName} मुख्य संस्करण - दैनिक ई-पेपर`);
       setTotalPages(12);
+    } else if (editionType === 'QUICK_DIGITAL') {
+      setEditionTitle(`${distName} क्विक डिजिटल ई-पेपर संस्करण`);
+      if (totalPages === 12 || totalPages > 24) {
+        setTotalPages(4);
+      }
     } else {
       const themeSuffix = specialTheme ? ` (${specialTheme})` : ' विशेषांक';
       setEditionTitle(`${distName} विशेष परिशिष्ट${themeSuffix}`);
@@ -141,6 +148,7 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
       language: editionLanguage,
       description: editionDescription.trim() || undefined,
       totalPages: finalPages,
+      autoPopulatePublished: editionType === 'QUICK_DIGITAL' ? autoPopulatePublished : undefined,
       status: 'DRAFT' as const,
     };
 
@@ -158,7 +166,7 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <div className="flex items-center gap-2.5">
@@ -206,52 +214,138 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
                     📐 मानक ब्रॉडशीट आयाम: 32.9 × 52.0 सेमी (Broadsheet)
                   </span>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div
                     onClick={() => {
                       setEditionType('DAILY');
                       setTotalPages(12);
                     }}
-                    className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
                       editionType === 'DAILY'
                         ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-100'
                         : 'border-slate-200 hover:border-slate-300'
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center justify-between gap-1 mb-1">
                       <span className="text-sm font-bold text-slate-900">दैनिक ब्रॉडशीट (Daily Edition)</span>
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
-                        ठीक 12 पृष्ठ अनिवार्य
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 shrink-0">
+                        12 पृष्ठ
                       </span>
                     </div>
                     <p className="text-xs text-slate-600">
-                      मानक 12-पृष्ठीय ब्रॉडशीट समाचार पत्र (32.9 × 52.0 सेमी)। राज्य व जिला समाचारों हेतु स्थिर 12-पृष्ठ संरचना।
+                      मानक 12-पृष्ठीय ब्रॉडशीट समाचार पत्र (32.9 × 52.0 सेमी)। राज्य व जिला समाचारों हेतु स्थिर संरचना।
                     </p>
                   </div>
 
                   <div
                     onClick={() => {
                       setEditionType('SPECIAL');
-                      if (totalPages === 12) setTotalPages(8);
+                      if (totalPages === 12 || totalPages === 4) setTotalPages(8);
                     }}
-                    className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
                       editionType === 'SPECIAL'
                         ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-100'
                         : 'border-slate-200 hover:border-slate-300'
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center justify-between gap-1 mb-1">
                       <span className="text-sm font-bold text-slate-900">विशेष संस्करण (Special Edition)</span>
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                        1 से 48 पृष्ठ समर्थित
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 shrink-0">
+                        1–48 पृष्ठ
                       </span>
                     </div>
                     <p className="text-xs text-slate-600">
                       बजट विशेषांक, स्थापना दिवस या चुनाव परिशिष्ट। 1 से 48 तक स्वतंत्र पृष्ठ संख्या विन्यास।
                     </p>
                   </div>
+
+                  <div
+                    onClick={() => {
+                      setEditionType('QUICK_DIGITAL');
+                      if (totalPages === 12 || totalPages > 24) setTotalPages(4);
+                    }}
+                    className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
+                      editionType === 'QUICK_DIGITAL'
+                        ? 'border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-100'
+                        : 'border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <span className="text-sm font-bold text-slate-900">क्विक डिजिटल एडिशन (Quick Digital)</span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
+                        ऑटो ई-पेपर
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      त्वरित ब्रॉडशीट-स्टाइल डिजिटल ई-पेपर। लाइव समाचार स्वतः कॉलम में सजते हैं (1 से 24 पृष्ठ)।
+                    </p>
+                  </div>
                 </div>
               </div>
+
+              {/* Quick Digital Edition configuration */}
+              {editionType === 'QUICK_DIGITAL' && (
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl space-y-3">
+                  <div className="text-xs font-bold text-emerald-950 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-emerald-600" />
+                      <span>क्विक डिजिटल ई-पेपर विन्यास (Quick E-Paper Style Studio)</span>
+                    </span>
+                    <span className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded-full font-black">
+                      INSTANT EDITION
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        डिजिटल संस्करण पृष्ठ संख्या (1 से 24 पृष्ठ)
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={1}
+                          max={24}
+                          value={totalPages}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value, 10);
+                            setTotalPages(isNaN(val) ? 4 : Math.max(1, Math.min(24, val)));
+                          }}
+                          className="w-20 text-xs px-3 py-2 border border-emerald-300 rounded-lg bg-white font-bold"
+                        />
+                        <select
+                          value={[1, 2, 4, 6, 8, 12, 16].includes(totalPages) ? totalPages : ''}
+                          onChange={(e) => {
+                            if (e.target.value) setTotalPages(Number(e.target.value));
+                          }}
+                          className="flex-1 text-xs px-2 py-2 border border-emerald-300 rounded-lg bg-white"
+                        >
+                          <option value="">प्रीसेट चुनें...</option>
+                          <option value={1}>1 पृष्ठ (सिंगल डिजिटल शीट)</option>
+                          <option value={2}>2 पृष्ठ (मिनी बुलेटिन)</option>
+                          <option value={4}>4 पृष्ठ (मानक क्विक डिजिटल)</option>
+                          <option value={6}>6 पृष्ठ (मध्यम संस्करण)</option>
+                          <option value={8}>8 पृष्ठ (विस्तृत डिजिटल)</option>
+                          <option value={12}>12 पृष्ठ (पूर्ण ब्रॉडशीट)</option>
+                        </select>
+                      </div>
+                    </div>
+                    <label className="flex items-start gap-2 p-2.5 bg-white border border-emerald-200 rounded-lg cursor-pointer text-xs">
+                      <input
+                        type="checkbox"
+                        checked={autoPopulatePublished}
+                        onChange={(e) => setAutoPopulatePublished(e.target.checked)}
+                        className="mt-0.5 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>
+                        <strong className="text-slate-900 block">लाइव समाचार स्वतः ब्रॉडशीट कॉलम में पैक करें</strong>
+                        <span className="text-[11px] text-slate-500">
+                          प्रकाशित खबरों, हेडलाइन व फ़ोटो को स्वतः ई-पेपर पृष्ठों में व्यवस्थित करता है।
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              )}
 
               {/* Special Theme input (if special edition) */}
               {editionType === 'SPECIAL' && (
@@ -448,7 +542,7 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
                 <div>
                   <div className="text-xs font-bold text-slate-900">{editionTitle}</div>
                   <div className="text-[11px] text-slate-500">
-                    पहचानकर्ता: <span className="font-mono font-bold text-blue-700">{editionCode}</span> • भाषा: <span className="font-semibold text-slate-700">{editionLanguage === 'hi' ? 'हिन्दी (Hindi)' : 'English'}</span> • तिथि: {publicationDate} • कुल पृष्ठ: <span className="font-bold text-slate-800">{totalPages}</span> ({editionType === 'DAILY' ? 'दैनिक ब्रॉडशीट - 12 पृष्ठ' : 'विशेष संस्करण'}) • मुद्रण आयाम: 32.9 × 52.0 सेमी
+                    पहचानकर्ता: <span className="font-mono font-bold text-blue-700">{editionCode}</span> • भाषा: <span className="font-semibold text-slate-700">{editionLanguage === 'hi' ? 'हिन्दी (Hindi)' : 'English'}</span> • तिथि: {publicationDate} • कुल पृष्ठ: <span className="font-bold text-slate-800">{totalPages}</span> ({editionType === 'DAILY' ? 'दैनिक ब्रॉडशीट - 12 पृष्ठ' : editionType === 'QUICK_DIGITAL' ? 'क्विक डिजिटल एडिशन' : 'विशेष संस्करण'}) • मुद्रण आयाम: 32.9 × 52.0 सेमी
                   </div>
                 </div>
                 <button
@@ -456,7 +550,7 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
                   className="text-xs text-blue-600 font-bold flex items-center gap-1"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>{editionType === 'DAILY' ? '12-पृष्ठीय मानक ब्रॉडशीट' : `${totalPages}-पृष्ठीय विशेषांक`}</span>
+                  <span>{editionType === 'DAILY' ? '12-पृष्ठीय मानक ब्रॉडशीट' : editionType === 'QUICK_DIGITAL' ? `${totalPages}-पृष्ठीय क्विक डिजिटल` : `${totalPages}-पृष्ठीय विशेषांक`}</span>
                 </button>
               </div>
 

@@ -87,15 +87,44 @@ export class RssManager {
     };
   }
 
-  static extractHtmlImages(html, baseUrl) {
-    const urls = [];
+  static isLikelyBrandOrIconImage(url = '', extraContext = '') {
+    const combined = `${url} ${extraContext}`.toLowerCase();
+    return (
+      combined.endsWith('.svg') ||
+      combined.endsWith('.ico') ||
+      combined.includes('.svg?') ||
+      combined.includes('.ico?') ||
+      combined.includes('favicon') ||
+      combined.includes('sprite') ||
+      combined.includes('1x1') ||
+      combined.includes('spacer') ||
+      combined.includes('pixel') ||
+      combined.includes('doubleclick') ||
+      combined.includes('googlesyndication') ||
+      combined.includes('scorecardresearch') ||
+      combined.includes('placeholder') ||
+      combined.includes('no-image') ||
+      combined.includes('default-img') ||
+      /(\/|_|-)logo(\b|\.|_|-|\d)|site-logo|brand-logo|header-logo|publisher-logo/i.test(combined)
+    );
+  }
+
+  static extractHtmlImages(html, baseUrl, options = {}) {
+    const storyUrls = [];
+    const fallbackUrls = [];
     const seen = new Set();
-    const resolveAndAdd = (candidate) => {
+    const resolveAndAdd = (candidate, extraContext = '') => {
       if (!candidate) return;
-      const trimmed = String(candidate).trim().replace(/&amp;/g, '&');
-      if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('javascript:')) return;
+      let raw = String(candidate).trim().replace(/&amp;/g, '&');
+      // Handle srcset values ("url 800w, url2 400w")
+      if (raw.includes(',') && raw.includes(' ')) {
+        raw = raw.split(',')[0].trim().split(/\s+/)[0];
+      } else if (/\s+\d+[wx]$/i.test(raw)) {
+        raw = raw.split(/\s+/)[0];
+      }
+      if (!raw || raw.startsWith('data:') || raw.startsWith('javascript:')) return;
       try {
-        const resolved = new URL(trimmed, baseUrl).href;
+        const resolved = new URL(raw, baseUrl).href;
         if (!resolved.startsWith('http://') && !resolved.startsWith('https://')) return;
         const lower = resolved.toLowerCase();
         if (
@@ -109,26 +138,119 @@ export class RssManager {
         ) {
           return;
         }
-        if (!seen.has(resolved)) {
-          seen.add(resolved);
-          urls.push(resolved);
+        if (seen.has(resolved)) return;
+        seen.add(resolved);
+        if (this.isLikelyBrandOrIconImage(resolved, extraContext)) {
+          fallbackUrls.push(resolved);
+        } else {
+          storyUrls.push(resolved);
         }
       } catch {
         // Skip invalid relative URL
       }
     };
 
-    const metaRegex = /<meta[^>]+(?:property|name)=["'](?:og:image|og:image:url|twitter:image|twitter:image:src)["'][^>]+content=["']([^"']+)["'][^>]*>/gi;
+    const metaRegex = /<meta[^>]+(?:property|name)=["'](?:og:image|og:image:url|og:image:secure_url|twitter:image|twitter:image:src)["'][^>]+content=["']([^"']+)["'][^>]*>/gi;
     let m;
-    while ((m = metaRegex.exec(html || '')) !== null) resolveAndAdd(m[1]);
+    while ((m = metaRegex.exec(html || '')) !== null) resolveAndAdd(m[1], 'meta');
 
-    const metaRevRegex = /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*>/gi;
-    while ((m = metaRevRegex.exec(html || '')) !== null) resolveAndAdd(m[1]);
+    const metaRevRegex = /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|og:image:url|twitter:image)["'][^>]*>/gi;
+    while ((m = metaRevRegex.exec(html || '')) !== null) resolveAndAdd(m[1], 'meta');
 
-    const imgRegex = /<img[^>]+(?:data-src|data-lazy-src|src)=["']([^"']+)["'][^>]*>/gi;
-    while ((m = imgRegex.exec(html || '')) !== null) resolveAndAdd(m[1]);
+    const imgTagRegex = /<img\b([^>]+)>/gi;
+    while ((m = imgTagRegex.exec(html || '')) !== null) {
+      const attrs = m[1] || '';
+      const srcMatch =
+        attrs.match(/\bdata-src=["']([^"']+)["']/i) ||
+        attrs.match(/\bdata-original=["']([^"']+)["']/i) ||
+        attrs.match(/\bdata-lazy-src=["']([^"']+)["']/i) ||
+        attrs.match(/\bdata-srcset=["']([^"']+)["']/i) ||
+        attrs.match(/\bsrcset=["']([^"']+)["']/i) ||
+        attrs.match(/\bsrc=["']([^"']+)["']/i);
+      if (srcMatch?.[1]) {
+        resolveAndAdd(srcMatch[1], attrs);
+      }
+    }
 
-    return urls.slice(0, 18);
+    const result = options.allowBrandFallback !== false && storyUrls.length === 0
+      ? fallbackUrls
+      : storyUrls;
+    return result.slice(0, 24);
+  }
+
+  static extractJsonLdArticles(html, baseUrl, publisher, defaults = {}) {
+    const articles = [];
+    const jsonLdRegex = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+    let m;
+
+    const extractImg = (imgField) => {
+      if (!imgField) return [];
+      if (typeof imgField === 'string') return [imgField];
+      if (Array.isArray(imgField)) return imgField.flatMap(extractImg);
+      if (typeof imgField === 'object' && imgField.url) return [imgField.url];
+      return [];
+    };
+
+    const pushCandidate = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node['@graph'])) {
+        node['@graph'].forEach(pushCandidate);
+      }
+      if (node['@type'] === 'ItemList' && Array.isArray(node.itemListElement)) {
+        for (const item of node.itemListElement) {
+          pushCandidate(item.item || item);
+        }
+        return;
+      }
+      const types = Array.isArray(node['@type']) ? node['@type'] : [node['@type']];
+      const isArticleType = types.some((t) =>
+        ['NewsArticle', 'Article', 'ReportageNewsArticle', 'BlogPosting', 'ListItem'].includes(String(t || ''))
+      );
+      const rawUrl = node.url || node['@id'] || node.mainEntityOfPage?.['@id'] || '';
+      const headline = SafeXmlParser.htmlToPlainText(node.headline || node.name || '').trim();
+      if (!isArticleType && !rawUrl) return;
+      if (!headline || headline.length < 14) return;
+      let resolvedUrl = baseUrl;
+      try {
+        if (rawUrl) resolvedUrl = new URL(rawUrl, baseUrl).href;
+      } catch {}
+      if (resolvedUrl === baseUrl && !node.articleBody) return;
+      const imgs = extractImg(node.image)
+        .map((u) => {
+          try {
+            return new URL(u, baseUrl).href;
+          } catch {
+            return '';
+          }
+        })
+        .filter((u) => u && !this.isLikelyBrandOrIconImage(u));
+      const summary = SafeXmlParser.htmlToPlainText(node.description || headline).trim();
+      const body = SafeXmlParser.htmlToPlainText(node.articleBody || node.description || summary).trim();
+      articles.push({
+        title: headline,
+        subheadline: summary.slice(0, 160),
+        summary: summary.slice(0, 240),
+        content: body || summary,
+        imageUrl: imgs[0] || '',
+        mediaUrls: imgs.slice(0, 6),
+        sourceUrl: resolvedUrl,
+        publisher: node.publisher?.name || publisher,
+        publishedAt: node.datePublished || new Date().toISOString(),
+        district: defaults.district || 'भोपाल',
+        category: defaults.category || 'मध्य प्रदेश',
+      });
+    };
+
+    while ((m = jsonLdRegex.exec(html || '')) !== null) {
+      try {
+        const parsed = JSON.parse(m[1].trim());
+        if (Array.isArray(parsed)) parsed.forEach(pushCandidate);
+        else pushCandidate(parsed);
+      } catch {
+        // Ignore malformed JSON-LD blocks
+      }
+    }
+    return articles;
   }
 
   static extractHtmlMetadataAndArticles(html, baseUrl, defaults = {}) {
@@ -148,38 +270,84 @@ export class RssManager {
     const titleMatch = (html || '').match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const ogTitleMatch = (html || '').match(/<meta\s+(?:property|name)=["'](?:og:title|twitter:title)["']\s+content=["']([^"']+)["']/i);
     const ogDescMatch = (html || '').match(/<meta\s+(?:property|name)=["'](?:og:description|description)["']\s+content=["']([^"']+)["']/i);
-    const extractedImages = this.extractHtmlImages(html, baseUrl);
+    const extractedImages = this.extractHtmlImages(html, baseUrl, { allowBrandFallback: false });
     const publisher = (titleMatch?.[1] || host).split(/[-|•:]/)[0]?.trim() || host;
 
-    // 2. Extract multi-article cards (<article> blocks or headline anchors)
     const articles = [];
-    const seenHeadlines = new Set();
+    const seenKeys = new Set();
+    const isNavOrJunkUrl = (candidateUrl) => {
+      try {
+        const u = new URL(candidateUrl);
+        if (u.hostname.toLowerCase() !== host && !u.hostname.toLowerCase().endsWith(`.${host.replace(/^www\./, '')}`)) {
+          return true;
+        }
+        const p = u.pathname.toLowerCase();
+        if (p === '/' || p === parsedUrl.pathname.toLowerCase()) return true;
+        return /\/(login|signup|register|privacy|terms|contact|about|advertise|epaper|search|tag|author|web-stories)(\/|$)/i.test(p);
+      } catch {
+        return true;
+      }
+    };
+    const isLikelyStoryUrl = (candidateUrl) => {
+      try {
+        const u = new URL(candidateUrl);
+        if (isNavOrJunkUrl(candidateUrl)) return false;
+        const p = u.pathname;
+        const segs = p.split('/').filter(Boolean);
+        return (
+          /\.(html?|php|cms)$/i.test(p) ||
+          /-\d{4,}/.test(p) ||
+          /\d{5,}/.test(p) ||
+          (segs.length >= 2 && (segs[segs.length - 1].match(/-/g) || []).length >= 2)
+        );
+      } catch {
+        return false;
+      }
+    };
+    const addArticleCandidate = (cand) => {
+      const cleanTitle = SafeXmlParser.htmlToPlainText(cand.title || '').replace(/\s+/g, ' ').trim();
+      if (!cleanTitle || cleanTitle.length < 15 || cleanTitle.length > 260) return;
+      const key = `${(cand.sourceUrl || '').split('?')[0]}::${cleanTitle.slice(0, 60)}`;
+      if (seenKeys.has(key) || seenKeys.has(cleanTitle.slice(0, 70))) return;
+      seenKeys.add(key);
+      seenKeys.add(cleanTitle.slice(0, 70));
+      articles.push({
+        ...cand,
+        title: cleanTitle,
+      });
+    };
 
+    // Layer A: JSON-LD structured NewsArticle / ItemList
+    for (const ldArt of this.extractJsonLdArticles(html, baseUrl, publisher, defaults)) {
+      if (articles.length >= 20) break;
+      addArticleCandidate(ldArt);
+    }
+
+    // Layer B: <article> blocks
     const articleBlockRegex = /<article\b[\s\S]*?<\/article>/gi;
     let artMatch;
-    while ((artMatch = articleBlockRegex.exec(html || '')) !== null && articles.length < 15) {
+    while ((artMatch = articleBlockRegex.exec(html || '')) !== null && articles.length < 20) {
       const block = artMatch[0];
       const hrefMatch = block.match(/<a\b[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
-      const headingMatch = block.match(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i);
+      const headingMatch = block.match(/<h[1-5][^>]*>([\s\S]*?)<\/h[1-5]>/i);
       const headline = SafeXmlParser.htmlToPlainText(headingMatch?.[1] || hrefMatch?.[2] || '').trim();
-      if (!headline || headline.length < 12 || seenHeadlines.has(headline)) continue;
-      seenHeadlines.add(headline);
+      if (!headline || headline.length < 15) continue;
 
       let itemUrl = baseUrl;
       try {
         if (hrefMatch?.[1]) itemUrl = new URL(hrefMatch[1], baseUrl).href;
       } catch {}
       const pMatch = block.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
-      const summary = SafeXmlParser.htmlToPlainText(pMatch?.[1] || ogDescMatch?.[1] || headline).trim();
-      const blockImages = this.extractHtmlImages(block, baseUrl);
+      const summary = SafeXmlParser.htmlToPlainText(pMatch?.[1] || headline).trim();
+      const blockImages = this.extractHtmlImages(block, baseUrl, { allowBrandFallback: false });
 
-      articles.push({
+      addArticleCandidate({
         title: headline,
         subheadline: summary.slice(0, 160),
-        summary: summary.slice(0, 220),
+        summary: summary.slice(0, 240),
         content: summary,
-        imageUrl: blockImages[0] || extractedImages[0] || '',
-        mediaUrls: blockImages.length > 0 ? blockImages : extractedImages.slice(0, 4),
+        imageUrl: blockImages[0] || '',
+        mediaUrls: blockImages.slice(0, 6),
         sourceUrl: itemUrl,
         publisher,
         district: defaults.district || 'भोपाल',
@@ -187,22 +355,74 @@ export class RssManager {
       });
     }
 
-    // Fallback: extract primary page as an article if no <article> blocks found
+    // Layer C: Structured category/portal card anchors (<li> cards, <h2><a>, <a href="...story.html">headline</a>)
+    if (articles.length < 12) {
+      const anchorRegex = /<a\b([^>]*href=["']([^"'#][^"']*)["'][^>]*)>([\s\S]*?)<\/a>/gi;
+      let ancMatch;
+      while ((ancMatch = anchorRegex.exec(html || '')) !== null && articles.length < 20) {
+        const anchorAttrs = ancMatch[1] || '';
+        const rawHref = ancMatch[2] || '';
+        const anchorInner = ancMatch[3] || '';
+        let itemUrl = '';
+        try {
+          itemUrl = new URL(rawHref, baseUrl).href;
+        } catch {
+          continue;
+        }
+        if (!isLikelyStoryUrl(itemUrl)) continue;
+
+        const innerHeading = anchorInner.match(/<h[1-5][^>]*>([\s\S]*?)<\/h[1-5]>/i);
+        const titleAttr = anchorAttrs.match(/\btitle=["']([^"']+)["']/i);
+        const rawHeadline = SafeXmlParser.htmlToPlainText(
+          innerHeading?.[1] || anchorInner || titleAttr?.[1] || ''
+        ).replace(/\s+/g, ' ').trim();
+        if (!rawHeadline || rawHeadline.length < 18 || rawHeadline.split(/\s+/).length < 3) continue;
+
+        // Inspect nearby container window for story image & summary snippet
+        const startIdx = Math.max(0, ancMatch.index - 900);
+        const endIdx = Math.min((html || '').length, ancMatch.index + ancMatch[0].length + 700);
+        const snippetWindow = (html || '').slice(startIdx, endIdx);
+        const cardImgs = this.extractHtmlImages(anchorInner, baseUrl, { allowBrandFallback: false });
+        const nearImgs = cardImgs.length > 0
+          ? cardImgs
+          : this.extractHtmlImages(snippetWindow, baseUrl, { allowBrandFallback: false });
+        const nearPMatch = snippetWindow.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+        const summaryText = SafeXmlParser.htmlToPlainText(nearPMatch?.[1] || rawHeadline).trim();
+
+        addArticleCandidate({
+          title: rawHeadline,
+          subheadline: summaryText.slice(0, 160),
+          summary: summaryText.slice(0, 240),
+          content: summaryText,
+          imageUrl: nearImgs[0] || '',
+          mediaUrls: nearImgs.slice(0, 4),
+          sourceUrl: itemUrl,
+          publisher,
+          district: defaults.district || 'भोपाल',
+          category: defaults.category || 'मध्य प्रदेश',
+        });
+      }
+    }
+
+    // Fallback: single-article detail page extraction ONLY if no multi-article items found
     if (articles.length === 0) {
       const pMatches = [...(html || '').matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)]
         .map((m) => SafeXmlParser.htmlToPlainText(m[1]).trim())
         .filter((t) => t.length > 25);
       const cleanTitle = SafeXmlParser.htmlToPlainText(ogTitleMatch?.[1] || titleMatch?.[1] || 'वेब समाचार').replace(/[-|•].*$/, '').trim();
       const summary = SafeXmlParser.htmlToPlainText(ogDescMatch?.[1] || pMatches[0] || cleanTitle).trim();
-      const content = pMatches.slice(0, 10).join('\n\n') || summary;
+      const content = pMatches.slice(0, 12).join('\n\n') || summary;
+      const fallbackImgs = extractedImages.length > 0
+        ? extractedImages
+        : this.extractHtmlImages(html, baseUrl, { allowBrandFallback: true });
 
       articles.push({
         title: cleanTitle,
         subheadline: summary.slice(0, 160),
-        summary: summary.slice(0, 220),
+        summary: summary.slice(0, 240),
         content,
-        imageUrl: extractedImages[0] || '',
-        mediaUrls: extractedImages.slice(0, 8),
+        imageUrl: fallbackImgs[0] || '',
+        mediaUrls: fallbackImgs.slice(0, 8),
         sourceUrl: baseUrl,
         publisher,
         district: defaults.district || 'भोपाल',
@@ -217,6 +437,57 @@ export class RssManager {
       articles,
       extractedImages,
     };
+  }
+
+  static async enrichHtmlArticles(articles = [], maxCount = 8) {
+    if (!Array.isArray(articles) || articles.length === 0) return [];
+    const targets = articles.slice(0, maxCount);
+    const enriched = await Promise.all(
+      targets.map(async (art) => {
+        if (!art?.sourceUrl || !art.sourceUrl.startsWith('http')) return art;
+        const needsDetail = (art.content || '').length < 260 || !art.imageUrl;
+        if (!needsDetail) return art;
+        try {
+          if (!SsrfValidator.validateUrl(art.sourceUrl).isSafe) return art;
+          const res = await fetch(art.sourceUrl, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (compatible; BreakingNewsWalaBot/1.0; +https://breakingnewswala.com)',
+              Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            },
+            signal: AbortSignal.timeout(4500),
+          });
+          if (!res.ok) return art;
+          const detailHtml = await res.text();
+          if (!detailHtml || detailHtml.length < 200) return art;
+
+          const detailImages = this.extractHtmlImages(detailHtml, res.url || art.sourceUrl, {
+            allowBrandFallback: false,
+          });
+          const ogDesc = detailHtml.match(/<meta\s+(?:property|name)=["'](?:og:description|description)["']\s+content=["']([^"']+)["']/i);
+          const pList = [...detailHtml.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)]
+            .map((m) => SafeXmlParser.htmlToPlainText(m[1]).replace(/\s+/g, ' ').trim())
+            .filter(
+              (t) =>
+                t.length >= 35 &&
+                !/copyright|all rights reserved|download app|subscribe|जागरण|नईदुनिया ऐप/i.test(t)
+            );
+          const mergedImgs = [...new Set([...(detailImages || []), ...(art.mediaUrls || [])])].slice(0, 6);
+          const summary = SafeXmlParser.htmlToPlainText(ogDesc?.[1] || pList[0] || art.summary || art.title).trim();
+          const fullContent = pList.length > 0 ? pList.slice(0, 12).join('\n\n') : art.content || summary;
+          return {
+            ...art,
+            subheadline: summary.slice(0, 160),
+            summary: summary.slice(0, 240),
+            content: fullContent,
+            imageUrl: mergedImgs[0] || art.imageUrl || '',
+            mediaUrls: mergedImgs,
+          };
+        } catch {
+          return art;
+        }
+      })
+    );
+    return [...enriched, ...articles.slice(maxCount)];
   }
 
   async validateFeedUrl(feedUrl) {
@@ -428,29 +699,35 @@ export class RssManager {
               district: source.geographicCoverage || 'मध्य प्रदेश',
               category: source.sourceCategory || 'मध्य प्रदेश',
             });
-            for (const candidateRss of htmlMeta.discoveredRssUrls) {
-              try {
-                const subDoc = await RssManager.fetchExternalDocument(candidateRss);
-                if (subDoc.ok && RssManager.isXmlFeed(subDoc.text)) {
-                  rawXml = subDoc.text;
-                  break;
-                }
-              } catch {}
+            const hasRichCategoryList = htmlMeta.articles.length >= 2;
+            if (!hasRichCategoryList) {
+              for (const candidateRss of htmlMeta.discoveredRssUrls) {
+                try {
+                  const subDoc = await RssManager.fetchExternalDocument(candidateRss);
+                  if (subDoc.ok && RssManager.isXmlFeed(subDoc.text)) {
+                    rawXml = subDoc.text;
+                    break;
+                  }
+                } catch {}
+              }
             }
             if (!rawXml && htmlMeta.articles.length > 0) {
+              const finalHtmlArticles = hasRichCategoryList
+                ? await RssManager.enrichHtmlArticles(htmlMeta.articles, 8)
+                : htmlMeta.articles;
               parsed = {
                 title: htmlMeta.pageTitle || source.name,
                 description: source.publisherName,
                 link: source.feedUrl,
-                items: htmlMeta.articles.map((art) => ({
-                  guid: art.sourceUrl || art.title,
+                items: finalHtmlArticles.map((art) => ({
+                  guid: art.sourceUrl && art.sourceUrl !== doc.finalUrl ? art.sourceUrl : `${art.sourceUrl || source.feedUrl}#${art.title.slice(0, 40)}`,
                   title: art.title,
                   link: art.sourceUrl || source.feedUrl,
                   description: art.summary,
                   content: art.content,
                   plainContent: art.content,
                   author: art.publisher || source.publisherName,
-                  publishedAt: new Date().toISOString(),
+                  publishedAt: art.publishedAt || new Date().toISOString(),
                   categories: [art.category || source.sourceCategory],
                   mediaUrls: art.mediaUrls || [],
                 })),

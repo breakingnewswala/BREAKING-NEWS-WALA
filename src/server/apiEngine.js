@@ -1785,15 +1785,30 @@ export async function handleApiRequest(req, res) {
       }
     }
 
-    // Backend Invariant: Daily Edition must always contain exactly 12 pages; Special Editions have independent configurable page counts (1-48)
+    // Backend Invariant: Daily Edition must always contain 12 pages; Special Editions 1-48 pages; Quick Digital Editions 1-24 pages
     const rawType = body.editionType ? String(body.editionType).trim().toUpperCase() : 'DAILY';
-    const editionType = rawType === 'SPECIAL' ? 'SPECIAL' : 'DAILY';
+    const editionType =
+      rawType === 'SPECIAL'
+        ? 'SPECIAL'
+        : rawType === 'QUICK_DIGITAL'
+        ? 'QUICK_DIGITAL'
+        : 'DAILY';
     let totalPages = 12;
     if (editionType === 'SPECIAL') {
       if (body.totalPages !== undefined) {
         const parsedPages = parseInt(body.totalPages, 10);
         if (!Number.isInteger(parsedPages) || parsedPages < 1 || parsedPages > 48) {
           return sendError(res, 400, 'ERR_VALIDATION', 'विशेष संस्करण (Special Edition) के लिए पृष्ठ संख्या 1 से 48 के मध्य होनी चाहिए।');
+        }
+        totalPages = parsedPages;
+      } else {
+        totalPages = 4;
+      }
+    } else if (editionType === 'QUICK_DIGITAL') {
+      if (body.totalPages !== undefined) {
+        const parsedPages = parseInt(body.totalPages, 10);
+        if (!Number.isInteger(parsedPages) || parsedPages < 1 || parsedPages > 24) {
+          return sendError(res, 400, 'ERR_VALIDATION', 'क्विक डिजिटल एडिशन (Quick Digital) के लिए पृष्ठ संख्या 1 से 24 के मध्य होनी चाहिए।');
         }
         totalPages = parsedPages;
       } else {
@@ -6584,28 +6599,33 @@ export async function handleApiRequest(req, res) {
           `${parsedUrl.origin}/rss`,
         ];
 
+        const hasMultiHtmlArticles = Array.isArray(htmlMeta.articles) && htmlMeta.articles.length >= 2;
         let parsedFromDiscoveredRss = false;
-        for (const candidateUrl of [...new Set(rssCandidates)]) {
-          try {
-            if (!SsrfValidator.validateUrl(candidateUrl).isSafe) continue;
-            const subDoc = await RssManager.fetchExternalDocument(candidateUrl);
-            if (subDoc.ok && RssManager.isXmlFeed(subDoc.text)) {
-              const parsedFeed = SafeXmlParser.parseFeed(subDoc.text);
-              if (parsedFeed.items && parsedFeed.items.length > 0) {
-                discoveredRssUrl = subDoc.finalUrl || candidateUrl;
-                articles = mapFeedItemsToArticles(parsedFeed, discoveredRssUrl);
-                parsedFromDiscoveredRss = true;
-                break;
+        if (!hasMultiHtmlArticles) {
+          for (const candidateUrl of [...new Set(rssCandidates)]) {
+            try {
+              if (!SsrfValidator.validateUrl(candidateUrl).isSafe) continue;
+              const subDoc = await RssManager.fetchExternalDocument(candidateUrl);
+              if (subDoc.ok && RssManager.isXmlFeed(subDoc.text)) {
+                const parsedFeed = SafeXmlParser.parseFeed(subDoc.text);
+                if (parsedFeed.items && parsedFeed.items.length > 0) {
+                  discoveredRssUrl = subDoc.finalUrl || candidateUrl;
+                  articles = mapFeedItemsToArticles(parsedFeed, discoveredRssUrl);
+                  parsedFromDiscoveredRss = true;
+                  break;
+                }
               }
+            } catch {
+              // Try next candidate
             }
-          } catch {
-            // Try next candidate
           }
         }
 
         if (!parsedFromDiscoveredRss) {
           discoveredRssUrl = htmlMeta.discoveredRssUrls?.[0] || targetUrl;
-          articles = htmlMeta.articles || [];
+          articles = hasMultiHtmlArticles
+            ? await RssManager.enrichHtmlArticles(htmlMeta.articles, 8)
+            : (htmlMeta.articles || []);
         }
       }
 

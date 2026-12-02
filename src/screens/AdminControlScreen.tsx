@@ -221,6 +221,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
   onUpdateReporterCoins,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab || 'overview');
+  const [autoCreateManualNews, setAutoCreateManualNews] = useState(false);
   const [epaperAction, setEpaperAction] = useState<'create' | 'drafts' | 'published' | 'templates' | 'header_templates' | 'archive' | undefined>(initialEpaperAction);
 
   useEffect(() => {
@@ -920,6 +921,17 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
+              onClick={() => {
+                setAutoCreateManualNews(true);
+                setActiveTab('review_queue');
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black shadow-xs transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 text-white" />
+              <span>+ नई खबर जोड़ें (Manual News)</span>
+            </button>
+            <button
               onClick={() => setShowBroadcastModal(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-[#ED1727] hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors whitespace-nowrap cursor-pointer"
             >
@@ -1213,9 +1225,11 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
               </div>
 
               <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-                <span className="text-xs font-bold text-slate-500 block">दैनिक डिजिटल पाठक रीच</span>
-                <div className="text-2xl font-black text-purple-600 mt-1">48,250+</div>
-                <div className="text-[11px] text-purple-600 font-semibold mt-1">Core Web Vitals: 98% Good</div>
+                <span className="text-xs font-bold text-slate-500 block">कुल डिजिटल पाठक व्यूज़</span>
+                <div className="text-2xl font-black text-purple-600 mt-1">
+                  {articles.reduce((sum, a) => sum + (a.viewCount || 0), 0).toLocaleString('hi-IN')}
+                </div>
+                <div className="text-[11px] text-purple-600 font-semibold mt-1">लाइव प्रकाशित समाचार रीच</div>
               </div>
             </div>
 
@@ -1232,6 +1246,26 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                 </h3>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div
+                    onClick={() => {
+                      setAutoCreateManualNews(true);
+                      setActiveTab('review_queue');
+                    }}
+                    className="p-3.5 bg-emerald-50/70 border border-emerald-300 hover:border-emerald-500 rounded-xl cursor-pointer transition-all hover:bg-emerald-50 group"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-emerald-950 group-hover:text-emerald-700">
+                        ✍️ मैनुअल नई खबर जोड़ें (Create News)
+                      </span>
+                      <span className="px-2 py-0.5 bg-emerald-600 text-white rounded text-[10px] font-black">
+                        + लिखें
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-emerald-800 mt-1">
+                      सीधे एडमिन डैशबोर्ड से हेडलाइन, टेक्स्ट के बीच फ़ोटो प्लेसमेंट, टैग व हैशटैग के साथ नई खबर लिखें व लाइव करें।
+                    </p>
+                  </div>
+
                   <div
                     onClick={() => setActiveTab('review_queue')}
                     className="p-3.5 bg-slate-50 border border-slate-200 hover:border-red-400 rounded-xl cursor-pointer transition-all hover:bg-red-50/20 group"
@@ -1555,6 +1589,8 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
               districts={districts}
               currentUser={{ id: 'usr-desk-chief', name: 'मुख्य संपादक (Master Admin)', role: currentRole }}
               initialQueueTab="PENDING_REVIEW"
+              initialOpenCreateNew={autoCreateManualNews}
+              onClearInitialOpenCreateNew={() => setAutoCreateManualNews(false)}
               unifiedReviewMode={true}
               onApproveAndPublish={onApproveArticle}
               onRequestRevision={onRequestRevision}

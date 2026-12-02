@@ -17,15 +17,6 @@ import {
   CATEGORIES,
   DISTRICTS,
   DIVISIONS,
-  EPAPER_EDITIONS,
-  INITIAL_ARTICLES,
-  INITIAL_PENDING_STORIES,
-  MOCK_REPORTERS,
-  MOCK_ADS,
-  MOCK_MANDI_RATES,
-  MOCK_API_POOL,
-  MOCK_AUDIT_LOGS,
-  MOCK_TICKERS,
 } from './data/mockNewsData';
 import { BnwMasthead } from './components/BnwMasthead';
 import { BottomNav, NavTab } from './components/BottomNav';
@@ -49,7 +40,6 @@ const PolicyHubScreen = React.lazy(() => import('./screens/PolicyHubScreen').the
 import { TazaFeedScreen } from './components/taza/TazaFeedScreen';
 import { PublicVideoFeedScreen } from './components/video/PublicVideoFeedScreen';
 import { AdminVideoManagerModal } from './components/video/AdminVideoManagerModal';
-import { DEFAULT_VIDEO_POSTS } from './data/defaultVideoPosts';
 import { VideoPost } from './types';
 import { Radio, X, Bell, CheckCircle2, ArrowUpRight } from 'lucide-react';
 import { apiClient, AuthUser, getStoredAccessToken } from './services/apiClient';
@@ -81,10 +71,10 @@ export const App: React.FC = () => {
   const [initialCategoryFilter, setInitialCategoryFilter] = useState<string | null>(null);
   const [initialDistrictFilter, setInitialDistrictFilter] = useState<string | null>(null);
 
-  // News State
-  const [articles, setArticles] = useState<ArticleDetail[]>(INITIAL_ARTICLES);
-  const [pendingStories, setPendingStories] = useState<ArticleDetail[]>(INITIAL_PENDING_STORIES);
-  const [reporterDrafts, setReporterDrafts] = useState<ArticleDetail[]>(INITIAL_PENDING_STORIES);
+  // News State (100% live data synced from shared central backend)
+  const [articles, setArticles] = useState<ArticleDetail[]>([]);
+  const [pendingStories, setPendingStories] = useState<ArticleDetail[]>([]);
+  const [reporterDrafts, setReporterDrafts] = useState<ArticleDetail[]>([]);
 
   // E-Paper & Master Admin Deep Linking Signals
   const [adminInitialTab, setAdminInitialTab] = useState<any>(undefined);
@@ -121,17 +111,17 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Operational Surface States
-  const [reporters, setReporters] = useState<ReporterProfile[]>(MOCK_REPORTERS);
-  const [ads, setAds] = useState<AdBannerItem[]>(MOCK_ADS);
-  const [mandiRates, setMandiRates] = useState<MandiRateItem[]>(MOCK_MANDI_RATES);
-  const [tickers, setTickers] = useState<BreakingTickerItem[]>(MOCK_TICKERS);
-  const [apiPool, setApiPool] = useState<ApiPoolKeyItem[]>(MOCK_API_POOL);
-  const [auditLogs, setAuditLogs] = useState<SystemAuditLogItem[]>(MOCK_AUDIT_LOGS);
+  // Operational Surface States (live backend driven — zero dummy defaults)
+  const [reporters, setReporters] = useState<ReporterProfile[]>([]);
+  const [ads, setAds] = useState<AdBannerItem[]>([]);
+  const [mandiRates, setMandiRates] = useState<MandiRateItem[]>([]);
+  const [tickers, setTickers] = useState<BreakingTickerItem[]>([]);
+  const [apiPool, setApiPool] = useState<ApiPoolKeyItem[]>([]);
+  const [auditLogs, setAuditLogs] = useState<SystemAuditLogItem[]>([]);
 
   // User engagement
-  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(['art-1', 'art-3']);
-  const [userCoins, setUserCoins] = useState<number>(45);
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([]);
+  const [userCoins, setUserCoins] = useState<number>(0);
   const [shareToast, setShareToast] = useState<string | null>(null);
   const [readingHistory, setReadingHistory] = useState<ReadingHistoryRecord[]>(() => {
     try {
@@ -143,11 +133,8 @@ export const App: React.FC = () => {
     return [];
   });
 
-  // Active Statewide Alert
-  const [activeAlert, setActiveAlert] = useState<{ title: string; district: string } | null>({
-    title: 'मौसम विभाग: ग्वालियर-चंबल एवं विंध्य अंचल में अगले 24 घंटे गरज-चमक के साथ यलो अलर्ट जारी।',
-    district: 'पूरा मध्य प्रदेश',
-  });
+  // Active Statewide Alert (only shown when explicitly broadcast by Master Admin)
+  const [activeAlert, setActiveAlert] = useState<{ title: string; district: string } | null>(null);
   const [showBreakingPopup, setShowBreakingPopup] = useState<boolean>(false);
 
   const playAlertChime = () => {
@@ -168,7 +155,7 @@ export const App: React.FC = () => {
   };
 
   // URL-Based Video Feed States
-  const [videoPosts, setVideoPosts] = useState<VideoPost[]>(DEFAULT_VIDEO_POSTS);
+  const [videoPosts, setVideoPosts] = useState<VideoPost[]>([]);
   const [isVideoManagerOpen, setIsVideoManagerOpen] = useState<boolean>(false);
 
   const resolveHighestRole = (roles: string[]): AppRole => {
@@ -509,18 +496,10 @@ export const App: React.FC = () => {
         ]);
 
         if (!isMounted) return;
-        if (pubArticlesRes?.items && pubArticlesRes.items.length > 0) {
-          setArticles(pubArticlesRes.items);
-        }
-        if (tickersRes && tickersRes.length > 0) {
-          setTickers(tickersRes);
-        }
-        if (adsRes && adsRes.length > 0) {
-          setAds(adsRes);
-        }
-        if (mandiRes && mandiRes.length > 0) {
-          setMandiRates(mandiRes);
-        }
+        setArticles(Array.isArray(pubArticlesRes?.items) ? pubArticlesRes.items : []);
+        setTickers(Array.isArray(tickersRes) ? tickersRes : []);
+        setAds(Array.isArray(adsRes) ? adsRes : []);
+        setMandiRates(Array.isArray(mandiRes) ? mandiRes : []);
 
         // 2. Privileged Feeds only for authenticated Staff / Admins
         if (['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'REPORTER'].includes(currentRole)) {
@@ -531,14 +510,14 @@ export const App: React.FC = () => {
           ]);
 
           if (!isMounted) return;
-          if (queueRes.status === 'fulfilled' && queueRes.value?.length > 0) {
+          if (queueRes.status === 'fulfilled' && Array.isArray(queueRes.value)) {
             setPendingStories(queueRes.value);
             setReporterDrafts(queueRes.value);
           }
-          if (reportersRes.status === 'fulfilled' && reportersRes.value?.length > 0) {
+          if (reportersRes.status === 'fulfilled' && Array.isArray(reportersRes.value)) {
             setReporters(reportersRes.value);
           }
-          if (logsRes.status === 'fulfilled' && logsRes.value?.length > 0) {
+          if (logsRes.status === 'fulfilled' && Array.isArray(logsRes.value)) {
             setAuditLogs(logsRes.value);
           }
         }
@@ -1426,7 +1405,7 @@ export const App: React.FC = () => {
         categories={CATEGORIES}
         districts={DISTRICTS}
         divisions={DIVISIONS}
-        epaperEditions={EPAPER_EDITIONS}
+        epaperEditions={[]}
         onSelectCategory={(catId) => {
           setInitialCategoryFilter(catId);
           navigateToTab('home');
@@ -1528,7 +1507,7 @@ export const App: React.FC = () => {
             {/* Epaper */}
             {activeTab === 'epaper' && (
               <EpaperScreen
-                editions={EPAPER_EDITIONS}
+                editions={[]}
                 onBackClick={() => navigateToTab('home')}
                 currentRole={currentRole}
                 onNavigateAdmin={(tab, action) =>

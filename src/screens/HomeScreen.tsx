@@ -21,7 +21,6 @@ import { AdBannerItem, ArticleDetail, ArticleItem, CategoryItem, DistrictItem, M
 import { NewsCard } from '../components/NewsCard';
 import { BreakingNewsTicker } from '../components/BreakingNewsTicker';
 import { AscAdBanner } from '../components/AscAdBanner';
-import { MOCK_ADS, MOCK_MANDI_RATES } from '../data/mockNewsData';
 
 interface HomeScreenProps {
   articles: ArticleDetail[];
@@ -44,8 +43,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   articles,
   categories,
   districts,
-  ads = MOCK_ADS,
-  mandiRates = MOCK_MANDI_RATES,
+  ads = [],
+  mandiRates = [],
   bookmarkedIds,
   userCoins,
   initialCategoryId = null,
@@ -143,7 +142,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     () => activeAds.find((a) => a.placement === 'sidebar') || activeAds[1] || activeAds[0],
     [activeAds]
   );
-  const activeMandiRates = mandiRates && mandiRates.length > 0 ? mandiRates : MOCK_MANDI_RATES;
+  const activeMandiRates = Array.isArray(mandiRates) ? mandiRates : [];
 
   return (
     <div className="pb-24 md:pb-12 bg-slate-50">

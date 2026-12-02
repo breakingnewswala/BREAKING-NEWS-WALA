@@ -208,8 +208,64 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
         extractedImages: Array.isArray(res.extractedImages) ? res.extractedImages : [],
       };
       setConvertedResult(result);
+      // Auto-stage multi-article category extractions into drafts list below without duplicates
+      if (resolvedArticles.length > 0) {
+        const now = Date.now();
+        const staged: WireDraftArticle[] = resolvedArticles.map((sample: any, idx: number) => {
+          const mediaUrls: string[] =
+            Array.isArray(sample.mediaUrls) && sample.mediaUrls.length > 0
+              ? sample.mediaUrls
+              : sample.imageUrl
+              ? [sample.imageUrl]
+              : result.extractedImages.slice(0, 4);
+          const primaryImg = sample.imageUrl || mediaUrls[0] || '';
+          return {
+            id: `url-art-${now}-${idx}`,
+            slug: `url-art-${now}-${idx}`,
+            title: sample.title || result.title,
+            subheadline: sample.subheadline || sample.summary || '',
+            summary: sample.summary || '',
+            content: sample.content || sample.summary || '',
+            authorName: sample.publisher || result.publisher,
+            authorRole: 'ओरिजिनल वेब स्रोत',
+            districtId: `dist-${(sample.district || converterDistrict).toLowerCase()}`,
+            districtName: sample.district || converterDistrict,
+            categoryId: `cat-${(sample.category || converterCategory).toLowerCase()}`,
+            categoryName: sample.category || converterCategory,
+            imageUrl: primaryImg,
+            featuredImage: primaryImg,
+            imageCaption: `${sample.district || converterDistrict} — ${result.publisher}`,
+            imageCredit: result.publisher,
+            galleryImages: mediaUrls.slice(1, 5).map((url, gIdx) => ({
+              id: `url-gal-${now}-${idx}-${gIdx}`,
+              url,
+              caption: sample.title?.slice(0, 60) || 'स्रोत फ़ोटो',
+              credit: result.publisher,
+            })),
+            extractedImages: mediaUrls.length > 0 ? mediaUrls : result.extractedImages,
+            sourceUrl: sample.sourceUrl || result.originalUrl,
+            sourceName: result.publisher,
+            sourceFeedUrl: result.feedUrl,
+            status: 'DRAFT',
+            priority: 'NORMAL',
+            isBreaking: false,
+            publishedAt: sample.publishedAt || new Date().toISOString(),
+            createdAt: new Date().toISOString(),
+            viewCount: 0,
+            shareCount: 0,
+            factChecked: false,
+            tags: [sample.district || converterDistrict, sample.category || converterCategory],
+            hashtags: [],
+          };
+        });
+        setDraftArticles((prev) => {
+          const existingUrls = new Set(prev.map((p) => (p.sourceUrl || '').split('?')[0] + '::' + p.title));
+          const uniqueNew = staged.filter((s) => !existingUrls.has((s.sourceUrl || '').split('?')[0] + '::' + s.title));
+          return [...uniqueNew, ...prev];
+        });
+      }
       setConversionStatus(
-        `वेबसाइट से ${resolvedArticles.length} ओरिजिनल खबरें एवं ${result.extractedImages.length} फ़ोटो निकाले गए! नीचे सूची में जोड़ें या सीधे समीक्षा कतार में भेजें।`
+        `वेबसाइट से ${resolvedArticles.length} ओरिजिनल खबरें एवं ${result.extractedImages.length} फ़ोटो निकाले गए व नीचे सूची में लोड किए गए! अब समीक्षा कतार में भेजें।`
       );
     } catch (err: any) {
       setConverterError(err.message || 'URL को RSS में कनवर्ट करने में त्रुटि हुई।');
@@ -346,6 +402,49 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
       setConversionStatus(`समीक्षा कतार में भेजने में त्रुटि: ${err.message || 'विफल'}`);
     } finally {
       setSendingId(null);
+    }
+  };
+
+  const handleSendAllDraftsToReview = async () => {
+    if (draftArticles.length === 0) return;
+    setIsProcessing(true);
+    let sent = 0;
+    try {
+      const snapshot = [...draftArticles];
+      for (const article of snapshot) {
+        let queuedArticle: Partial<ArticleDetail> = {
+          ...article,
+          status: 'PENDING_REVIEW',
+        };
+        if (article.rssItemId) {
+          const res = await apiClient.rss.convertToDraft(article.rssItemId, {
+            targetStatus: 'PENDING_REVIEW',
+            sendToReviewQueue: true,
+            title: article.title,
+            subheadline: article.subheadline,
+            summary: article.summary,
+            content: article.content,
+            districtName: article.districtName,
+            categoryName: article.categoryName,
+            featuredImage: article.featuredImage || article.imageUrl,
+            imageUrl: article.imageUrl || article.featuredImage,
+            galleryImages: article.galleryImages,
+            tags: article.tags,
+            hashtags: article.hashtags,
+            isBreaking: article.isBreaking,
+          });
+          queuedArticle = res.article || queuedArticle;
+        }
+        await onAddPendingArticle(queuedArticle);
+        sent++;
+      }
+      setDraftArticles([]);
+      setConvertedCount((c) => c + sent);
+      setConversionStatus(`${sent} सभी खबरें सफलतापूर्वक संपादक की समीक्षा कतार में भेज दी गई हैं!`);
+    } catch (err: any) {
+      setConversionStatus(`समीक्षा कतार बैच प्रेषण में आंशिक त्रुटि (${sent} भेजी गईं): ${err.message || 'विफल'}`);
+    } finally {
+      setIsProcessing(false);
     }
   };
 
@@ -818,7 +917,18 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {draftArticles.length > 0 && (
+              <button
+                type="button"
+                onClick={handleSendAllDraftsToReview}
+                disabled={isProcessing}
+                className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-black rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>सभी ({draftArticles.length}) समीक्षा कतार में भेजें</span>
+              </button>
+            )}
             <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg font-bold">
               सीधा प्रकाशन बंद — हर खबर पहले संपादकीय समीक्षा कतार में एडिट व क्रॉस-चेक होगी
             </span>

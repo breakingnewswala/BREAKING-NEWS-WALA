@@ -13,6 +13,15 @@ export type ArticleStatus =
 
 export type ArticlePriority = 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL' | 'BREAKING';
 
+export type PhotoPlacement =
+  | 'ABOVE_HEADLINE'
+  | 'AFTER_HEADLINE'
+  | 'AFTER_SUBHEADING'
+  | 'AFTER_PARAGRAPH_1'
+  | 'AFTER_PARAGRAPH_2'
+  | 'MID_BODY'
+  | 'END_GALLERY';
+
 export type AppRole = 'READER' | 'REPORTER' | 'ADMIN' | 'EDITOR' | 'MASTER_ADMIN';
 
 export interface CategoryItem {
@@ -51,6 +60,7 @@ export interface ArticleItem {
   status: ArticleStatus;
   priority?: ArticlePriority;
   featuredImage?: string;
+  featuredImagePlacement?: PhotoPlacement;
   imageUrl?: string;
   imageCaption?: string;
   imageCredit?: string;
@@ -98,7 +108,14 @@ export interface ArticleDetail extends ArticleItem {
   imageCaption?: string;
   imageAttribution?: string;
   imageCredit?: string;
-  galleryImages?: Array<{ id: string; url: string; caption?: string; credit?: string }>;
+  featuredImagePlacement?: PhotoPlacement;
+  galleryImages?: Array<{
+    id: string;
+    url: string;
+    caption?: string;
+    credit?: string;
+    placement?: PhotoPlacement;
+  }>;
   officialStatement?: string;
   shareCount: number;
   content: string;
@@ -142,11 +159,18 @@ export interface CreateDraftRequest {
   districtId: string;
   divisionId?: string;
   featuredImage?: string;
+  featuredImagePlacement?: PhotoPlacement;
   imageUrl?: string;
   imageCaption?: string;
   imageAttribution?: string;
   imageCredit?: string;
-  galleryImages?: Array<{ id: string; url: string; caption?: string; credit?: string }>;
+  galleryImages?: Array<{
+    id: string;
+    url: string;
+    caption?: string;
+    credit?: string;
+    placement?: PhotoPlacement;
+  }>;
   priority?: ArticlePriority;
   isBreaking: boolean;
   videoUrl?: string;
@@ -173,7 +197,7 @@ export interface EditorialFeedbackItem {
   createdAt: string;
 }
 
-export type EpaperEditionType = 'DAILY' | 'SPECIAL';
+export type EpaperEditionType = 'DAILY' | 'SPECIAL' | 'QUICK_DIGITAL';
 
 export interface EpaperEdition {
   id: string;
@@ -836,6 +860,7 @@ export interface WhatsAppEligibleArticleItem {
   reporterName?: string;
   reporterBadge?: string;
   featuredImage?: string;
+  featuredImagePlacement?: PhotoPlacement;
   imageUrl?: string;
   publishedAt?: string;
   createdAt?: string;

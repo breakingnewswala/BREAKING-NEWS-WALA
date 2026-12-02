@@ -65,6 +65,17 @@ const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, '../../../.data');
 const DEFAULT_STORE_FILE = path.join(DATA_DIR, 'bnw_persistence.json');
 
+// Live Production Safety Gate:
+// Dummy/demo articles, reporters, tickers, ads, mandi rates, and sample RSS sources
+// are ONLY seeded during automated tests or when BNW_SEED_DEMO=true.
+export function isDemoSeedEnabled() {
+  return (
+    process.env.NODE_ENV === 'test' ||
+    Boolean(process.env.NODE_TEST_CONTEXT) ||
+    process.env.BNW_SEED_DEMO === 'true'
+  );
+}
+
 // Ensure data directory exists
 if (!fs.existsSync(DATA_DIR)) {
   try {
@@ -1120,17 +1131,18 @@ export class AtomicJsonStorage {
 export class LocalJsonAdapter {
   constructor(filePath = DEFAULT_STORE_FILE) {
     this.storage = new AtomicJsonStorage(filePath);
+    const seedDemo = isDemoSeedEnabled();
     this.data = {
       articles: [],
       categories: INITIAL_CATEGORIES,
       districts: INITIAL_DISTRICTS,
-      reporters: INITIAL_REPORTERS,
-      tickers: INITIAL_TICKERS,
-      ads: INITIAL_ADS,
+      reporters: seedDemo ? INITIAL_REPORTERS : [],
+      tickers: seedDemo ? INITIAL_TICKERS : [],
+      ads: seedDemo ? INITIAL_ADS : [],
       users: INITIAL_USERS,
       sessions: [],
       reviews: [],
-      auditLogs: INITIAL_AUDIT_LOGS,
+      auditLogs: seedDemo ? INITIAL_AUDIT_LOGS : [],
       activeAlert: null,
       graphicTemplates: [...INITIAL_GRAPHIC_TEMPLATES],
       graphics: [],
@@ -1142,12 +1154,12 @@ export class LocalJsonAdapter {
       aiHistory: [],
       apiProviders: [...CANONICAL_SEED_PROVIDERS],
       apiUsageLogs: [],
-      newsSources: [...INITIAL_NEWS_SOURCES],
+      newsSources: seedDemo ? [...INITIAL_NEWS_SOURCES] : [],
       rssImportedItems: [],
-      socialAccounts: [...INITIAL_SOCIAL_ACCOUNTS],
+      socialAccounts: seedDemo ? [...INITIAL_SOCIAL_ACCOUNTS] : [],
       socialPublishingJobs: [],
       whatsappTemplates: [...INITIAL_WHATSAPP_TEMPLATES],
-      whatsappSubscribers: [...INITIAL_WHATSAPP_SUBSCRIBERS],
+      whatsappSubscribers: seedDemo ? [...INITIAL_WHATSAPP_SUBSCRIBERS] : [],
       webhooks: [],
       webhookLogs: [],
       subscriptionPlans: [...CANONICAL_SUBSCRIPTION_PLANS],
@@ -1155,8 +1167,8 @@ export class LocalJsonAdapter {
       paymentOrders: [],
       transactions: [],
       refunds: [],
-      advertisers: [...CANONICAL_SEED_ADVERTISERS],
-      campaigns: [...CANONICAL_SEED_CAMPAIGNS],
+      advertisers: seedDemo ? [...CANONICAL_SEED_ADVERTISERS] : [],
+      campaigns: seedDemo ? [...CANONICAL_SEED_CAMPAIGNS] : [],
       sponsoredContent: [],
       crmNotes: [],
       crmProposals: [],
@@ -1173,7 +1185,7 @@ export class LocalJsonAdapter {
       readerFeedback: [],
       comments: [],
       deletionRequests: [],
-      mandiRates: [...MP_SEED_MANDI_RATES],
+      mandiRates: seedDemo ? [...MP_SEED_MANDI_RATES] : [],
       epaperEditions: [],
       epaperPages: [],
       epaperTemplates: [...INITIAL_EPAPER_TEMPLATES],
@@ -1186,6 +1198,7 @@ export class LocalJsonAdapter {
   }
 
   init() {
+    const seedDemo = isDemoSeedEnabled();
     const loaded = this.storage.read();
     if (loaded) {
       this.data = loaded;
@@ -1282,22 +1295,26 @@ export class LocalJsonAdapter {
       }
       this.data.apiUsageLogs = this.data.apiUsageLogs || [];
 
-      this.data.newsSources = this.data.newsSources && this.data.newsSources.length > 0
+      this.data.newsSources = Array.isArray(this.data.newsSources)
         ? this.data.newsSources
-        : [...INITIAL_NEWS_SOURCES];
-      for (const initS of INITIAL_NEWS_SOURCES) {
-        if (!this.data.newsSources.some((s) => s.id === initS.id)) {
-          this.data.newsSources.push({ ...initS });
+        : (seedDemo ? [...INITIAL_NEWS_SOURCES] : []);
+      if (seedDemo) {
+        for (const initS of INITIAL_NEWS_SOURCES) {
+          if (!this.data.newsSources.some((s) => s.id === initS.id)) {
+            this.data.newsSources.push({ ...initS });
+          }
         }
       }
       this.data.rssImportedItems = this.data.rssImportedItems || [];
 
-      this.data.socialAccounts = this.data.socialAccounts && this.data.socialAccounts.length > 0
+      this.data.socialAccounts = Array.isArray(this.data.socialAccounts)
         ? this.data.socialAccounts
-        : [...INITIAL_SOCIAL_ACCOUNTS];
-      for (const initA of INITIAL_SOCIAL_ACCOUNTS) {
-        if (!this.data.socialAccounts.some((a) => a.id === initA.id)) {
-          this.data.socialAccounts.push({ ...initA });
+        : (seedDemo ? [...INITIAL_SOCIAL_ACCOUNTS] : []);
+      if (seedDemo) {
+        for (const initA of INITIAL_SOCIAL_ACCOUNTS) {
+          if (!this.data.socialAccounts.some((a) => a.id === initA.id)) {
+            this.data.socialAccounts.push({ ...initA });
+          }
         }
       }
       this.data.socialPublishingJobs = this.data.socialPublishingJobs || [];
@@ -1310,12 +1327,14 @@ export class LocalJsonAdapter {
           this.data.whatsappTemplates.push({ ...initT });
         }
       }
-      this.data.whatsappSubscribers = this.data.whatsappSubscribers && this.data.whatsappSubscribers.length > 0
+      this.data.whatsappSubscribers = Array.isArray(this.data.whatsappSubscribers)
         ? this.data.whatsappSubscribers
-        : [...INITIAL_WHATSAPP_SUBSCRIBERS];
-      for (const initSub of INITIAL_WHATSAPP_SUBSCRIBERS) {
-        if (!this.data.whatsappSubscribers.some((s) => s.phoneNumber === initSub.phoneNumber)) {
-          this.data.whatsappSubscribers.push({ ...initSub });
+        : (seedDemo ? [...INITIAL_WHATSAPP_SUBSCRIBERS] : []);
+      if (seedDemo) {
+        for (const initSub of INITIAL_WHATSAPP_SUBSCRIBERS) {
+          if (!this.data.whatsappSubscribers.some((s) => s.phoneNumber === initSub.phoneNumber)) {
+            this.data.whatsappSubscribers.push({ ...initSub });
+          }
         }
       }
       this.data.webhooks = this.data.webhooks || [];
@@ -1335,21 +1354,25 @@ export class LocalJsonAdapter {
       this.data.transactions = this.data.transactions || [];
       this.data.refunds = this.data.refunds || [];
 
-      this.data.advertisers = this.data.advertisers && this.data.advertisers.length > 0
+      this.data.advertisers = Array.isArray(this.data.advertisers)
         ? this.data.advertisers
-        : [...CANONICAL_SEED_ADVERTISERS];
-      for (const initA of CANONICAL_SEED_ADVERTISERS) {
-        if (!this.data.advertisers.some((a) => a.id === initA.id)) {
-          this.data.advertisers.push({ ...initA });
+        : (seedDemo ? [...CANONICAL_SEED_ADVERTISERS] : []);
+      if (seedDemo) {
+        for (const initA of CANONICAL_SEED_ADVERTISERS) {
+          if (!this.data.advertisers.some((a) => a.id === initA.id)) {
+            this.data.advertisers.push({ ...initA });
+          }
         }
       }
 
-      this.data.campaigns = this.data.campaigns && this.data.campaigns.length > 0
+      this.data.campaigns = Array.isArray(this.data.campaigns)
         ? this.data.campaigns
-        : [...CANONICAL_SEED_CAMPAIGNS];
-      for (const initC of CANONICAL_SEED_CAMPAIGNS) {
-        if (!this.data.campaigns.some((c) => c.id === initC.id)) {
-          this.data.campaigns.push({ ...initC });
+        : (seedDemo ? [...CANONICAL_SEED_CAMPAIGNS] : []);
+      if (seedDemo) {
+        for (const initC of CANONICAL_SEED_CAMPAIGNS) {
+          if (!this.data.campaigns.some((c) => c.id === initC.id)) {
+            this.data.campaigns.push({ ...initC });
+          }
         }
       }
       this.data.sponsoredContent = this.data.sponsoredContent || [];
@@ -1396,33 +1419,42 @@ export class LocalJsonAdapter {
       this.data.districts = [...MP_55_DISTRICTS];
       this.data.categories = [...INITIAL_CATEGORIES];
 
-      // Merge any missing 19-bureau reporters covering all 55 districts
-      this.data.reporters = this.data.reporters || [];
-      for (const seedRep of MP_SEED_REPORTERS) {
-        if (!this.data.reporters.some((r) => r.id === seedRep.id || r.badgeNumber === seedRep.badgeNumber)) {
-          this.data.reporters.push({ ...seedRep });
+      // Merge demo reporters ONLY in test/demo seed mode
+      this.data.reporters = Array.isArray(this.data.reporters) ? this.data.reporters : [];
+      if (seedDemo) {
+        for (const seedRep of MP_SEED_REPORTERS) {
+          if (!this.data.reporters.some((r) => r.id === seedRep.id || r.badgeNumber === seedRep.badgeNumber)) {
+            this.data.reporters.push({ ...seedRep });
+          }
         }
       }
 
-      // Merge full 55-district & all-category articles + extra pending stories without overwriting existing items
-      this.data.articles = this.data.articles || [];
-      const fullSeedArticles = [
-        ...buildAllDistrictAndCategoryArticles(this.data.articles),
-        ...MP_SEED_PENDING_STORIES,
-      ];
-      for (const seedArt of fullSeedArticles) {
-        if (!this.data.articles.some((a) => a.id === seedArt.id)) {
-          this.data.articles.push({ ...seedArt });
+      // Merge full 55-district & all-category articles ONLY in test/demo seed mode
+      this.data.articles = Array.isArray(this.data.articles) ? this.data.articles : [];
+      if (seedDemo) {
+        const fullSeedArticles = [
+          ...buildAllDistrictAndCategoryArticles(this.data.articles),
+          ...MP_SEED_PENDING_STORIES,
+        ];
+        for (const seedArt of fullSeedArticles) {
+          if (!this.data.articles.some((a) => a.id === seedArt.id)) {
+            this.data.articles.push({ ...seedArt });
+          }
         }
       }
 
-      // Merge mandi rates
-      this.data.mandiRates = Array.isArray(this.data.mandiRates) && this.data.mandiRates.length > 0
+      // Mandi rates: keep live items only; seed only in test/demo mode
+      this.data.mandiRates = Array.isArray(this.data.mandiRates)
         ? this.data.mandiRates
-        : [...MP_SEED_MANDI_RATES];
+        : (seedDemo ? [...MP_SEED_MANDI_RATES] : []);
 
-      // Ensure ads have impression/click telemetry counters
-      this.data.ads = (this.data.ads && this.data.ads.length > 0 ? this.data.ads : [...INITIAL_ADS]).map((a) => ({
+      // Tickers & Ads: preserve real entries only; seed only in test/demo mode
+      this.data.tickers = Array.isArray(this.data.tickers)
+        ? this.data.tickers
+        : (seedDemo ? [...INITIAL_TICKERS] : []);
+
+      const rawAds = Array.isArray(this.data.ads) ? this.data.ads : (seedDemo ? [...INITIAL_ADS] : []);
+      this.data.ads = rawAds.map((a) => ({
         impressionsCount: 0,
         clicksCount: 0,
         ...a,
@@ -1451,14 +1483,16 @@ export class LocalJsonAdapter {
       this.data.epaperAdSubmissions = this.data.epaperAdSubmissions || [];
       this.data.epaperEditionVersions = this.data.epaperEditionVersions || [];
     } else {
-      const seedArticles = [
-        ...INITIAL_ARTICLES,
-        ...INITIAL_PENDING_STORIES,
-        ...buildAllDistrictAndCategoryArticles(INITIAL_ARTICLES),
-        ...MP_SEED_PENDING_STORIES,
-      ];
+      const seedArticles = seedDemo
+        ? [
+            ...INITIAL_ARTICLES,
+            ...INITIAL_PENDING_STORIES,
+            ...buildAllDistrictAndCategoryArticles(INITIAL_ARTICLES),
+            ...MP_SEED_PENDING_STORIES,
+          ]
+        : [];
       this.data.articles = seedArticles;
-      this.data.mandiRates = [...MP_SEED_MANDI_RATES];
+      this.data.mandiRates = seedDemo ? [...MP_SEED_MANDI_RATES] : [];
       this.data.sessions = [];
       this.data.users = [...INITIAL_USERS];
       this.data.graphicTemplates = [...INITIAL_GRAPHIC_TEMPLATES];
@@ -1471,12 +1505,12 @@ export class LocalJsonAdapter {
       this.data.aiHistory = [];
       this.data.apiProviders = [...CANONICAL_SEED_PROVIDERS];
       this.data.apiUsageLogs = [];
-      this.data.newsSources = [...INITIAL_NEWS_SOURCES];
+      this.data.newsSources = seedDemo ? [...INITIAL_NEWS_SOURCES] : [];
       this.data.rssImportedItems = [];
-      this.data.socialAccounts = [...INITIAL_SOCIAL_ACCOUNTS];
+      this.data.socialAccounts = seedDemo ? [...INITIAL_SOCIAL_ACCOUNTS] : [];
       this.data.socialPublishingJobs = [];
       this.data.whatsappTemplates = [...INITIAL_WHATSAPP_TEMPLATES];
-      this.data.whatsappSubscribers = [...INITIAL_WHATSAPP_SUBSCRIBERS];
+      this.data.whatsappSubscribers = seedDemo ? [...INITIAL_WHATSAPP_SUBSCRIBERS] : [];
       this.data.webhooks = [];
       this.data.webhookLogs = [];
       this.data.epaperEditions = [];
@@ -1583,6 +1617,7 @@ export class LocalJsonAdapter {
       content: payload.content || '',
       status: 'DRAFT',
       featuredImage: resolvedImage,
+      featuredImagePlacement: payload.featuredImagePlacement || 'AFTER_HEADLINE',
       imageUrl: resolvedImage,
       imageCaption: payload.imageCaption || '',
       imageAttribution: payload.imageAttribution || payload.imageCredit || (user?.fullName ? `${user.fullName}` : 'बीएनडब्ल्यू फील्ड संवाददाता'),
@@ -1643,6 +1678,7 @@ export class LocalJsonAdapter {
       districtId: district?.id || (payload.districtId !== undefined ? payload.districtId : target.districtId),
       districtName: payload.districtName || district?.nameHi || target.districtName,
       featuredImage: payload.featuredImage !== undefined ? payload.featuredImage : (payload.imageUrl !== undefined ? payload.imageUrl : target.featuredImage),
+      featuredImagePlacement: payload.featuredImagePlacement !== undefined ? payload.featuredImagePlacement : target.featuredImagePlacement,
       imageUrl: payload.imageUrl !== undefined ? payload.imageUrl : (payload.featuredImage !== undefined ? payload.featuredImage : target.imageUrl),
       imageCaption: payload.imageCaption !== undefined ? payload.imageCaption : target.imageCaption,
       imageCredit: payload.imageCredit !== undefined ? payload.imageCredit : target.imageCredit,
@@ -1724,6 +1760,9 @@ export class LocalJsonAdapter {
         const img = params.featuredImage || params.imageUrl || '';
         target.featuredImage = img;
         target.imageUrl = img;
+      }
+      if (params.featuredImagePlacement !== undefined) {
+        target.featuredImagePlacement = params.featuredImagePlacement;
       }
       if (params.imageCaption !== undefined) target.imageCaption = params.imageCaption;
       if (params.imageCredit !== undefined) {
@@ -1978,7 +2017,9 @@ export class LocalJsonAdapter {
   }
 
   async getMandiRates() {
-    return this.data.mandiRates || [...MP_SEED_MANDI_RATES];
+    return Array.isArray(this.data.mandiRates)
+      ? this.data.mandiRates
+      : (isDemoSeedEnabled() ? [...MP_SEED_MANDI_RATES] : []);
   }
 
   async createMandiRate(payload) {
@@ -2832,7 +2873,7 @@ export class LocalJsonAdapter {
   }
 
   async saveRssSource(sourceData, user = null) {
-    if (!this.data.newsSources) this.data.newsSources = [...INITIAL_NEWS_SOURCES];
+    if (!this.data.newsSources) this.data.newsSources = isDemoSeedEnabled() ? [...INITIAL_NEWS_SOURCES] : [];
     const id = sourceData.id || `src-rss-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const idx = this.data.newsSources.findIndex((s) => s.id === id);
     const now = new Date().toISOString();
@@ -3614,7 +3655,7 @@ export class LocalJsonAdapter {
   }
 
   async saveRssSource(sourceData, user = null) {
-    if (!this.data.newsSources) this.data.newsSources = [...INITIAL_NEWS_SOURCES];
+    if (!this.data.newsSources) this.data.newsSources = isDemoSeedEnabled() ? [...INITIAL_NEWS_SOURCES] : [];
     const id = sourceData.id || `src-rss-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const idx = this.data.newsSources.findIndex((s) => s.id === id);
     const now = new Date().toISOString();
@@ -4761,8 +4802,13 @@ export class LocalJsonAdapter {
     this.data.epaperPages = this.data.epaperPages || [];
 
     const publicationDate = editionData.publicationDate || new Date().toISOString().split('T')[0];
-    const editionType = editionData.editionType || 'DAILY';
-    const totalPages = editionType === 'DAILY' ? 12 : Math.min(48, Math.max(1, parseInt(editionData.totalPages || '4', 10)));
+    const rawType = editionData.editionType ? String(editionData.editionType).trim().toUpperCase() : 'DAILY';
+    const editionType = rawType === 'SPECIAL' ? 'SPECIAL' : rawType === 'QUICK_DIGITAL' ? 'QUICK_DIGITAL' : 'DAILY';
+    const totalPages = editionType === 'DAILY'
+      ? 12
+      : editionType === 'QUICK_DIGITAL'
+      ? Math.min(24, Math.max(1, parseInt(editionData.totalPages || '4', 10)))
+      : Math.min(48, Math.max(1, parseInt(editionData.totalPages || '4', 10)));
     const districtId = editionData.districtId || 'dist-bhopal';
     const distSlug = districtId.replace(/^dist-/, '').toUpperCase();
     const cleanDate = publicationDate.replace(/-/g, '');
@@ -4803,12 +4849,55 @@ export class LocalJsonAdapter {
     const innerFtr = findRoleTemplate('FOOTER', 'INNER_PAGES', 'ftr-inner-02');
     const lastFtr = findRoleTemplate('FOOTER', 'LAST_PAGE', 'ftr-last-03') || innerFtr;
 
+    const autoPack = editionType === 'QUICK_DIGITAL' && editionData.autoPopulatePublished !== false;
+    const liveStoriesPool = autoPack
+      ? (this.data.articles || [])
+          .filter((a) => a.status === 'PUBLISHED')
+          .sort((a, b) => new Date(b.publishedAt || b.createdAt || 0).getTime() - new Date(a.publishedAt || a.createdAt || 0).getTime())
+      : [];
+    let storyCursor = 0;
+
+    const buildQuickPageElements = (pageIdx) => {
+      if (!autoPack || liveStoriesPool.length === 0) return [];
+      const slots = [
+        { x: 32, y: pageIdx === 1 ? 148 : 112, width: 528, height: 390, colSpan: 5, role: 'LEAD' },
+        { x: 572, y: pageIdx === 1 ? 148 : 112, width: 328, height: 390, colSpan: 3, role: 'SECOND_LEAD' },
+        { x: 32, y: pageIdx === 1 ? 554 : 518, width: 280, height: 390, colSpan: 3, role: 'ANCHOR' },
+        { x: 324, y: pageIdx === 1 ? 554 : 518, width: 280, height: 390, colSpan: 3, role: 'BRIEF' },
+        { x: 616, y: pageIdx === 1 ? 554 : 518, width: 284, height: 390, colSpan: 2, role: 'BRIEF' },
+      ];
+      const pageEls = [];
+      for (const slot of slots) {
+        if (storyCursor >= liveStoriesPool.length) break;
+        const art = liveStoriesPool[storyCursor++];
+        const imgUrl = art.featuredImage || art.imageUrl || '';
+        pageEls.push({
+          id: `qd-el-${id}-p${pageIdx}-${storyCursor}`,
+          elementType: 'STORY',
+          articleId: art.id,
+          bounds: { x: slot.x, y: slot.y, width: slot.width, height: slot.height },
+          colSpan: slot.colSpan,
+          customHeadline: art.title || 'प्रमुख समाचार',
+          customSubheadline: art.subheadline || art.summary || '',
+          customBodyText: art.content || art.summary || '',
+          byline: `${art.districtName || 'मध्य प्रदेश'} | ${art.authorName || 'बीएनडब्ल्यू डेस्क'}`,
+          imageUrl: imgUrl || undefined,
+          imageCaption: art.imageCaption || '',
+          photoCredit: art.imageCredit || art.sourceName || 'बीएनडब्ल्यू ब्यूरो',
+          objectFit: 'cover',
+          role: slot.role,
+          zIndex: 2,
+        });
+      }
+      return pageEls;
+    };
+
     const createdPages = [];
     for (let i = 1; i <= totalPages; i++) {
       const preset = pageCanonicalSections[i - 1] || {
         pageNumber: i,
         sectionType: 'SPECIAL',
-        pageTitle: `पृष्ठ ${i} (विशेष)`,
+        pageTitle: `पृष्ठ ${i} (${editionType === 'QUICK_DIGITAL' ? 'क्विक डिजिटल' : 'विशेष'})`,
         gridColumns: 8,
         templateId: undefined,
       };
@@ -4829,7 +4918,7 @@ export class LocalJsonAdapter {
         footerTemplateId: roleFooter?.id,
         customFooterConfig: roleFooter ? JSON.parse(JSON.stringify(roleFooter)) : undefined,
         gridColumns: preset.gridColumns,
-        elements: [],
+        elements: buildQuickPageElements(i),
         version: 1,
         createdAt: now,
         updatedAt: now,
@@ -8940,8 +9029,14 @@ export class ProductionGuardAdapter {
   async getApiProviderById(id) { return CANONICAL_SEED_PROVIDERS.find((p) => p.id === id || p.providerId === id) || null; }
   async saveApiProvider() { return this.failClosedError(); }
   async deleteApiProvider() { return this.failClosedError(); }
-  async getRssSources() { return { items: INITIAL_NEWS_SOURCES, total: INITIAL_NEWS_SOURCES.length }; }
-  async getRssSourceById(id) { return INITIAL_NEWS_SOURCES.find((s) => s.id === id) || null; }
+  async getRssSources() {
+    const list = isDemoSeedEnabled() ? INITIAL_NEWS_SOURCES : [];
+    return { items: list, total: list.length };
+  }
+  async getRssSourceById(id) {
+    if (!isDemoSeedEnabled()) return null;
+    return INITIAL_NEWS_SOURCES.find((s) => s.id === id) || null;
+  }
   async saveRssSource() { return this.failClosedError(); }
   async deleteRssSource() { return this.failClosedError(); }
   async getRssItems() { return { items: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 1 } }; }

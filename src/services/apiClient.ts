@@ -103,6 +103,8 @@ import {
   GenerateWhatsAppEditionRequest,
   RegenerateWhatsAppCardRequest,
   EpaperEditionStatus,
+  EpaperEditionType,
+  PhotoPlacement,
   EpaperCheckArticlePlacementResponse,
   EpaperWhatsAppQuotaResponse,
   EpaperAdSubmissionDoc,
@@ -189,7 +191,11 @@ export interface PreflightScanResult {
 export interface CreateEditionPayload {
   title: string;
   publicationDate: string;
-  editionType?: 'DAILY' | 'SPECIAL';
+  editionType?: EpaperEditionType;
+  editionCode?: string;
+  language?: string;
+  description?: string;
+  autoPopulatePublished?: boolean;
   districtId?: string;
   districtName?: string;
   divisionId?: string;
@@ -717,10 +723,11 @@ export const apiClient = {
         districtId?: string;
         districtName?: string;
         featuredImage?: string;
+        featuredImagePlacement?: PhotoPlacement;
         imageUrl?: string;
         imageCaption?: string;
         imageCredit?: string;
-        galleryImages?: Array<{ id: string; url: string; caption?: string; credit?: string }>;
+        galleryImages?: Array<{ id: string; url: string; caption?: string; credit?: string; placement?: PhotoPlacement }>;
         extractedImages?: string[];
         tags?: string[];
         hashtags?: string[];
