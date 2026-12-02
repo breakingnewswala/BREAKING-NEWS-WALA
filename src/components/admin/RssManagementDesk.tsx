@@ -53,14 +53,40 @@ type WireDraftArticle = ArticleDetail & {
   rssItemId?: string;
 };
 
+const PRIMARY_STATES = ['मध्य प्रदेश', 'छत्तीसगढ़', 'उत्तर प्रदेश', 'राजस्थान', 'राष्ट्रीय'];
+
+const isStateOnlyDistrictValue = (val?: string | null): boolean => {
+  if (!val) return true;
+  const trimmed = String(val).trim();
+  return (
+    !trimmed ||
+    trimmed === 'NONE' ||
+    trimmed === 'none' ||
+    trimmed === 'पूरा मध्य प्रदेश' ||
+    trimmed === 'कोई नहीं (केवल राज्य)' ||
+    trimmed === 'मध्य प्रदेश'
+  );
+};
+
+const formatGeoCoverageLabel = (stateName?: string, districtName?: string | null): string => {
+  const st = stateName || 'मध्य प्रदेश';
+  if (isStateOnlyDistrictValue(districtName)) {
+    return `${st} (केवल राज्य)`;
+  }
+  return `${st} • ${districtName}`;
+};
+
 const mapSourceToConfig = (src: RssSourceItem): RssFeedConfig => ({
   id: src.id,
   name: src.name,
   url: src.feedUrl,
   publisher: src.publisherName || src.name,
   publisherWebsite: src.publisherWebsite,
-  targetState: 'मध्य प्रदेश',
-  targetDistrict: src.geographicCoverage || 'भोपाल',
+  targetState: src.stateName || 'मध्य प्रदेश',
+  targetDistrict:
+    src.districtId === 'NONE' || isStateOnlyDistrictValue(src.districtName || src.geographicCoverage)
+      ? 'NONE'
+      : (src.districtName || src.geographicCoverage || 'NONE'),
   targetCategory: src.sourceCategory || 'मध्य प्रदेश',
   isActive: src.status === 'active' && Boolean(src.isAuthorized),
   lastSyncAt: src.lastSuccessfulFetch
@@ -72,43 +98,56 @@ const mapSourceToConfig = (src: RssSourceItem): RssFeedConfig => ({
 const mapImportedItemToDraft = (item: ImportedRssItemDto): WireDraftArticle => {
   const mediaUrls = Array.isArray(item.mediaUrls) ? item.mediaUrls : [];
   const primaryImg = mediaUrls[0] || '';
+  const stateName = item.stateName || 'मध्य प्रदेश';
+  const rawDist = item.districtName || item.geographicCoverage || '';
+  const isStateOnly = item.districtId === 'NONE' || item.districtId === null || isStateOnlyDistrictValue(rawDist);
+  const effectiveTitle = item.rewrittenTitle || item.originalTitle || 'अनाम RSS समाचार';
+  const effectiveSub = item.rewrittenSubheadline || (item.originalSummary || '').slice(0, 160);
+  const effectiveContent = item.rewrittenContent || item.originalContent || item.originalSummary || '';
   return {
     id: `rss-wire-${item.id}`,
     rssItemId: item.id,
     slug: `rss-wire-${item.id}`,
-    title: item.originalTitle || 'अनाम RSS समाचार',
-    subheadline: (item.originalSummary || '').slice(0, 160),
-    summary: item.originalSummary || '',
-    content: item.originalContent || item.originalSummary || '',
-    authorName: item.author || item.sourceAttribution || item.sourceName || 'RSS संवाद डेस्क',
-    authorRole: 'वायर संवाद एजेंसी',
-    districtId: 'dist-bhopal',
-    districtName: item.geographicCoverage || 'भोपाल',
+    title: effectiveTitle,
+    subheadline: effectiveSub,
+    summary: item.rewrittenSummary || item.originalSummary || '',
+    content: effectiveContent,
+    authorName: 'बीएनडब्ल्यू न्यूज़ डेस्क',
+    authorRole: 'बीएनडब्ल्यू संपादकीय डेस्क',
+    stateName,
+    districtId: isStateOnly ? null : (item.districtId || `dist-${rawDist.toLowerCase()}`),
+    districtName: isStateOnly ? '' : rawDist,
     categoryId: 'cat-mp',
     categoryName: (item.categories && item.categories[0]) || 'मध्य प्रदेश',
     imageUrl: primaryImg,
     featuredImage: primaryImg,
-    imageCaption: item.sourceName ? `${item.sourceName} से प्राप्त समाचार` : 'RSS स्रोत चित्र',
-    imageCredit: item.sourceAttribution || item.sourceName || '',
+    featuredImagePlacement: 'AFTER_HEADLINE',
+    imageCaption: item.imageCaption || `${isStateOnly ? stateName : rawDist} समाचार दृश्य — बीएनडब्ल्यू न्यूज़ डेस्क`,
+    imageCredit: item.imageCredit || 'बीएनडब्ल्यू न्यूज़ डेस्क',
     galleryImages: mediaUrls.slice(1, 5).map((url, idx) => ({
       id: `rss-gal-${item.id}-${idx}`,
       url,
-      caption: item.originalTitle?.slice(0, 60) || 'स्रोत फोटो',
-      credit: item.sourceAttribution || item.sourceName,
+      caption: `${effectiveTitle.slice(0, 60)} — बीएनडब्ल्यू न्यूज़ डेस्क`,
+      credit: 'बीएनडब्ल्यू न्यूज़ डेस्क',
     })),
     extractedImages: mediaUrls,
     sourceUrl: item.originalUrl,
-    sourceName: item.sourceName || item.sourceAttribution,
+    sourceName: 'बीएनडब्ल्यू न्यूज़ डेस्क',
     status: 'DRAFT',
-    priority: 'NORMAL',
+    priority: item.isExclusive ? 'HIGH' : 'NORMAL',
     isBreaking: false,
+    isExclusive: Boolean(item.isExclusive),
+    exclusiveNote: item.exclusiveNote || '',
+    isInsufficientInfo: Boolean(item.isInsufficientInfo),
+    insufficientInfoReason: item.insufficientInfoReason || '',
+    isParaphrased: item.isParaphrased !== false,
     publishedAt: item.publishedAt || item.importedAt,
     createdAt: item.importedAt || new Date().toISOString(),
     viewCount: 0,
     shareCount: 0,
     factChecked: false,
-    tags: Array.isArray(item.categories) && item.categories.length > 0 ? item.categories : ['मध्य प्रदेश', 'वायर न्यूज़'],
-    hashtags: [],
+    tags: Array.isArray(item.categories) && item.categories.length > 0 ? item.categories : [stateName, 'ब्रेकिंग न्यूज़ वाला'],
+    hashtags: ['#BreakingNewsWala'],
   };
 };
 
@@ -124,7 +163,8 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
   const [newFeedName, setNewFeedName] = useState('');
   const [newFeedUrl, setNewFeedUrl] = useState('');
   const [newFeedPublisher, setNewFeedPublisher] = useState('');
-  const [newFeedDistrict, setNewFeedDistrict] = useState('भोपाल');
+  const [newFeedState, setNewFeedState] = useState('मध्य प्रदेश');
+  const [newFeedDistrict, setNewFeedDistrict] = useState('NONE');
   const [newFeedCategory, setNewFeedCategory] = useState('मध्य प्रदेश');
   const [isProcessing, setIsProcessing] = useState(false);
   const [syncingFeedId, setSyncingFeedId] = useState<string | null>(null);
@@ -133,8 +173,10 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
 
   // URL to RSS Converter state
   const [converterUrl, setConverterUrl] = useState('');
-  const [converterDistrict, setConverterDistrict] = useState('भोपाल');
+  const [converterState, setConverterState] = useState('मध्य प्रदेश');
+  const [converterDistrict, setConverterDistrict] = useState('NONE');
   const [converterCategory, setConverterCategory] = useState('मध्य प्रदेश');
+  const [autoSendConvertedToReview, setAutoSendConvertedToReview] = useState(true);
   const [isConverting, setIsConverting] = useState(false);
   const [converterError, setConverterError] = useState<string | null>(null);
   const [convertedResult, setConvertedResult] = useState<{
@@ -177,6 +219,71 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
     loadBackendRssData();
   }, []);
 
+  const buildWireDraftFromSample = (
+    sample: any,
+    idx: number,
+    meta: { title: string; publisher: string; originalUrl: string; feedUrl: string; extractedImages: string[] }
+  ): WireDraftArticle => {
+    const now = Date.now();
+    const stateName = sample.stateName || converterState || 'मध्य प्रदेश';
+    const rawDistrict = sample.districtName || sample.district || (converterDistrict === 'NONE' ? '' : converterDistrict);
+    const isStateOnly = sample.districtId === 'NONE' || sample.districtId === null || isStateOnlyDistrictValue(rawDistrict);
+    const mediaUrls: string[] =
+      Array.isArray(sample.mediaUrls) && sample.mediaUrls.length > 0
+        ? sample.mediaUrls
+        : sample.imageUrl
+        ? [sample.imageUrl]
+        : meta.extractedImages.slice(0, 4);
+    const primaryImg = sample.featuredImage || sample.imageUrl || mediaUrls[0] || '';
+    const cleanTitle = sample.title || meta.title;
+    const areaLabel = isStateOnly ? stateName : rawDistrict;
+    return {
+      id: `url-art-${now}-${idx}`,
+      slug: `url-art-${now}-${idx}`,
+      title: cleanTitle,
+      subheadline: sample.subheadline || sample.summary || '',
+      summary: sample.summary || '',
+      content: sample.content || sample.summary || '',
+      authorName: 'बीएनडब्ल्यू न्यूज़ डेस्क',
+      authorRole: 'बीएनडब्ल्यू संपादकीय डेस्क',
+      stateName,
+      districtId: isStateOnly ? null : (sample.districtId || `dist-${rawDistrict.toLowerCase()}`),
+      districtName: isStateOnly ? '' : rawDistrict,
+      categoryId: `cat-${(sample.category || converterCategory).toLowerCase()}`,
+      categoryName: sample.category || converterCategory,
+      imageUrl: primaryImg,
+      featuredImage: primaryImg,
+      featuredImagePlacement: 'AFTER_HEADLINE',
+      imageCaption: sample.imageCaption || `${areaLabel} समाचार दृश्य — बीएनडब्ल्यू न्यूज़ डेस्क`,
+      imageCredit: sample.imageCredit || 'बीएनडब्ल्यू न्यूज़ डेस्क',
+      galleryImages: mediaUrls.slice(1, 5).map((url, gIdx) => ({
+        id: `url-gal-${now}-${idx}-${gIdx}`,
+        url,
+        caption: `${cleanTitle.slice(0, 60)} — बीएनडब्ल्यू न्यूज़ डेस्क`,
+        credit: 'बीएनडब्ल्यू न्यूज़ डेस्क',
+      })),
+      extractedImages: mediaUrls.length > 0 ? mediaUrls : meta.extractedImages,
+      sourceUrl: sample.sourceUrl || meta.originalUrl,
+      sourceName: 'बीएनडब्ल्यू न्यूज़ डेस्क',
+      sourceFeedUrl: meta.feedUrl,
+      status: 'DRAFT',
+      priority: sample.isExclusive ? 'HIGH' : 'NORMAL',
+      isBreaking: false,
+      isExclusive: Boolean(sample.isExclusive),
+      exclusiveNote: sample.exclusiveNote || '',
+      isInsufficientInfo: Boolean(sample.isInsufficientInfo),
+      insufficientInfoReason: sample.insufficientInfoReason || '',
+      isParaphrased: sample.isParaphrased !== false,
+      publishedAt: sample.publishedAt || new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      viewCount: 0,
+      shareCount: 0,
+      factChecked: false,
+      tags: Array.isArray(sample.tags) && sample.tags.length > 0 ? sample.tags : [areaLabel, sample.category || converterCategory],
+      hashtags: ['#BreakingNewsWala'],
+    };
+  };
+
   const handleConvertUrlToRss = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!converterUrl.trim()) return;
@@ -186,9 +293,12 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
     setConvertedResult(null);
 
     try {
+      const targetDistrictPayload = converterDistrict === 'NONE' ? 'NONE' : converterDistrict;
       const res = await apiClient.rss.convertUrl({
         url: converterUrl.trim(),
-        district: converterDistrict,
+        stateName: converterState,
+        district: targetDistrictPayload,
+        districtId: targetDistrictPayload,
         category: converterCategory,
       });
 
@@ -202,71 +312,52 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
       const result = {
         originalUrl: res.originalUrl || converterUrl.trim(),
         feedUrl: res.feedUrl || res.convertedFeedUrl || converterUrl.trim(),
-        title: res.title || `${converterDistrict} लाइव न्यूज़ फ़ीड`,
+        title: res.title || `${converterDistrict === 'NONE' ? converterState : converterDistrict} लाइव न्यूज़ फ़ीड`,
         publisher: res.publisher || new URL(converterUrl.trim()).hostname,
         articles: resolvedArticles,
         extractedImages: Array.isArray(res.extractedImages) ? res.extractedImages : [],
       };
       setConvertedResult(result);
-      // Auto-stage multi-article category extractions into drafts list below without duplicates
+
       if (resolvedArticles.length > 0) {
-        const now = Date.now();
-        const staged: WireDraftArticle[] = resolvedArticles.map((sample: any, idx: number) => {
-          const mediaUrls: string[] =
-            Array.isArray(sample.mediaUrls) && sample.mediaUrls.length > 0
-              ? sample.mediaUrls
-              : sample.imageUrl
-              ? [sample.imageUrl]
-              : result.extractedImages.slice(0, 4);
-          const primaryImg = sample.imageUrl || mediaUrls[0] || '';
-          return {
-            id: `url-art-${now}-${idx}`,
-            slug: `url-art-${now}-${idx}`,
-            title: sample.title || result.title,
-            subheadline: sample.subheadline || sample.summary || '',
-            summary: sample.summary || '',
-            content: sample.content || sample.summary || '',
-            authorName: sample.publisher || result.publisher,
-            authorRole: 'ओरिजिनल वेब स्रोत',
-            districtId: `dist-${(sample.district || converterDistrict).toLowerCase()}`,
-            districtName: sample.district || converterDistrict,
-            categoryId: `cat-${(sample.category || converterCategory).toLowerCase()}`,
-            categoryName: sample.category || converterCategory,
-            imageUrl: primaryImg,
-            featuredImage: primaryImg,
-            imageCaption: `${sample.district || converterDistrict} — ${result.publisher}`,
-            imageCredit: result.publisher,
-            galleryImages: mediaUrls.slice(1, 5).map((url, gIdx) => ({
-              id: `url-gal-${now}-${idx}-${gIdx}`,
-              url,
-              caption: sample.title?.slice(0, 60) || 'स्रोत फ़ोटो',
-              credit: result.publisher,
-            })),
-            extractedImages: mediaUrls.length > 0 ? mediaUrls : result.extractedImages,
-            sourceUrl: sample.sourceUrl || result.originalUrl,
-            sourceName: result.publisher,
-            sourceFeedUrl: result.feedUrl,
-            status: 'DRAFT',
-            priority: 'NORMAL',
-            isBreaking: false,
-            publishedAt: sample.publishedAt || new Date().toISOString(),
-            createdAt: new Date().toISOString(),
-            viewCount: 0,
-            shareCount: 0,
-            factChecked: false,
-            tags: [sample.district || converterDistrict, sample.category || converterCategory],
-            hashtags: [],
-          };
-        });
-        setDraftArticles((prev) => {
-          const existingUrls = new Set(prev.map((p) => (p.sourceUrl || '').split('?')[0] + '::' + p.title));
-          const uniqueNew = staged.filter((s) => !existingUrls.has((s.sourceUrl || '').split('?')[0] + '::' + s.title));
-          return [...uniqueNew, ...prev];
-        });
+        const staged: WireDraftArticle[] = resolvedArticles.map((sample: any, idx: number) =>
+          buildWireDraftFromSample(sample, idx, result)
+        );
+
+        if (autoSendConvertedToReview) {
+          let autoQueued = 0;
+          for (const art of staged) {
+            await onAddPendingArticle({
+              ...art,
+              status: 'PENDING_REVIEW',
+            });
+            autoQueued++;
+          }
+          setConvertedCount((c) => c + autoQueued);
+          const exclCount = staged.filter((s) => s.isExclusive).length;
+          const thinCount = staged.filter((s) => s.isInsufficientInfo).length;
+          const flagsNote = [
+            exclCount > 0 ? `⭐ ${exclCount} एक्सक्लूसिव` : '',
+            thinCount > 0 ? `⚠️ ${thinCount} अपर्याप्त जानकारी` : '',
+          ]
+            .filter(Boolean)
+            .join(', ');
+          setConversionStatus(
+            `✅ ${autoQueued} ओरिजिनल खबरें बिना किसी बाहरी चैनल नाम/CSS के बीएनडब्ल्यू न्यूज़ डेस्क शैली में पैराफ्रेज़ होकर सीधे "समीक्षा कतार" में भेज दी गई हैं!${flagsNote ? ` (${flagsNote})` : ''}`
+          );
+        } else {
+          setDraftArticles((prev) => {
+            const existingUrls = new Set(prev.map((p) => (p.sourceUrl || '').split('?')[0] + '::' + p.title));
+            const uniqueNew = staged.filter((s) => !existingUrls.has((s.sourceUrl || '').split('?')[0] + '::' + s.title));
+            return [...uniqueNew, ...prev];
+          });
+          setConversionStatus(
+            `वेबसाइट से ${resolvedArticles.length} पैराफ्रेज़ की गई खबरें व ${result.extractedImages.length} फ़ोटो नीचे सूची में लोड किए गए! अब समीक्षा कतार में भेजें।`
+          );
+        }
+      } else {
+        setConversionStatus('वेबसाइट का विश्लेषण पूरा हुआ, किंतु कोई नया लेख नहीं मिला। आप इसे RSS स्रोत के रूप में सहेज सकते हैं।');
       }
-      setConversionStatus(
-        `वेबसाइट से ${resolvedArticles.length} ओरिजिनल खबरें एवं ${result.extractedImages.length} फ़ोटो निकाले गए व नीचे सूची में लोड किए गए! अब समीक्षा कतार में भेजें।`
-      );
     } catch (err: any) {
       setConverterError(err.message || 'URL को RSS में कनवर्ट करने में त्रुटि हुई।');
     } finally {
@@ -279,13 +370,17 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
     setIsProcessing(true);
     setConverterError(null);
     try {
+      const targetGeo = converterDistrict === 'NONE' ? 'NONE' : converterDistrict;
       const created = await apiClient.rss.createSource({
         name: convertedResult.title,
         feedUrl: convertedResult.feedUrl,
         publisherName: convertedResult.publisher,
         publisherWebsite: convertedResult.originalUrl,
         sourceCategory: converterCategory,
-        geographicCoverage: converterDistrict,
+        stateName: converterState,
+        districtId: targetGeo,
+        districtName: targetGeo,
+        geographicCoverage: targetGeo === 'NONE' ? converterState : targetGeo,
         language: 'hi',
       });
       try {
@@ -295,7 +390,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
       }
       await loadBackendRssData();
       setConversionStatus(
-        `RSS स्रोत "${created.name}" बैकएंड में सुरक्षित होकर सक्रिय व सिंक हो गया है! नीचे ओरिजिनल खबरें देखें।`
+        `RSS स्रोत "${created.name}" बैकएंड में सुरक्षित होकर सक्रिय व सिंक हो गया है!`
       );
       setConvertedResult(null);
       setConverterUrl('');
@@ -308,58 +403,13 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
 
   const handleLoadConvertedArticlesToList = () => {
     if (!convertedResult || convertedResult.articles.length === 0) return;
-    const now = Date.now();
-    const mapped: WireDraftArticle[] = convertedResult.articles.map((sample, idx) => {
-      const mediaUrls: string[] =
-        Array.isArray(sample.mediaUrls) && sample.mediaUrls.length > 0
-          ? sample.mediaUrls
-          : sample.imageUrl
-          ? [sample.imageUrl]
-          : convertedResult.extractedImages.slice(0, 4);
-      const primaryImg = sample.imageUrl || mediaUrls[0] || '';
-      return {
-        id: `url-art-${now}-${idx}`,
-        slug: `url-art-${now}-${idx}`,
-        title: sample.title || convertedResult.title,
-        subheadline: sample.subheadline || sample.summary || '',
-        summary: sample.summary || '',
-        content: sample.content || sample.summary || '',
-        authorName: sample.publisher || convertedResult.publisher,
-        authorRole: 'ओरिजिनल वेब स्रोत',
-        districtId: `dist-${(sample.district || converterDistrict).toLowerCase()}`,
-        districtName: sample.district || converterDistrict,
-        categoryId: `cat-${(sample.category || converterCategory).toLowerCase()}`,
-        categoryName: sample.category || converterCategory,
-        imageUrl: primaryImg,
-        featuredImage: primaryImg,
-        imageCaption: `${sample.district || converterDistrict} — ${convertedResult.publisher}`,
-        imageCredit: convertedResult.publisher,
-        galleryImages: mediaUrls.slice(1, 5).map((url, gIdx) => ({
-          id: `url-gal-${now}-${idx}-${gIdx}`,
-          url,
-          caption: sample.title?.slice(0, 60) || 'स्रोत फ़ोटो',
-          credit: convertedResult.publisher,
-        })),
-        extractedImages: mediaUrls.length > 0 ? mediaUrls : convertedResult.extractedImages,
-        sourceUrl: sample.sourceUrl || convertedResult.originalUrl,
-        sourceName: convertedResult.publisher,
-        sourceFeedUrl: convertedResult.feedUrl,
-        status: 'DRAFT',
-        priority: 'NORMAL',
-        isBreaking: false,
-        publishedAt: sample.publishedAt || new Date().toISOString(),
-        createdAt: new Date().toISOString(),
-        viewCount: 0,
-        shareCount: 0,
-        factChecked: false,
-        tags: [sample.district || converterDistrict, sample.category || converterCategory],
-        hashtags: [],
-      };
-    });
+    const mapped: WireDraftArticle[] = convertedResult.articles.map((sample, idx) =>
+      buildWireDraftFromSample(sample, idx, convertedResult)
+    );
 
     setDraftArticles((prev) => [...mapped, ...prev]);
     setConversionStatus(
-      `${mapped.length} ओरिजिनल समाचार नीचे सूची में जुड़ गए हैं! अब किसी भी खबर को "समीक्षा कतार में भेजें" पर क्लिक करके एडिट व क्रॉस-चेक करें।`
+      `${mapped.length} पैराफ्रेज़ समाचार नीचे सूची में जुड़ गए हैं! अब किसी भी खबर को "समीक्षा कतार में भेजें" पर क्लिक करके एडिट व क्रॉस-चेक करें।`
     );
   };
 
@@ -380,7 +430,9 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
           subheadline: article.subheadline,
           summary: article.summary,
           content: article.content,
-          districtName: article.districtName,
+          stateName: article.stateName || 'मध्य प्रदेश',
+          districtId: article.districtName ? article.districtId : 'NONE',
+          districtName: article.districtName || '',
           categoryName: article.categoryName,
           featuredImage: article.featuredImage || article.imageUrl,
           imageUrl: article.imageUrl || article.featuredImage,
@@ -388,6 +440,11 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
           tags: article.tags,
           hashtags: article.hashtags,
           isBreaking: article.isBreaking,
+          isExclusive: article.isExclusive,
+          exclusiveNote: article.exclusiveNote,
+          isInsufficientInfo: article.isInsufficientInfo,
+          insufficientInfoReason: article.insufficientInfoReason,
+          isParaphrased: article.isParaphrased,
         });
         queuedArticle = res.article || queuedArticle;
       }
@@ -405,12 +462,12 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
     }
   };
 
-  const handleSendAllDraftsToReview = async () => {
-    if (draftArticles.length === 0) return;
+  const handleSendAllDraftsToReview = async (overrideList?: WireDraftArticle[]) => {
+    const snapshot = overrideList ? [...overrideList] : [...draftArticles];
+    if (snapshot.length === 0) return 0;
     setIsProcessing(true);
     let sent = 0;
     try {
-      const snapshot = [...draftArticles];
       for (const article of snapshot) {
         let queuedArticle: Partial<ArticleDetail> = {
           ...article,
@@ -424,7 +481,9 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             subheadline: article.subheadline,
             summary: article.summary,
             content: article.content,
-            districtName: article.districtName,
+            stateName: article.stateName || 'मध्य प्रदेश',
+            districtId: article.districtName ? article.districtId : 'NONE',
+            districtName: article.districtName || '',
             categoryName: article.categoryName,
             featuredImage: article.featuredImage || article.imageUrl,
             imageUrl: article.imageUrl || article.featuredImage,
@@ -432,20 +491,27 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             tags: article.tags,
             hashtags: article.hashtags,
             isBreaking: article.isBreaking,
+            isExclusive: article.isExclusive,
+            exclusiveNote: article.exclusiveNote,
+            isInsufficientInfo: article.isInsufficientInfo,
+            insufficientInfoReason: article.insufficientInfoReason,
+            isParaphrased: article.isParaphrased,
           });
           queuedArticle = res.article || queuedArticle;
         }
         await onAddPendingArticle(queuedArticle);
         sent++;
       }
-      setDraftArticles([]);
+      const sentIds = new Set(snapshot.map((s) => s.id));
+      setDraftArticles((prev) => prev.filter((d) => !sentIds.has(d.id)));
       setConvertedCount((c) => c + sent);
-      setConversionStatus(`${sent} सभी खबरें सफलतापूर्वक संपादक की समीक्षा कतार में भेज दी गई हैं!`);
+      setConversionStatus(`${sent} सभी पैराफ्रेज़ खबरें सफलतापूर्वक संपादक की समीक्षा कतार में भेज दी गई हैं!`);
     } catch (err: any) {
       setConversionStatus(`समीक्षा कतार बैच प्रेषण में आंशिक त्रुटि (${sent} भेजी गईं): ${err.message || 'विफल'}`);
     } finally {
       setIsProcessing(false);
     }
+    return sent;
   };
 
   const handleDeleteDraft = (id: string) => {
@@ -458,12 +524,16 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
     if (!newFeedName.trim() || !newFeedUrl.trim()) return;
     setIsProcessing(true);
     try {
+      const targetGeo = newFeedDistrict === 'NONE' ? 'NONE' : newFeedDistrict;
       const created = await apiClient.rss.createSource({
         name: newFeedName.trim(),
         feedUrl: newFeedUrl.trim(),
         publisherName: newFeedPublisher.trim() || newFeedName.trim(),
         sourceCategory: newFeedCategory,
-        geographicCoverage: newFeedDistrict,
+        stateName: newFeedState,
+        districtId: targetGeo,
+        districtName: targetGeo,
+        geographicCoverage: targetGeo === 'NONE' ? newFeedState : targetGeo,
         language: 'hi',
       });
       setFeeds((prev) => [mapSourceToConfig(created), ...prev]);
@@ -471,7 +541,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
       setNewFeedName('');
       setNewFeedUrl('');
       setNewFeedPublisher('');
-      setConversionStatus(`नया RSS स्रोत "${created.name}" बैकएंड में सुरक्षित किया गया! अब "सिंक" बटन दबाएं।`);
+      setConversionStatus(`नया RSS स्रोत "${created.name}" (${formatGeoCoverageLabel(newFeedState, targetGeo)}) बैकएंड में सुरक्षित किया गया! अब "सिंक" बटन दबाएं।`);
     } catch (err: any) {
       setConverterError(err.message || 'RSS स्रोत जोड़ने में त्रुटि हुई।');
     } finally {
@@ -500,6 +570,16 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
     }
   };
 
+  const autoRoutePendingItemsToQueue = async () => {
+    const itemsRes = await apiClient.rss.listItems({ status: 'PENDING_REVIEW', limit: 60 });
+    const pendingDrafts = (itemsRes.items || []).map(mapImportedItemToDraft);
+    if (pendingDrafts.length > 0 && autoSendConvertedToReview) {
+      const sent = await handleSendAllDraftsToReview(pendingDrafts);
+      return sent;
+    }
+    return 0;
+  };
+
   const handleSyncSingleFeed = async (feed: RssFeedConfig) => {
     if (!feed.isActive) {
       setConversionStatus(`फ़ीड "${feed.name}" निष्क्रिय है। सिंक करने के लिए पहले इसे सक्रिय करें।`);
@@ -508,9 +588,10 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
     setSyncingFeedId(feed.id);
     try {
       const res = await apiClient.rss.syncSource(feed.id);
+      const sent = await autoRoutePendingItemsToQueue();
       await loadBackendRssData();
       setConversionStatus(
-        `"${feed.name}" लाइव सिंक संपन्न: ${res.importedCount || 0} नई ओरिजिनल खबरें प्राप्त (डुप्लिकेट छंटे: ${res.duplicateCount || 0})।`
+        `"${feed.name}" लाइव सिंक संपन्न: ${res.importedCount || 0} नई खबरें पैराफ्रेज़${sent > 0 ? ` व ${sent} सीधे समीक्षा कतार में भेजी गईं` : ''} (डुप्लिकेट छंटे: ${res.duplicateCount || 0})।`
       );
     } catch (err: any) {
       setConversionStatus(`"${feed.name}" सिंक विफल: ${err.message || 'नेटवर्क त्रुटि'}`);
@@ -522,7 +603,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
   // Live Sync All Active Backend RSS Feeds
   const handleFetchAndConvertAll = async () => {
     setIsProcessing(true);
-    setConversionStatus('सक्रिय RSS स्रोतों से लाइव ओरिजिनल खबरें सिंक की जा रही हैं...');
+    setConversionStatus('सक्रिय RSS स्रोतों से लाइव खबरें सिंक व बीएनडब्ल्यू डेस्क शैली में पैराफ्रेज़ की जा रही हैं...');
 
     try {
       const activeFeeds = feeds.filter((f) => f.isActive);
@@ -546,10 +627,11 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
         }
       }
 
+      const sent = await autoRoutePendingItemsToQueue();
       await loadBackendRssData();
       const errSummary = failedNames.length > 0 ? ` | अनुपलब्ध स्रोत: ${failedNames.length}` : '';
       setConversionStatus(
-        `लाइव RSS सिंक पूर्ण! ${totalImported} नई ओरिजिनल खबरें नीचे लोड की गईं (डुप्लिकेट छोड़े गए: ${totalDuplicates}${errSummary})। अब किसी भी खबर को समीक्षा कतार में भेजकर एडिट व प्रकाशित करें।`
+        `लाइव RSS सिंक पूर्ण! ${totalImported} नई खबरें पैराफ्रेज़${sent > 0 ? ` व ${sent} समीक्षा कतार में ऑटोमैटिक भेजी गईं` : ''} (डुप्लिकेट छोड़े गए: ${totalDuplicates}${errSummary})।`
       );
     } catch (err: any) {
       setConversionStatus(`रूपांतरण में त्रुटि: ${err.message || 'फ़ीड सिंक विफल'}`);
@@ -663,7 +745,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
 
         <form onSubmit={handleConvertUrlToRss} className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-6">
+            <div className="md:col-span-5">
               <label className="text-[11px] font-bold text-indigo-200 block mb-1">
                 वेबसाइट / समाचार यूआरएल (Web Article or Portal URL)
               </label>
@@ -671,7 +753,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                 <input
                   type="url"
                   required
-                  placeholder="उदा. https://www.naidunia.com/madhya-pradesh/bhopal"
+                  placeholder="उदा. https://www.naidunia.com/madhya-pradesh/indore"
                   value={converterUrl}
                   onChange={(e) => setConverterUrl(e.target.value)}
                   className="w-full bg-slate-800/90 border border-indigo-700/50 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-400 font-mono"
@@ -679,13 +761,29 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
               </div>
             </div>
 
+            <div className="md:col-span-2">
+              <label className="text-[11px] font-bold text-indigo-200 block mb-1">प्रमुख राज्य (Primary State)</label>
+              <select
+                value={converterState}
+                onChange={(e) => setConverterState(e.target.value)}
+                className="w-full bg-slate-800/90 border border-indigo-700/50 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-400"
+              >
+                {PRIMARY_STATES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="md:col-span-3">
-              <label className="text-[11px] font-bold text-indigo-200 block mb-1">लक्ष्य जिला</label>
+              <label className="text-[11px] font-bold text-indigo-200 block mb-1">लक्ष्य जिला (Secondary District)</label>
               <select
                 value={converterDistrict}
                 onChange={(e) => setConverterDistrict(e.target.value)}
                 className="w-full bg-slate-800/90 border border-indigo-700/50 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-400"
               >
+                <option value="NONE">कोई नहीं — केवल राज्य स्तर (None)</option>
                 <option value="भोपाल">भोपाल</option>
                 <option value="इंदौर">इंदौर</option>
                 <option value="ग्वालियर">ग्वालियर</option>
@@ -693,15 +791,17 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                 <option value="उज्जैन">उज्जैन</option>
                 <option value="रीवा">रीवा</option>
                 <option value="सागर">सागर</option>
-                {districts.map((d) => (
-                  <option key={d.id} value={d.nameHi}>
-                    {d.nameHi}
-                  </option>
-                ))}
+                {districts
+                  .filter((d) => !['भोपाल', 'इंदौर', 'ग्वालियर', 'जबलपुर', 'उज्जैन', 'रीवा', 'सागर'].includes(d.nameHi))
+                  .map((d) => (
+                    <option key={d.id} value={d.nameHi}>
+                      {d.nameHi}
+                    </option>
+                  ))}
               </select>
             </div>
 
-            <div className="md:col-span-3">
+            <div className="md:col-span-2">
               <label className="text-[11px] font-bold text-indigo-200 block mb-1">समाचार श्रेणी</label>
               <select
                 value={converterCategory}
@@ -717,10 +817,18 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-[11px] text-slate-400">
-              * सुरक्षित SSRF प्रॉक्सी एवं ऑटो-फ़ीड डिस्कवरी समर्थित
-            </span>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+            <label className="inline-flex items-center gap-2 text-[11px] text-emerald-300 font-bold cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoSendConvertedToReview}
+                onChange={(e) => setAutoSendConvertedToReview(e.target.checked)}
+                className="rounded border-indigo-500 text-emerald-500 focus:ring-emerald-400"
+              />
+              <span>
+                ऑटो-संपादन (बीएनडब्ल्यू न्यूज़ डेस्क शैली) व बाहरी चैनल नाम हटाकर सीधे समीक्षा कतार में भेजें
+              </span>
+            </label>
             <button
               type="submit"
               disabled={isConverting || !converterUrl.trim()}
@@ -734,7 +842,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
               ) : (
                 <>
                   <Sparkles className="w-4 h-4 text-amber-300" />
-                  <span>URL को RSS में बदलें</span>
+                  <span>URL को RSS में बदलें व कतार में भेजें</span>
                 </>
               )}
             </button>
@@ -812,7 +920,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
                 <th className="py-3 px-4">फ़ीड नाम व स्रोत</th>
-                <th className="py-3 px-3">लक्ष्य जिला</th>
+                <th className="py-3 px-3">राज्य / लक्ष्य जिला</th>
                 <th className="py-3 px-3">श्रेणी</th>
                 <th className="py-3 px-3">अंतिम सिंक</th>
                 <th className="py-3 px-3">रूपांतरित आलेख</th>
@@ -829,14 +937,14 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                       <span>{feed.url}</span>
                     </div>
                     <span className="text-[10px] text-indigo-700 font-semibold bg-indigo-50 px-1.5 py-0.2 rounded mt-0.5 inline-block">
-                      एजेंसी: {feed.publisher}
+                      स्रोत डोमेन: {feed.publisher}
                     </span>
                   </td>
 
                   <td className="py-3 px-3">
                     <span className="font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded flex items-center gap-1 w-max">
                       <MapPin className="w-3 h-3 text-blue-600" />
-                      {feed.targetDistrict}
+                      {formatGeoCoverageLabel(feed.targetState, feed.targetDistrict)}
                     </span>
                   </td>
 
@@ -921,7 +1029,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             {draftArticles.length > 0 && (
               <button
                 type="button"
-                onClick={handleSendAllDraftsToReview}
+                onClick={() => handleSendAllDraftsToReview()}
                 disabled={isProcessing}
                 className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-black rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
@@ -938,9 +1046,9 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
         {draftArticles.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
             <FileText className="w-10 h-10 text-slate-300 mx-auto" />
-            <p className="text-sm font-bold text-slate-600">वर्तमान में कोई ड्राफ्ट समाचार उपलब्ध नहीं है।</p>
+            <p className="text-sm font-bold text-slate-600">वर्तमान में कोई अस्थायी ड्राफ्ट प्रतीक्षारत नहीं है।</p>
             <p className="text-xs text-slate-400">
-              ऊपर "सभी फ़ीड्स सिंक करें" अथवा "URL को RSS में बदलें" पर क्लिक करके नए ड्राफ्ट प्राप्त करें।
+              ऊपर "सभी फ़ीड्स सिंक करें" अथवा "URL को RSS में बदलें" चलाने पर सभी खबरें ऑटो-संपादित होकर सीधे "समीक्षा कतार" में पहुंचती हैं।
             </p>
           </div>
         ) : (
@@ -948,18 +1056,39 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             {draftArticles.map((art) => (
               <div
                 key={art.id}
-                className="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col"
+                className={`bg-white rounded-2xl border shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col ${
+                  art.isInsufficientInfo
+                    ? 'border-rose-300 ring-1 ring-rose-200'
+                    : art.isExclusive
+                    ? 'border-amber-400 ring-1 ring-amber-200'
+                    : 'border-slate-200'
+                }`}
               >
                 {/* 1. Article Header Bar */}
                 <div className="bg-slate-50 border-b border-slate-100 p-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="px-2 py-0.5 bg-red-600 text-white text-[10px] font-black rounded-md uppercase">
-                      {art.categoryName || 'विकास'}
+                      {art.categoryName || 'मध्य प्रदेश'}
                     </span>
                     <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-bold rounded-md flex items-center gap-1 border border-blue-200">
                       <MapPin className="w-2.5 h-2.5" />
-                      {art.districtName || 'मध्य प्रदेश'}
+                      {formatGeoCoverageLabel(art.stateName, art.districtName)}
                     </span>
+                    {art.isParaphrased && (
+                      <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold rounded-md">
+                        ✨ BNW पैराफ्रेज़
+                      </span>
+                    )}
+                    {art.isExclusive && (
+                      <span className="px-2 py-0.5 bg-amber-400 text-slate-950 text-[10px] font-black rounded-md">
+                        ⭐ एक्सक्लूसिव (विशेष ध्यान)
+                      </span>
+                    )}
+                    {art.isInsufficientInfo && (
+                      <span className="px-2 py-0.5 bg-rose-600 text-white text-[10px] font-black rounded-md">
+                        ⚠️ अपर्याप्त जानकारी / डमी संदेह
+                      </span>
+                    )}
                     {art.isBreaking && (
                       <span className="px-2 py-0.5 bg-amber-500 text-slate-950 text-[10px] font-black rounded-md flex items-center gap-1">
                         <Radio className="w-2.5 h-2.5 text-slate-950 animate-pulse" />
@@ -967,10 +1096,26 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                       </span>
                     )}
                   </div>
-                  <span className="text-[10px] text-slate-400 font-mono">
-                    {art.authorName}
+                  <span className="text-[10px] text-slate-500 font-semibold shrink-0">
+                    {art.authorName || 'बीएनडब्ल्यू न्यूज़ डेस्क'}
                   </span>
                 </div>
+
+                {/* Editorial Alerts Strip if Exclusive or Insufficient Info */}
+                {(art.isExclusive || art.isInsufficientInfo) && (
+                  <div className="px-4 pt-3 space-y-1.5">
+                    {art.isExclusive && (
+                      <div className="p-2 bg-amber-50 border border-amber-300 rounded-lg text-[11px] font-bold text-amber-900">
+                        ⭐ एक्सक्लूसिव खबर: {art.exclusiveNote || 'प्रकाशन से पहले विशेष तथ्य-जांच व स्रोत सत्यापन आवश्यक है।'}
+                      </div>
+                    )}
+                    {art.isInsufficientInfo && (
+                      <div className="p-2 bg-rose-50 border border-rose-300 rounded-lg text-[11px] font-bold text-rose-900">
+                        ⚠️ {art.insufficientInfoReason || 'अपर्याप्त जानकारी है — डमी या अधूरी खबर हो सकती है, लाइव न करें।'}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
                   <div>
@@ -1272,15 +1417,30 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">लक्ष्य जिला (Target District)</label>
+                  <label className="font-bold text-slate-700 block mb-1">प्रमुख राज्य (Primary State)</label>
+                  <select
+                    value={newFeedState}
+                    onChange={(e) => setNewFeedState(e.target.value)}
+                    className="w-full p-2.5 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white font-medium"
+                  >
+                    {PRIMARY_STATES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">लक्ष्य जिला (Secondary District)</label>
                   <select
                     value={newFeedDistrict}
                     onChange={(e) => setNewFeedDistrict(e.target.value)}
                     className="w-full p-2.5 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white font-medium"
                   >
-                    <option value="पूरा मध्य प्रदेश">पूरा मध्य प्रदेश (राज्य स्तर)</option>
+                    <option value="NONE">कोई नहीं — केवल राज्य स्तर (None)</option>
                     {districts.map((d) => (
                       <option key={d.id} value={d.nameHi}>
                         {d.nameHi}

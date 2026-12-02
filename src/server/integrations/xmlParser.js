@@ -10,13 +10,131 @@ export class SafeXmlParser {
   static MAX_FEED_BYTES = 5 * 1024 * 1024; // 5 MB ceiling
 
   /**
-   * Sanitizes HTML strings by stripping scripts, event handlers, and dangerous tags.
+   * Strips raw CSS blocks, selectors, style/script/svg noise from extracted text in strictly O(n) linear time.
+   */
+  static stripCssAndStyleNoise(text = '') {
+    if (!text) return '';
+    let cleaned = String(text);
+
+    // 1. O(n) balanced-brace removal for @media / @keyframes / @supports / @font-face
+    if (/@(?:media|keyframes|supports|font-face)\b/i.test(cleaned)) {
+      cleaned = cleaned.replace(/@(?:media|keyframes|supports|font-face)\b/gi, '\u0000AT');
+      let out = '';
+      let i = 0;
+      while (i < cleaned.length) {
+        const atIdx = cleaned.indexOf('\u0000AT', i);
+        if (atIdx === -1) {
+          out += cleaned.slice(i);
+          break;
+        }
+        out += cleaned.slice(i, atIdx);
+        const braceStart = cleaned.indexOf('{', atIdx);
+        if (braceStart === -1 || braceStart - atIdx > 200) {
+          i = atIdx + 3;
+          continue;
+        }
+        let depth = 0;
+        let j = braceStart;
+        for (; j < cleaned.length; j++) {
+          if (cleaned[j] === '{') depth++;
+          else if (cleaned[j] === '}') {
+            depth--;
+            if (depth <= 0) {
+              j++;
+              break;
+            }
+          }
+        }
+        out += ' ';
+        i = j;
+      }
+      cleaned = out;
+    }
+
+    // 2. O(n) CSS `{ prop: val }` block + preceding selector removal (never triggers regex backtracking)
+    if (cleaned.includes('{')) {
+      let out = '';
+      let cursor = 0;
+      const blockRe = /\{[^{}\u0900-\u097F]{1,800}:[^{}\u0900-\u097F]{1,800}\}/g;
+      let match;
+      while ((match = blockRe.exec(cleaned)) !== null) {
+        let selStart = match.index;
+        const minStop = Math.max(cursor, match.index - 220);
+        // Walk backwards across ASCII CSS selector chars immediately preceding `{`
+        while (selStart > minStop) {
+          const ch = cleaned[selStart - 1];
+          if (/[\u0900-\u097F।?!\n]/.test(ch)) break;
+          selStart--;
+        }
+        // Only strip selector prefix if it actually looks like CSS selector tokens (dot/hash/bracket/colon/tag)
+        const prefix = cleaned.slice(selStart, match.index);
+        if (/[.#:\[\]>+~*]/.test(prefix) || /^\s*[a-z0-9_-]+\s*$/i.test(prefix)) {
+          out += cleaned.slice(cursor, selStart) + ' ';
+        } else {
+          out += cleaned.slice(cursor, match.index) + ' ';
+        }
+        cursor = match.index + match[0].length;
+      }
+      out += cleaned.slice(cursor);
+      cleaned = out;
+    }
+
+    // 3. Remove truncated/unbalanced CSS property tails, inline SVG data URLs, and cookie/nav chrome
+    cleaned = cleaned
+      .replace(/^[^A-Za-z\u0900-\u097F]{0,20}(?:background|color|width|height|position|margin|padding|display|font|border|overflow|transform|animation|z-index|cursor|gap)[a-z-]*\s*:[^}\n]{0,400}\}/gi, ' ')
+      .replace(/\bdata:image\/svg\+xml[^)"'\s]*/gi, ' ')
+      .replace(/This website uses cookie[^.\n]{0,260}(?:Privacy Policy|Cookie Policy|OK)?/gi, ' ')
+      .replace(/(?:Privacy Policy|Cookie Policy)\s*(?:and\s*(?:Privacy Policy|Cookie Policy))?\s*(?:OK|Accept|Got it)?/gi, ' ');
+
+    return cleaned
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  /**
+   * Checks if a candidate paragraph/line is CSS, JS, navigation menu, cookie banner, or promo UI noise.
+   */
+  static isCssOrBoilerplateLine(text = '') {
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return true;
+    // Detect CSS / code leakage
+    if (
+      /background-repeat\s*:|background-position\s*:|background-image\s*:|webkit-calendar|@media\s*\(|@keyframes\s+|border-radius\s*:|flex-direction\s*:|justify-content\s*:|text-transform\s*:|rgba\s*\(\s*\d+\s*,|var\(--|\.MyAccount_|\.Common_|\.PaidArticle_|\.Bookmark_|\.common-ads|\.preferredSources|svg\s*\{|\{\s*(?:display|width|height|margin|padding|color|font-size)\s*:/i.test(
+        trimmed
+      )
+    ) {
+      return true;
+    }
+    // High brace/semicolon density without real Hindi/English sentences
+    const cssTokens = (trimmed.match(/[{};:]/g) || []).length;
+    if (cssTokens >= 6 && trimmed.includes('{') && trimmed.includes('}')) {
+      return true;
+    }
+    // Boilerplate navigation / promo / cookie / app download lines
+    if (
+      /^(?:home|menu|search|login|register|subscribe|advertisement|follow us|copyright|all rights reserved|privacy policy|terms|मेरी खबरें|ताजा खबरें|ई-पेपर|राशिफल|पढ़ें बड़ी खबरें|को पसंदीदा स्रोत बनाएं|move to naidunia app|jagran\.com|jagran josh|her zindagi|onlymyhealth|jagran tv|vishvas news|inextlive)/i.test(
+        trimmed
+      ) ||
+      /को पसंदीदा स्रोत बनाएं|This website uses cookie|cookie and similar technologies|Download .* App|Publish Date:\s*|Updated Date:\s*|all rights reserved|jagran\.com.*jagran josh/i.test(
+        trimmed
+      )
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Sanitizes HTML strings by stripping scripts, styles, svgs, event handlers, and dangerous tags.
    */
   static sanitizeHtml(html) {
     if (!html) return '';
     return html
-      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-      .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, ' ')
+      .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, ' ')
       .replace(/<\/?(iframe|object|embed|applet|form|input|button|link|meta)[^>]*>/gi, '')
       .replace(/\s+on[a-z]+\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi, '')
       .replace(/(href|src)\s*=\s*(?:'javascript:[^']*'|"javascript:[^"]*"|'data:[^']*'|"data:[^"]*")/gi, '$1="#"')
@@ -24,20 +142,84 @@ export class SafeXmlParser {
   }
 
   /**
-   * Converts HTML text to clean plain text.
+   * Converts HTML text to clean plain text — strictly removes <style>, <script>, <svg>, <noscript>, and raw CSS.
    */
   static htmlToPlainText(html) {
     if (!html) return '';
-    return html
+    const withoutCodeBlocks = String(html)
+      .replace(/<!--[\s\S]*?-->/g, ' ')
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, ' ')
+      .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, ' ')
+      .replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, ' ');
+
+    const plain = withoutCodeBlocks
       .replace(/<[^>]+>/g, ' ')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/&#(\d+);/g, (_, num) => {
+        const code = parseInt(num, 10);
+        return Number.isFinite(code) ? String.fromCharCode(code) : ' ';
+      })
       .replace(/\s+/g, ' ')
       .trim();
+
+    return this.stripCssAndStyleNoise(plain);
+  }
+
+  /**
+   * Extracts clean article-only paragraphs from raw webpage HTML, scoping out chrome, ads, and CSS.
+   */
+  static extractCleanArticleBodyFromHtml(html = '') {
+    if (!html) return '';
+    let cleanDom = String(html)
+      .replace(/<!--[\s\S]*?-->/g, ' ')
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, ' ')
+      .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, ' ')
+      .replace(/<header\b[^>]*>[\s\S]*?<\/header>/gi, ' ')
+      .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, ' ')
+      .replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, ' ')
+      .replace(/<aside\b[^>]*>[\s\S]*?<\/aside>/gi, ' ')
+      .replace(/<form\b[^>]*>[\s\S]*?<\/form>/gi, ' ');
+
+    // Prefer <article> or <main> container if large enough
+    const articleContainer =
+      cleanDom.match(/<article\b[^>]*>([\s\S]{300,}?)<\/article>/i)?.[1] ||
+      cleanDom.match(/<main\b[^>]*>([\s\S]{300,}?)<\/main>/i)?.[1] ||
+      cleanDom;
+
+    const blocks = [...articleContainer.matchAll(/<(p|h2|h3|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi)]
+      .map((m) => ({
+        tag: m[1].toLowerCase(),
+        text: this.htmlToPlainText(m[2]),
+      }))
+      .filter((b) => {
+        const minLen = b.tag === 'h2' || b.tag === 'h3' ? 8 : 22;
+        return b.text.length >= minLen && !this.isCssOrBoilerplateLine(b.text);
+      });
+
+    const unique = [];
+    const seen = new Set();
+    for (const b of blocks) {
+      const key = b.text.slice(0, 80);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (b.tag === 'blockquote') {
+        unique.push(`> ${b.text}`);
+      } else if (b.tag === 'h2' || b.tag === 'h3') {
+        unique.push(`## ${b.text}`);
+      } else {
+        unique.push(b.text);
+      }
+    }
+    return unique.slice(0, 16).join('\n\n');
   }
 
   /**

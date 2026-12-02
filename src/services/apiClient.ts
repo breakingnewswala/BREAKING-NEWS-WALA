@@ -720,8 +720,14 @@ export const apiClient = {
         summary?: string;
         categoryId?: string;
         categoryName?: string;
-        districtId?: string;
+        stateName?: string;
+        districtId?: string | null;
         districtName?: string;
+        isExclusive?: boolean;
+        exclusiveNote?: string;
+        isInsufficientInfo?: boolean;
+        insufficientInfoReason?: string;
+        isParaphrased?: boolean;
         featuredImage?: string;
         featuredImagePlacement?: PhotoPlacement;
         imageUrl?: string;
@@ -1669,9 +1675,10 @@ export const apiClient = {
       return Boolean(res.success);
     },
 
-    async syncSource(id: string): Promise<any> {
+    async syncSource(id: string, options?: { autoSendToReviewQueue?: boolean }): Promise<any> {
       const res = await request<any>(`/rss/sources/${encodeURIComponent(id)}/sync`, {
         method: 'POST',
+        body: options ? JSON.stringify(options) : undefined,
       });
       if (res.success && res.data) return res.data;
       throw new Error(res.error?.message || 'फ़ीड सिंक विफल रहा।');
@@ -1686,7 +1693,13 @@ export const apiClient = {
       return { isValid: false, isSafe: false, error: res.error?.message || 'सत्यापन विफल' };
     },
 
-    async convertUrl(payload: { url: string; district?: string; category?: string }): Promise<any> {
+    async convertUrl(payload: {
+      url: string;
+      stateName?: string;
+      districtId?: string;
+      district?: string;
+      category?: string;
+    }): Promise<any> {
       const res = await request<any>('/rss/convert-url', {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -1722,6 +1735,8 @@ export const apiClient = {
         subheadline?: string;
         summary?: string;
         content?: string;
+        stateName?: string;
+        districtId?: string | null;
         district?: string;
         districtName?: string;
         category?: string;
@@ -1732,6 +1747,11 @@ export const apiClient = {
         hashtags?: string[];
         galleryImages?: Array<{ id: string; url: string; caption?: string; credit?: string }>;
         isBreaking?: boolean;
+        isExclusive?: boolean;
+        exclusiveNote?: string;
+        isInsufficientInfo?: boolean;
+        insufficientInfoReason?: string;
+        isParaphrased?: boolean;
       }
     ): Promise<any> {
       const res = await request<any>(`/rss/items/${encodeURIComponent(id)}/convert-to-draft`, {

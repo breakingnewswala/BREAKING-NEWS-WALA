@@ -239,7 +239,8 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   const [editedTitle, setEditedTitle] = useState('');
   const [editedSubheadline, setEditedSubheadline] = useState('');
   const [editedContent, setEditedContent] = useState('');
-  const [editedDistrict, setEditedDistrict] = useState('');
+  const [editedStateName, setEditedStateName] = useState('मध्य प्रदेश');
+  const [editedDistrict, setEditedDistrict] = useState('NONE');
   const [editedCategory, setEditedCategory] = useState('');
   const [editedSeoTitle, setEditedSeoTitle] = useState('');
   const [editedSeoDesc, setEditedSeoDesc] = useState('');
@@ -368,7 +369,12 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       setEditedTitle(detail.title || '');
       setEditedSubheadline(detail.subheadline || '');
       setEditedContent(detail.content || '');
-      setEditedDistrict(detail.districtName || normalizedDistricts[0] || 'भोपाल');
+      setEditedStateName(detail.stateName || 'मध्य प्रदेश');
+      setEditedDistrict(
+        !detail.districtName || detail.districtId === 'NONE' || detail.districtName === 'NONE'
+          ? 'NONE'
+          : detail.districtName
+      );
       setEditedCategory(detail.categoryName || normalizedCategories[0] || 'मध्य प्रदेश');
       setEditedSeoTitle(detail.seoTitle || detail.title || '');
       setEditedSeoDesc(detail.seoDescription || detail.summary || '');
@@ -414,7 +420,8 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     setEditedTitle('');
     setEditedSubheadline('');
     setEditedContent('');
-    setEditedDistrict(normalizedDistricts[0] || 'भोपाल');
+    setEditedStateName('मध्य प्रदेश');
+    setEditedDistrict('NONE');
     setEditedCategory(normalizedCategories[0] || 'मध्य प्रदेश');
     setEditedSeoTitle('');
     setEditedSeoDesc('');
@@ -464,6 +471,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       .filter(Boolean)
       .map((h) => (h.startsWith('#') ? h : `#${h}`));
 
+    const isStateOnlyDistrict = !editedDistrict || editedDistrict === 'NONE';
     const newId = `desk-${Date.now()}`;
     const newArticlePayload: Partial<ArticleDetail> = {
       id: newId,
@@ -471,7 +479,9 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       subheadline: editedSubheadline.trim(),
       content: editedContent.trim(),
       summary: editedSubheadline.trim() || editedContent.trim().substring(0, 160),
-      districtName: editedDistrict,
+      stateName: editedStateName || 'मध्य प्रदेश',
+      districtId: isStateOnlyDistrict ? null : `dist-${editedDistrict.toLowerCase()}`,
+      districtName: isStateOnlyDistrict ? '' : editedDistrict,
       categoryName: editedCategory,
       priority: editedPriority,
       isBreaking: isBreakingTag,
@@ -808,10 +818,13 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       .filter(Boolean)
       .map((h) => (h.startsWith('#') ? h : `#${h}`));
 
+    const isStateOnlyDistrict = !editedDistrict || editedDistrict === 'NONE';
     const metadataPayload: Partial<ArticleDetail> = {
       subheadline: editedSubheadline,
       summary: editedSubheadline || editedContent.slice(0, 180),
-      districtName: editedDistrict,
+      stateName: editedStateName || 'मध्य प्रदेश',
+      districtId: isStateOnlyDistrict ? null : (selectedArticle.districtId || `dist-${editedDistrict.toLowerCase()}`),
+      districtName: isStateOnlyDistrict ? '' : editedDistrict,
       categoryName: editedCategory,
       featuredImage: editedFeaturedImage,
       featuredImagePlacement: featuredPlacement,
@@ -1205,8 +1218,20 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                       <div className="flex items-center justify-between gap-1 text-[11px] mb-1.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
-                            {art.districtName || 'मध्य प्रदेश'}
+                            {art.districtName
+                              ? `${art.stateName || 'मध्य प्रदेश'} • ${art.districtName}`
+                              : `${art.stateName || 'मध्य प्रदेश'} (केवल राज्य)`}
                           </span>
+                          {art.isExclusive && (
+                            <span className="font-black text-amber-950 bg-amber-400 px-1.5 py-0.5 rounded text-[10px]">
+                              ⭐ एक्सक्लूसिव
+                            </span>
+                          )}
+                          {art.isInsufficientInfo && (
+                            <span className="font-black text-white bg-rose-600 px-1.5 py-0.5 rounded text-[10px]">
+                              ⚠️ अपर्याप्त
+                            </span>
+                          )}
                           {(() => {
                             const ch = getArticleSourceChannel(art);
                             if (ch === 'RSS') {
@@ -1274,11 +1299,18 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                       ) : (
                         <>
                           <span className="bg-red-600 text-white text-xs font-bold px-2.5 py-0.5 rounded">
-                            {selectedArticle?.districtName}
+                            {selectedArticle?.districtName
+                              ? `${selectedArticle?.stateName || 'मध्य प्रदेश'} • ${selectedArticle.districtName}`
+                              : `${selectedArticle?.stateName || 'मध्य प्रदेश'} (केवल राज्य)`}
                           </span>
                           <span className="bg-slate-100 text-slate-700 text-xs font-semibold px-2 py-0.5 rounded">
                             {selectedArticle?.categoryName}
                           </span>
+                          {selectedArticle?.isParaphrased && (
+                            <span className="bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold px-2 py-0.5 rounded">
+                              ✨ BNW पैराफ्रेज़
+                            </span>
+                          )}
                           {renderPriorityBadge(editedPriority || selectedArticle?.priority)}
                           {renderStatusBadge(selectedArticle?.status || 'PENDING_REVIEW')}
                         </>
@@ -1460,6 +1492,34 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                     </div>
                   )}
 
+                  {/* Exclusive Scoop & Insufficient/Dummy Info Editorial Alerts */}
+                  {!isCreatingNew && selectedArticle && (selectedArticle.isExclusive || selectedArticle.isInsufficientInfo) && (
+                    <div className="space-y-2">
+                      {selectedArticle.isExclusive && (
+                        <div className="p-3 bg-amber-50 border-2 border-amber-400 rounded-xl flex items-start gap-2.5 text-amber-950 shadow-2xs">
+                          <Flame className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                          <div className="text-xs leading-relaxed">
+                            <div className="font-black">⭐ एक्सक्लूसिव खबर — प्रकाशन पूर्व विशेष ध्यान आवश्यक</div>
+                            <p className="text-amber-900 mt-0.5">
+                              {selectedArticle.exclusiveNote || 'यह विशेष/एक्सक्लूसिव रिपोर्ट प्रतीत होती है। लाइव प्रकाशित करने से पहले तथ्यों व स्रोतों का विशेष रूप से क्रॉस-चेक करें।'}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                      {selectedArticle.isInsufficientInfo && (
+                        <div className="p-3 bg-rose-50 border-2 border-rose-400 rounded-xl flex items-start gap-2.5 text-rose-950 shadow-2xs">
+                          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                          <div className="text-xs leading-relaxed">
+                            <div className="font-black">⚠️ अपर्याप्त जानकारी / डमी खबर संदेह</div>
+                            <p className="text-rose-900 mt-0.5">
+                              {selectedArticle.insufficientInfoReason || 'इस खबर में पर्याप्त तथ्य या विवरण उपलब्ध नहीं हैं (डमी/अधूरी सामग्री)। कृपया मूल स्रोत से विवरण जोड़ें अन्यथा प्रकाशित न करें।'}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Headline & Subheadline (Display or Edit) */}
                   {(isEditing || isCreatingNew) ? (
                     <div className="space-y-3">
@@ -1494,14 +1554,30 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                         />
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                         <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">जिला (District):</label>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">प्रमुख राज्य (State):</label>
+                          <select
+                            value={editedStateName}
+                            onChange={(e) => setEditedStateName(e.target.value)}
+                            className="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white"
+                          >
+                            {['मध्य प्रदेश', 'छत्तीसगढ़', 'उत्तर प्रदेश', 'राजस्थान', 'राष्ट्रीय'].map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">जिला (Secondary District):</label>
                           <select
                             value={editedDistrict}
                             onChange={(e) => setEditedDistrict(e.target.value)}
                             className="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white"
                           >
+                            <option value="NONE">कोई नहीं — केवल राज्य स्तर (None)</option>
                             {normalizedDistricts.map((d) => (
                               <option key={d} value={d}>
                                 {d}

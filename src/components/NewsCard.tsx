@@ -44,10 +44,10 @@ export const NewsCard: React.FC<NewsCardProps> = ({
             </div>
           )}
 
-          {/* District Tag Overlay on bottom right of image */}
-          {article.districtName && (
+          {/* State / District Tag Overlay on bottom right of image */}
+          {(article.districtName || (article as any).stateName) && (
             <span className="absolute bottom-2 right-2 bg-slate-900/80 backdrop-blur-xs text-white text-[11px] font-semibold px-2 py-0.5 rounded">
-              📍 {article.districtName}
+              📍 {article.districtName || (article as any).stateName}
             </span>
           )}
         </div>

@@ -1600,13 +1600,30 @@ export class LocalJsonAdapter {
     const category = this.data.categories.find(
       (c) => c.id === payload.categoryId || c.nameHi === payload.categoryName || c.nameHi === payload.categoryId
     );
-    const district = this.data.districts.find(
-      (d) => d.id === payload.districtId || d.nameHi === payload.districtName || d.nameHi === payload.districtId
-    );
+    const isStateOnlyDistrict =
+      payload.districtId === 'NONE' ||
+      payload.districtId === '' ||
+      payload.districtId === null ||
+      payload.districtName === 'NONE' ||
+      payload.districtName === 'कोई नहीं';
+    const district = isStateOnlyDistrict
+      ? null
+      : this.data.districts.find(
+          (d) => d.id === payload.districtId || d.nameHi === payload.districtName || d.nameHi === payload.districtId
+        );
+    const resolvedStateName = payload.stateName || 'मध्य प्रदेश';
+    const resolvedDistrictId = isStateOnlyDistrict
+      ? null
+      : district?.id || (payload.districtId === undefined ? 'dist-bhopal' : payload.districtId);
+    const resolvedDistrictName = isStateOnlyDistrict
+      ? ''
+      : payload.districtName !== undefined
+      ? payload.districtName
+      : district?.nameHi || (payload.districtId === undefined ? 'भोपाल' : '');
     const resolvedImage =
       payload.featuredImage ||
       payload.imageUrl ||
-      'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&auto=format&fit=crop&q=80';
+      '';
 
     const newArticle = {
       id: newId,
@@ -1626,13 +1643,19 @@ export class LocalJsonAdapter {
       extractedImages: Array.isArray(payload.extractedImages) ? payload.extractedImages : [],
       categoryId: category?.id || payload.categoryId || 'cat-mp',
       categoryName: payload.categoryName || category?.nameHi || 'मध्य प्रदेश',
-      districtId: district?.id || payload.districtId || 'dist-bhopal',
-      districtName: payload.districtName || district?.nameHi || 'भोपाल',
+      stateName: resolvedStateName,
+      districtId: resolvedDistrictId,
+      districtName: resolvedDistrictName,
       authorId: user?.id || payload.authorId || 'rep-001',
-      authorName: user?.fullName || payload.authorName || 'राजेश पटेल',
+      authorName: user?.fullName || payload.authorName || 'बीएनडब्ल्यू न्यूज़ डेस्क',
       authorRole: payload.authorRole || 'फील्ड संवाददाता',
-      priority: payload.priority || (payload.isBreaking ? 'BREAKING' : 'NORMAL'),
+      priority: payload.priority || (payload.isBreaking ? 'BREAKING' : payload.isExclusive ? 'HIGH' : 'NORMAL'),
       isBreaking: Boolean(payload.isBreaking),
+      isExclusive: Boolean(payload.isExclusive),
+      exclusiveNote: payload.exclusiveNote || '',
+      isInsufficientInfo: Boolean(payload.isInsufficientInfo),
+      insufficientInfoReason: payload.insufficientInfoReason || '',
+      isParaphrased: Boolean(payload.isParaphrased),
       viewCount: 0,
       shareCount: 0,
       createdAt: new Date().toISOString(),
@@ -1662,7 +1685,15 @@ export class LocalJsonAdapter {
           (c) => c.id === payload.categoryId || c.nameHi === payload.categoryName || c.nameHi === payload.categoryId
         )
       : null;
-    const district = payload.districtId || payload.districtName
+    const isStateOnlyDistrict =
+      payload.districtId === 'NONE' ||
+      payload.districtId === '' ||
+      payload.districtId === null ||
+      payload.districtName === 'NONE' ||
+      payload.districtName === 'कोई नहीं';
+    const district = isStateOnlyDistrict
+      ? null
+      : payload.districtId || payload.districtName
       ? this.data.districts.find(
           (d) => d.id === payload.districtId || d.nameHi === payload.districtName || d.nameHi === payload.districtId
         )
@@ -1675,8 +1706,14 @@ export class LocalJsonAdapter {
       subheadline: payload.subheadline !== undefined ? payload.subheadline : target.subheadline,
       categoryId: category?.id || (payload.categoryId !== undefined ? payload.categoryId : target.categoryId),
       categoryName: payload.categoryName || category?.nameHi || target.categoryName,
-      districtId: district?.id || (payload.districtId !== undefined ? payload.districtId : target.districtId),
-      districtName: payload.districtName || district?.nameHi || target.districtName,
+      stateName: payload.stateName !== undefined ? payload.stateName : (target.stateName || 'मध्य प्रदेश'),
+      districtId: isStateOnlyDistrict ? null : (district?.id || (payload.districtId !== undefined ? payload.districtId : target.districtId)),
+      districtName: isStateOnlyDistrict ? '' : (payload.districtName || district?.nameHi || target.districtName),
+      isExclusive: payload.isExclusive !== undefined ? Boolean(payload.isExclusive) : target.isExclusive,
+      exclusiveNote: payload.exclusiveNote !== undefined ? payload.exclusiveNote : target.exclusiveNote,
+      isInsufficientInfo: payload.isInsufficientInfo !== undefined ? Boolean(payload.isInsufficientInfo) : target.isInsufficientInfo,
+      insufficientInfoReason: payload.insufficientInfoReason !== undefined ? payload.insufficientInfoReason : target.insufficientInfoReason,
+      isParaphrased: payload.isParaphrased !== undefined ? Boolean(payload.isParaphrased) : target.isParaphrased,
       featuredImage: payload.featuredImage !== undefined ? payload.featuredImage : (payload.imageUrl !== undefined ? payload.imageUrl : target.featuredImage),
       featuredImagePlacement: payload.featuredImagePlacement !== undefined ? payload.featuredImagePlacement : target.featuredImagePlacement,
       imageUrl: payload.imageUrl !== undefined ? payload.imageUrl : (payload.featuredImage !== undefined ? payload.featuredImage : target.imageUrl),
@@ -1786,7 +1823,17 @@ export class LocalJsonAdapter {
           target.categoryName = params.categoryName;
         }
       }
-      if (params.districtId || params.districtName) {
+      if (params.stateName !== undefined) target.stateName = params.stateName;
+      if (
+        params.districtId === 'NONE' ||
+        params.districtId === '' ||
+        params.districtId === null ||
+        params.districtName === 'NONE' ||
+        params.districtName === 'कोई नहीं'
+      ) {
+        target.districtId = null;
+        target.districtName = '';
+      } else if (params.districtId || params.districtName) {
         const dist = this.data.districts.find(
           (d) => d.id === params.districtId || d.nameHi === params.districtName || d.nameHi === params.districtId
         );
@@ -1797,6 +1844,11 @@ export class LocalJsonAdapter {
           target.districtName = params.districtName;
         }
       }
+      if (params.isExclusive !== undefined) target.isExclusive = Boolean(params.isExclusive);
+      if (params.exclusiveNote !== undefined) target.exclusiveNote = params.exclusiveNote;
+      if (params.isInsufficientInfo !== undefined) target.isInsufficientInfo = Boolean(params.isInsufficientInfo);
+      if (params.insufficientInfoReason !== undefined) target.insufficientInfoReason = params.insufficientInfoReason;
+      if (params.isParaphrased !== undefined) target.isParaphrased = Boolean(params.isParaphrased);
       if (params.isBreaking !== undefined) target.isBreaking = Boolean(params.isBreaking);
       if (params.priority !== undefined) target.priority = params.priority;
       target.status = 'PUBLISHED';

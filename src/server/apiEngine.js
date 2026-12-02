@@ -42,6 +42,7 @@ import { performFactCheck } from './ai/factCheckAgent.js';
 import { conductNewsResearch } from './ai/researchAgent.js';
 import { generateSocialCaptions } from './ai/socialAgent.js';
 import { optimizeNewsSeo } from './ai/seoAgent.js';
+import { rewriteExtractedNewsItem } from './ai/editorialRewriterAgent.js';
 import {
   ProviderRegistry,
   RssManager,
@@ -6538,7 +6539,16 @@ export async function handleApiRequest(req, res) {
     try {
       const parsedUrl = new URL(targetUrl);
       const host = parsedUrl.hostname.toLowerCase();
-      const defaultDistrict = body.district || 'भोपाल';
+      const defaultState = body.stateName || 'मध्य प्रदेश';
+      const isStateOnlyDistrict =
+        body.districtId === 'NONE' ||
+        body.districtId === '' ||
+        body.districtId === null ||
+        body.district === 'NONE' ||
+        body.district === 'कोई नहीं' ||
+        body.district === '';
+      const defaultDistrictId = isStateOnlyDistrict ? 'NONE' : body.districtId;
+      const defaultDistrict = isStateOnlyDistrict ? '' : (body.district || 'भोपाल');
       const defaultCategory = body.category || 'मध्य प्रदेश';
 
       let doc = null;
@@ -6558,34 +6568,51 @@ export async function handleApiRequest(req, res) {
       let articles = [];
       let extractedImages = [];
 
-      const mapFeedItemsToArticles = (parsedFeed, sourceFeedUrl) => {
+      const mapFeedItemsToArticles = async (parsedFeed, sourceFeedUrl) => {
         feedTitle = parsedFeed.title || publisher;
-        return (parsedFeed.items || []).slice(0, 20).map((it) => {
+        const mapped = [];
+        for (const it of (parsedFeed.items || []).slice(0, 20)) {
           const mediaUrls = Array.isArray(it.mediaUrls) ? it.mediaUrls : [];
-          return {
-            title: it.title || 'वेब समाचार',
-            subheadline: (it.description || '').slice(0, 160),
-            summary: (it.description || '').slice(0, 240),
-            content: it.plainContent || SafeXmlParser.htmlToPlainText(it.content) || it.description || '',
-            imageUrl: mediaUrls[0] || '',
-            mediaUrls,
+          const cleanRaw = it.plainContent || SafeXmlParser.htmlToPlainText(it.content) || it.description || '';
+          const rewritten = await rewriteExtractedNewsItem(
+            {
+              title: it.title || 'वेब समाचार',
+              summary: (it.description || '').slice(0, 240),
+              content: cleanRaw,
+              mediaUrls,
+              sourceUrl: it.link || targetUrl,
+              category: (it.categories && it.categories[0]) || defaultCategory,
+            },
+            {
+              stateName: defaultState,
+              districtId: defaultDistrictId,
+              districtName: defaultDistrict,
+              categoryName: (it.categories && it.categories[0]) || defaultCategory,
+            }
+          );
+          mapped.push({
+            ...rewritten,
             sourceUrl: it.link || targetUrl,
             sourceFeedUrl,
-            publisher,
+            publisher: 'बीएनडब्ल्यू न्यूज़ डेस्क',
             publishedAt: it.publishedAt || new Date().toISOString(),
-            district: defaultDistrict,
-            category: (it.categories && it.categories[0]) || defaultCategory,
-          };
-        });
+            district: rewritten.districtName || '',
+            stateName: rewritten.stateName || defaultState,
+            category: rewritten.category || (it.categories && it.categories[0]) || defaultCategory,
+          });
+        }
+        return mapped;
       };
 
       if (RssManager.isXmlFeed(doc.text)) {
         const parsedFeed = SafeXmlParser.parseFeed(doc.text);
-        publisher = parsedFeed.title || host;
-        articles = mapFeedItemsToArticles(parsedFeed, targetUrl);
+        publisher = 'बीएनडब्ल्यू वायर फ़ीड';
+        articles = await mapFeedItemsToArticles(parsedFeed, targetUrl);
       } else {
         const htmlMeta = RssManager.extractHtmlMetadataAndArticles(doc.text, doc.finalUrl || targetUrl, {
-          district: defaultDistrict,
+          stateName: defaultState,
+          districtId: defaultDistrictId,
+          district: isStateOnlyDistrict ? 'NONE' : defaultDistrict,
           category: defaultCategory,
         });
         publisher = htmlMeta.publisher || host;
@@ -6610,7 +6637,7 @@ export async function handleApiRequest(req, res) {
                 const parsedFeed = SafeXmlParser.parseFeed(subDoc.text);
                 if (parsedFeed.items && parsedFeed.items.length > 0) {
                   discoveredRssUrl = subDoc.finalUrl || candidateUrl;
-                  articles = mapFeedItemsToArticles(parsedFeed, discoveredRssUrl);
+                  articles = await mapFeedItemsToArticles(parsedFeed, discoveredRssUrl);
                   parsedFromDiscoveredRss = true;
                   break;
                 }
@@ -6623,9 +6650,12 @@ export async function handleApiRequest(req, res) {
 
         if (!parsedFromDiscoveredRss) {
           discoveredRssUrl = htmlMeta.discoveredRssUrls?.[0] || targetUrl;
-          articles = hasMultiHtmlArticles
-            ? await RssManager.enrichHtmlArticles(htmlMeta.articles, 8)
-            : (htmlMeta.articles || []);
+          articles = await RssManager.enrichHtmlArticles(htmlMeta.articles || [], hasMultiHtmlArticles ? 10 : 1, {
+            stateName: defaultState,
+            districtId: defaultDistrictId,
+            districtName: defaultDistrict,
+            categoryName: defaultCategory,
+          });
         }
       }
 
@@ -6673,7 +6703,10 @@ export async function handleApiRequest(req, res) {
       if (!doc.ok || !doc.text) {
         return sendError(res, 400, 'ERR_FETCH_FAILED', 'मूल वेबसाइट पृष्ठ लोड नहीं हो सका।');
       }
-      const images = RssManager.extractHtmlImages(doc.text, doc.finalUrl || targetUrl);
+      const images = RssManager.extractHtmlImages(doc.text, doc.finalUrl || targetUrl, {
+        allowBrandFallback: false,
+        scopeToArticle: true,
+      });
       const titleMatch = doc.text.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
       const pageTitle = SafeXmlParser.htmlToPlainText(titleMatch?.[1] || targetUrl);
 
@@ -6694,9 +6727,15 @@ export async function handleApiRequest(req, res) {
       return sendError(res, 403, 'ERR_FORBIDDEN', 'फ़ीड सिंक करने हेतु संपादक अधिकार अनिवार्य हैं।');
     }
     const sourceId = rssSourceSyncMatch[1];
+    let syncBody = {};
     try {
-      const syncResult = await rssManager.syncSource(sourceId, user);
-      adapter.addAuditLog(user?.fullName || 'संपादक', 'RSS_INGESTION', 'SOURCE_SYNCED', `RSS स्रोत सिंक संपन्न: ${syncResult.sourceName} (आयातित: ${syncResult.importedCount}, डुप्लिकेट: ${syncResult.duplicateCount})`, req);
+      syncBody = await parseRequestBody(req);
+    } catch {}
+    try {
+      const syncResult = await rssManager.syncSource(sourceId, user, {
+        autoSendToReviewQueue: Boolean(syncBody?.autoSendToReviewQueue),
+      });
+      adapter.addAuditLog(user?.fullName || 'संपादक', 'RSS_INGESTION', 'SOURCE_SYNCED', `RSS स्रोत सिंक संपन्न: ${syncResult.sourceName} (आयातित: ${syncResult.importedCount}, डुप्लिकेट: ${syncResult.duplicateCount}, समीक्षा कतार: ${syncResult.queuedCount || 0})`, req);
       return sendSuccess(res, syncResult);
     } catch (err) {
       return sendError(res, 400, 'ERR_SYNC_FAILED', err.message);

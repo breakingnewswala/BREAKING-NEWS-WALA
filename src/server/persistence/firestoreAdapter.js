@@ -437,7 +437,17 @@ export class FirestoreAdapter {
         if (payload.categoryName) article.categoryName = payload.categoryName;
       }
     }
-    if (payload.districtId || payload.districtName) {
+    if (payload.stateName !== undefined) article.stateName = payload.stateName;
+    if (
+      payload.districtId === 'NONE' ||
+      payload.districtId === '' ||
+      payload.districtId === null ||
+      payload.districtName === 'NONE' ||
+      payload.districtName === 'कोई नहीं'
+    ) {
+      article.districtId = null;
+      article.districtName = '';
+    } else if (payload.districtId || payload.districtName) {
       const distObj = distMap
         ? (distMap.get(payload.districtId) ||
           Array.from(distMap.values()).find((d) => d.nameHi === payload.districtName || d.name === payload.districtName || d.nameHi === payload.districtId))
@@ -450,6 +460,11 @@ export class FirestoreAdapter {
         if (payload.districtName) article.districtName = payload.districtName;
       }
     }
+    if (payload.isExclusive !== undefined) article.isExclusive = Boolean(payload.isExclusive);
+    if (payload.exclusiveNote !== undefined) article.exclusiveNote = payload.exclusiveNote;
+    if (payload.isInsufficientInfo !== undefined) article.isInsufficientInfo = Boolean(payload.isInsufficientInfo);
+    if (payload.insufficientInfoReason !== undefined) article.insufficientInfoReason = payload.insufficientInfoReason;
+    if (payload.isParaphrased !== undefined) article.isParaphrased = Boolean(payload.isParaphrased);
     if (payload.featuredImage !== undefined || payload.imageUrl !== undefined) {
       const img = payload.featuredImage !== undefined ? payload.featuredImage : payload.imageUrl;
       article.featuredImage = img;
@@ -748,10 +763,17 @@ export class FirestoreAdapter {
 
     const distMap = this._collections.get('districts');
     const catMap = this._collections.get('categories');
-    const districtObj =
-      distMap.get(payload.districtId) ||
-      Array.from(distMap.values()).find((d) => d.nameHi === payload.districtName || d.name === payload.districtName || d.nameHi === payload.districtId) ||
-      { id: payload.districtId || 'dist-mp', name: payload.districtName || 'मध्य प्रदेश' };
+    const isStateOnlyDistrict =
+      payload.districtId === 'NONE' ||
+      payload.districtId === '' ||
+      payload.districtId === null ||
+      payload.districtName === 'NONE' ||
+      payload.districtName === 'कोई नहीं';
+    const districtObj = isStateOnlyDistrict
+      ? { id: null, nameHi: '', name: '' }
+      : distMap.get(payload.districtId) ||
+        Array.from(distMap.values()).find((d) => d.nameHi === payload.districtName || d.name === payload.districtName || d.nameHi === payload.districtId) ||
+        { id: payload.districtId || 'dist-mp', name: payload.districtName || 'मध्य प्रदेश' };
     const categoryObj =
       catMap.get(payload.categoryId) ||
       Array.from(catMap.values()).find((c) => c.nameHi === payload.categoryName || c.name === payload.categoryName || c.nameHi === payload.categoryId) ||
@@ -759,6 +781,7 @@ export class FirestoreAdapter {
 
     const resolvedImg = payload.featuredImage || payload.imageUrl || null;
     const resolvedSummary = payload.summary || payload.excerpt || (payload.content ? payload.content.slice(0, 160) : '');
+    const resolvedStateName = payload.stateName || 'मध्य प्रदेश';
 
     const newArticle = {
       id,
@@ -770,10 +793,11 @@ export class FirestoreAdapter {
       content: payload.content || '',
       categoryId: categoryObj.id || payload.categoryId || 'cat-general',
       categoryName: payload.categoryName || categoryObj.nameHi || categoryObj.name || 'ताज़ा ख़बर',
-      districtId: districtObj.id || payload.districtId || 'dist-mp',
-      districtName: payload.districtName || districtObj.nameHi || districtObj.name || 'मध्य प्रदेश',
-      division: districtObj.division || 'भोपाल',
-      state: 'मध्य प्रदेश',
+      stateName: resolvedStateName,
+      districtId: isStateOnlyDistrict ? null : (districtObj.id || payload.districtId || 'dist-mp'),
+      districtName: isStateOnlyDistrict ? '' : (payload.districtName || districtObj.nameHi || districtObj.name || 'मध्य प्रदेश'),
+      division: isStateOnlyDistrict ? '' : (districtObj.division || 'भोपाल'),
+      state: resolvedStateName,
       authorId: author.id || author.uid || payload.authorId || 'rep-001',
       authorName: author.fullName || author.displayName || payload.authorName || 'संवाददाता',
       authorRole: (author.roles && author.roles[0]) || author.role || payload.authorRole || 'REPORTER',
@@ -793,8 +817,13 @@ export class FirestoreAdapter {
       sourceAttribution: payload.sourceAttribution || null,
       editorialNotes: payload.editorialNotes || null,
       imageStoragePath: payload.imageStoragePath || null,
-      priority: payload.priority || (payload.isBreaking ? 'BREAKING' : 'NORMAL'),
+      priority: payload.priority || (payload.isBreaking ? 'BREAKING' : payload.isExclusive ? 'HIGH' : 'NORMAL'),
       isBreaking: Boolean(payload.isBreaking),
+      isExclusive: Boolean(payload.isExclusive),
+      exclusiveNote: payload.exclusiveNote || '',
+      isInsufficientInfo: Boolean(payload.isInsufficientInfo),
+      insufficientInfoReason: payload.insufficientInfoReason || '',
+      isParaphrased: Boolean(payload.isParaphrased),
       isLive: Boolean(payload.isLive),
       isAiAssisted: Boolean(payload.isAiAssisted),
       aiModel: payload.aiModel || null,

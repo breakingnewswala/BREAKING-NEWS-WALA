@@ -76,7 +76,8 @@ export interface ArticleItem {
   categoryId?: string;
   categoryName?: string;
   category?: string;
-  districtId?: string;
+  stateName?: string;
+  districtId?: string | null;
   districtName?: string;
   divisionId?: string;
   authorId?: string;
@@ -88,6 +89,11 @@ export interface ArticleItem {
   claimedAt?: string;
   scheduledAt?: string;
   isBreaking: boolean;
+  isExclusive?: boolean;
+  exclusiveNote?: string;
+  isInsufficientInfo?: boolean;
+  insufficientInfoReason?: string;
+  isParaphrased?: boolean;
   viewCount: number;
   publishedAt?: string;
   createdAt: string;
@@ -156,7 +162,9 @@ export interface CreateDraftRequest {
   content: string;
   summary?: string;
   categoryId: string;
-  districtId: string;
+  stateName?: string;
+  districtId?: string | null;
+  districtName?: string;
   divisionId?: string;
   featuredImage?: string;
   featuredImagePlacement?: PhotoPlacement;
@@ -185,6 +193,11 @@ export interface CreateDraftRequest {
   extractedImages?: string[];
   scheduledAt?: string;
   editorialNotes?: string;
+  isExclusive?: boolean;
+  exclusiveNote?: string;
+  isInsufficientInfo?: boolean;
+  insufficientInfoReason?: string;
+  isParaphrased?: boolean;
 }
 
 export interface EditorialFeedbackItem {
@@ -1821,7 +1834,12 @@ export interface RssSourceItem {
   publisherName: string;
   publisherWebsite?: string;
   sourceCategory: string;
+  stateName?: string;
+  districtId?: string | null;
+  districtName?: string;
   geographicCoverage: string;
+  autoParaphrase?: boolean;
+  autoSendToReviewQueue?: boolean;
   language: 'hi' | 'en' | 'mixed';
   status: RssSourceStatus;
   isAuthorized: boolean;
@@ -1842,6 +1860,9 @@ export interface CreateRssSourceDto {
   publisherName: string;
   publisherWebsite?: string;
   sourceCategory?: string;
+  stateName?: string;
+  districtId?: string | null;
+  districtName?: string;
   geographicCoverage?: string;
   language?: 'hi' | 'en' | 'mixed';
   pollingIntervalMinutes?: number;
@@ -1863,8 +1884,22 @@ export interface ImportedRssItemDto {
   generatedNewsId?: string;
   sourceAttribution: string;
   categories: string[];
+  stateName?: string;
+  districtId?: string | null;
+  districtName?: string;
   geographicCoverage?: string;
   mediaUrls: string[];
+  isExclusive?: boolean;
+  exclusiveNote?: string;
+  isInsufficientInfo?: boolean;
+  insufficientInfoReason?: string;
+  isParaphrased?: boolean;
+  rewrittenTitle?: string;
+  rewrittenSubheadline?: string;
+  rewrittenContent?: string;
+  rewrittenSummary?: string;
+  imageCaption?: string;
+  imageCredit?: string;
 }
 
 export interface FeedValidationResult {

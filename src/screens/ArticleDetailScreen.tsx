@@ -380,10 +380,12 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
             </span>
           )}
 
-          {article.districtName && (
+          {(article.districtName || (article as any).stateName) && (
             <span className="bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold px-2.5 py-0.5 rounded flex items-center gap-1">
               <MapPin className="w-3 h-3 text-red-600" />
-              {article.districtName}
+              {article.districtName
+                ? ((article as any).stateName ? `${(article as any).stateName} • ${article.districtName}` : article.districtName)
+                : ((article as any).stateName || 'मध्य प्रदेश')}
             </span>
           )}
         </div>
