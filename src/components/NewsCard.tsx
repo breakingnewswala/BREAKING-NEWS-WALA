@@ -27,10 +27,10 @@ export const NewsCard: React.FC<NewsCardProps> = ({
       }`}
     >
       {/* Featured Image */}
-      {article.featuredImage && (
+      {(article.featuredImage || article.imageUrl) && (
         <div className={`relative w-full overflow-hidden bg-slate-100 ${featured ? 'h-52 md:h-64' : 'h-44'}`}>
           <img
-            src={article.featuredImage}
+            src={article.featuredImage || article.imageUrl}
             alt={article.title}
             loading="lazy"
             className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"

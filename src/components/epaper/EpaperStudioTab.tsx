@@ -113,17 +113,13 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
     setTimeout(() => setToast(null), 3500);
   };
 
-  // Load editions from backend
+  // Load all editions from backend (client-side filtered for instant tab switching & accurate metrics)
   const loadEditions = async () => {
     setLoading(true);
     try {
       const { apiClient } = await import('../../services/apiClient');
       const res = await apiClient.epaper.getEditions({
-        status: selectedStatus !== 'all' ? selectedStatus : undefined,
-        divisionId: selectedDivision !== 'all' ? selectedDivision : undefined,
-        districtId: selectedDistrict !== 'all' ? selectedDistrict : undefined,
-        date: selectedDate || undefined,
-        search: searchQuery || undefined,
+        limit: 100,
       });
       if (res && Array.isArray(res.editions)) {
         setEditions(res.editions);
@@ -139,7 +135,7 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
 
   useEffect(() => {
     loadEditions();
-  }, [selectedStatus, selectedDivision, selectedDistrict, selectedDate]);
+  }, []);
 
   // Dynamic cascading districts
   const availableDistricts = useMemo(() => {
@@ -177,10 +173,16 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
   }, [editions]);
 
   const handleCreated = (newEdition: EpaperEditionDoc) => {
-    setEditions((prev) => [newEdition, ...prev]);
+    setSelectedStatus('all');
+    setSelectedDivision('all');
+    setSelectedDistrict('all');
+    setSelectedDate('');
+    setSearchQuery('');
+    setEditions((prev) => [newEdition, ...prev.filter((e) => e.id !== newEdition.id)]);
     showNotification(`नया संस्करण "${newEdition.title}" सफलतापूर्वक निर्मित हुआ!`);
     setSelectedEdition(newEdition);
-    setActiveSubView('news_desk');
+    setActiveSubView('grid');
+    loadEditions();
   };
 
   const handleDeleteEdition = async (editionId: string) => {
@@ -362,7 +364,7 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               {/* Sub-view switcher */}
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
+              <div className="flex flex-wrap items-center gap-1 p-1.5 bg-slate-100 rounded-xl w-full">
                 <button
                   onClick={() => setActiveSubView('grid')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
@@ -398,14 +400,14 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
                 </button>
                 <button
                   onClick={() => setActiveSubView('header_templates')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                     activeSubView === 'header_templates'
                       ? 'bg-white text-red-700 shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <Newspaper className="w-3.5 h-3.5 text-red-600" />
-                  <span>हेडर डिज़ाइनर (Header Designer)</span>
+                  <span>हेडर / फुटर स्टूडियो (Headers & Footers)</span>
                 </button>
                 <button
                   onClick={() => setActiveSubView('ads')}
@@ -607,11 +609,47 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
           {activeSubView === 'header_templates' && (
             <EpaperHeaderTemplateManager
               currentRole={currentRole}
-              onSelectHeaderForPage={(headerTpl) => {
+              onSelectHeaderForPage={() => {
                 if (selectedEdition) {
                   handleOpenDesigner(selectedEdition.id, 1);
                 } else if (editions.length > 0) {
                   handleOpenDesigner(editions[0].id, 1);
+                }
+              }}
+              onApplyToRole={async (tpl, scope) => {
+                const targetEdition = selectedEdition || editions[0];
+                if (!targetEdition) {
+                  showNotification('कृपया पहले कम से कम एक ई-पेपर संस्करण बनाएं।', 'error');
+                  return;
+                }
+                try {
+                  const { apiClient } = await import('../../services/apiClient');
+                  const pagesRes = await apiClient.epaper.getEditionPages(targetEdition.id);
+                  const totalPgs = targetEdition.totalPages || pagesRes.length || 12;
+                  const isFooter = tpl.templateKind === 'FOOTER' || tpl.id.startsWith('ftr-');
+                  const matchingPages = pagesRes.filter((p) => {
+                    const pNum = Number(p.pageNumber || 1);
+                    if (scope === 'ALL_PAGES') return true;
+                    if (scope === 'FIRST_PAGE' || scope === 'CURRENT_PAGE') return pNum === 1;
+                    if (scope === 'LAST_PAGE') return pNum === totalPgs;
+                    if (scope === 'INNER_PAGES') return pNum > 1 && pNum < totalPgs;
+                    return false;
+                  });
+                  for (const pg of matchingPages) {
+                    await apiClient.epaper.updatePage(pg.id, {
+                      version: pg.version,
+                      elements: pg.elements,
+                      ...(isFooter
+                        ? { footerTemplateId: tpl.id, customFooterConfig: tpl }
+                        : { headerTemplateId: tpl.id, customHeaderConfig: tpl.config || tpl }),
+                    });
+                  }
+                  showNotification(
+                    `"${tpl.nameHi || tpl.name}" सफलतापूर्वक "${targetEdition.title}" के चयनित पृष्ठों पर लागू हुआ!`
+                  );
+                  loadEditions();
+                } catch (err: any) {
+                  showNotification(err.message || 'हेडर/फुटर लागू करने में त्रुटि हुई।', 'error');
                 }
               }}
             />
@@ -685,7 +723,10 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
           editionId={activeDesignerEditionId}
           initialPageNumber={activeDesignerPageNum}
           articles={articles}
-          onClose={() => setDesignerOpen(false)}
+          onClose={() => {
+            setDesignerOpen(false);
+            loadEditions();
+          }}
           onPageSaved={() => {
             loadEditions();
           }}

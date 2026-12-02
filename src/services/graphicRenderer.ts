@@ -307,30 +307,93 @@ export interface BroadsheetRenderOptions {
   renderTarget?: 'screen' | 'export_print' | 'thumbnail';
   showTrimAndBleedMarks?: boolean; // Draw prepress corner trim marks, registration targets & CMYK swatches
   dpi?: number;
+  totalPages?: number;
   onImageLoaded?: () => void;
 }
 
-// Image element cache to avoid repeated network fetches
+// Image element cache and deduplicated async loader
 const imageElementCache = new Map<string, HTMLImageElement>();
+const pendingImageCallbacks = new Map<string, Set<() => void>>();
+
+function triggerImageLoad(url: string, onLoaded?: () => void): void {
+  if (!url || typeof Image === 'undefined') return;
+  if (imageElementCache.has(url)) {
+    const cached = imageElementCache.get(url)!;
+    if (cached.complete && cached.naturalWidth > 0) return;
+  }
+  let callbacks = pendingImageCallbacks.get(url);
+  if (callbacks) {
+    if (onLoaded) callbacks.add(onLoaded);
+    return;
+  }
+  callbacks = new Set();
+  if (onLoaded) callbacks.add(onLoaded);
+  pendingImageCallbacks.set(url, callbacks);
+
+  const flushCallbacks = () => {
+    const cbs = pendingImageCallbacks.get(url);
+    pendingImageCallbacks.delete(url);
+    if (cbs) {
+      for (const cb of cbs) {
+        try {
+          cb();
+        } catch {
+          // ignore
+        }
+      }
+    }
+  };
+
+  const img = new Image();
+  const isSameOriginOrData =
+    url.startsWith('/') ||
+    url.startsWith('data:') ||
+    url.startsWith('blob:') ||
+    (typeof window !== 'undefined' && url.startsWith(window.location.origin));
+  if (!isSameOriginOrData) {
+    img.crossOrigin = 'anonymous';
+  }
+  img.onload = () => {
+    if (img.naturalWidth > 0) {
+      imageElementCache.set(url, img);
+    }
+    flushCallbacks();
+  };
+  img.onerror = () => {
+    if (!isSameOriginOrData && img.crossOrigin) {
+      // Retry without CORS taint-block for external images without Access-Control headers
+      const retryImg = new Image();
+      retryImg.onload = () => {
+        if (retryImg.naturalWidth > 0) {
+          imageElementCache.set(url, retryImg);
+        }
+        flushCallbacks();
+      };
+      retryImg.onerror = () => {
+        flushCallbacks();
+      };
+      retryImg.src = url;
+      return;
+    }
+    flushCallbacks();
+  };
+  img.src = url;
+}
 
 function loadImage(url: string): Promise<HTMLImageElement> {
   if (imageElementCache.has(url)) {
     const cached = imageElementCache.get(url)!;
-    if (cached.complete) return Promise.resolve(cached);
+    if (cached.complete && cached.naturalWidth > 0) return Promise.resolve(cached);
   }
 
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      imageElementCache.set(url, img);
-      resolve(img);
-    };
-    img.onerror = () => {
-      // Fallback on error to prevent total render failure
-      resolve(img);
-    };
-    img.src = url;
+  return new Promise((resolve) => {
+    if (typeof Image === 'undefined') {
+      resolve({ complete: false, naturalWidth: 0, naturalHeight: 0 } as any);
+      return;
+    }
+    triggerImageLoad(url, () => {
+      resolve(imageElementCache.get(url) || ({ complete: false, naturalWidth: 0, naturalHeight: 0 } as any));
+    });
   });
 }
 
@@ -807,86 +870,184 @@ export class GraphicRenderer {
       ctx.restore();
     }
 
-    // 3. Dynamic Newspaper Folio: Primary Header/Footer on Page 1, Sub-header/Sub-footer on Inner Pages
-    const isFirstPage = (page.pageNumber || 1) === 1;
+    // 3. Dynamic Newspaper Header & Footer by Page Role (First Page / Inner Pages / Last Page)
+    const pageNum = Number(page.pageNumber || 1);
+    const totalPages = Number(options.totalPages || 0);
+    const isFirstPage = pageNum === 1;
+    const isLastPage =
+      !isFirstPage &&
+      ((totalPages > 1 && pageNum === totalPages) ||
+        page.sectionType === 'BACK_PAGE' ||
+        String(page.pageTitle || '').includes('अंतिम पृष्ठ'));
+    const pageRole = isFirstPage ? 'FIRST_PAGE' : isLastPage ? 'LAST_PAGE' : 'INNER_PAGES';
 
-    if (!isFirstPage) {
-      // Inner Pages: Render Standard Running Sub-header (Folio)
-      const folioY = 32;
-      ctx.save();
-      ctx.fillStyle = '#0F172A';
-      ctx.font = '700 11px "Noto Sans Devanagari", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(
-        'ब्रेकिंग न्यूज़ वाला • ई-पेपर संस्करण',
-        BROADSHEET_CONSTANTS.MARGIN_LEFT_PT,
-        folioY + 10
-      );
+    const hasExplicitHeaderEl = (page.elements || []).some(
+      (el) => el.elementType === 'MASTHEAD' || el.elementType === 'HEADER'
+    );
+    const hasExplicitFooterEl = (page.elements || []).some(
+      (el) => el.elementType === 'FOOTER'
+    );
 
-      // Section / Page Title in Center
-      ctx.textAlign = 'center';
-      ctx.font = '700 11px "Noto Sans Devanagari", sans-serif';
-      ctx.fillStyle = '#ED1727';
-      ctx.fillText(
-        page.pageTitle || 'राज्य / आंचलिक समाचार',
-        pageWidth / 2,
-        folioY + 10
-      );
+    // 3a. Top Header Band (when no explicit MASTHEAD/HEADER element is placed)
+    if (!hasExplicitHeaderEl) {
+      if (page.customHeaderConfig && Array.isArray(page.customHeaderConfig.elements) && page.customHeaderConfig.elements.length > 0) {
+        const hdrHeight = Math.min(92, Math.max(44, Number(page.customHeaderConfig.heightPt) || (isFirstPage ? 88 : 56)));
+        this.renderTemplateBand(
+          ctx,
+          page.customHeaderConfig,
+          {
+            x: BROADSHEET_CONSTANTS.MARGIN_LEFT_PT,
+            y: 14,
+            width: BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT,
+            height: hdrHeight,
+          },
+          page,
+          totalPages
+        );
+      } else if (isLastPage) {
+        // Distinct Last Page Closing Header at the VERY TOP
+        const topY = 14;
+        const hdrH = 66;
+        ctx.save();
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, topY, BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT, hdrH);
+        ctx.fillStyle = '#ED1727';
+        ctx.fillRect(BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, topY, BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT * 0.33, 3.5);
+        ctx.fillStyle = '#FDE900';
+        ctx.fillRect(BROADSHEET_CONSTANTS.MARGIN_LEFT_PT + BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT * 0.33, topY, BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT * 0.33, 3.5);
+        ctx.fillStyle = '#344FD6';
+        ctx.fillRect(BROADSHEET_CONSTANTS.MARGIN_LEFT_PT + BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT * 0.66, topY, BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT * 0.34, 3.5);
 
-      // Page Number & Details on Right
-      ctx.textAlign = 'right';
-      ctx.font = '600 10px "Noto Sans Devanagari", sans-serif';
-      ctx.fillStyle = '#475569';
-      ctx.fillText(
-        `पृष्ठ ${page.pageNumber || 2} | डिजिटल संस्करण`,
-        pageWidth - BROADSHEET_CONSTANTS.MARGIN_RIGHT_PT,
-        folioY + 10
-      );
+        ctx.fillStyle = '#ED1727';
+        this.roundRect(ctx, BROADSHEET_CONSTANTS.MARGIN_LEFT_PT + 12, topY + 14, 62, 34, 6);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 12px "Noto Sans Devanagari", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('अंतिम', BROADSHEET_CONSTANTS.MARGIN_LEFT_PT + 43, topY + 31);
 
-      // Sub-header dividing rule
-      ctx.strokeStyle = '#CBD5E1';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, folioY + 16);
-      ctx.lineTo(pageWidth - BROADSHEET_CONSTANTS.MARGIN_RIGHT_PT, folioY + 16);
-      ctx.stroke();
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 19px "Rozha One", "Noto Sans Devanagari", serif';
+        ctx.fillText('ब्रेकिंग न्यूज़ वाला • समापन एवं विशेष परिशिष्ट', BROADSHEET_CONSTANTS.MARGIN_LEFT_PT + 86, topY + 24);
+        ctx.fillStyle = '#FDE900';
+        ctx.font = '700 10px "Noto Sans Devanagari", sans-serif';
+        ctx.fillText(page.pageTitle || 'अंतिम पृष्ठ (खेल, विचार एवं विशेष अंक)', BROADSHEET_CONSTANTS.MARGIN_LEFT_PT + 86, topY + 46);
 
-      // Common Sub-footer for Inner Pages
-      const subFooterY = pageHeight - BROADSHEET_CONSTANTS.MARGIN_BOTTOM_PT + 8;
-      ctx.strokeStyle = '#E2E8F0';
-      ctx.lineWidth = 0.75;
-      ctx.beginPath();
-      ctx.moveTo(BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, subFooterY - 4);
-      ctx.lineTo(pageWidth - BROADSHEET_CONSTANTS.MARGIN_RIGHT_PT, subFooterY - 4);
-      ctx.stroke();
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#E2E8F0';
+        ctx.font = '700 11px "Noto Sans Devanagari", sans-serif';
+        ctx.fillText(
+          `अंतिम पृष्ठ ${pageNum}${totalPages ? ` / ${totalPages}` : ''} | डिजिटल संस्करण`,
+          pageWidth - BROADSHEET_CONSTANTS.MARGIN_RIGHT_PT - 12,
+          topY + 32
+        );
+        ctx.restore();
+      } else if (!isFirstPage) {
+        // Common Inner Pages Running Header at TOP
+        const folioY = 18;
+        ctx.save();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, folioY, BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT, 48);
 
-      ctx.font = '500 9px "Noto Sans Devanagari", sans-serif';
-      ctx.fillStyle = '#64748B';
-      ctx.textAlign = 'left';
-      ctx.fillText('ब्रेकिंग न्यूज़ वाला • मध्य प्रदेश का अग्रणी डिजिटल दैनिक', BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, subFooterY + 8);
-      ctx.textAlign = 'center';
-      ctx.fillText('www.breakingnewswala.com', pageWidth / 2, subFooterY + 8);
-      ctx.textAlign = 'right';
-      ctx.fillText(`पृष्ठ ${page.pageNumber || 2}`, pageWidth - BROADSHEET_CONSTANTS.MARGIN_RIGHT_PT, subFooterY + 8);
-      ctx.restore();
-    } else {
-      // Page 1 (Front Page): Primary Footer Imprint at Bottom Margin
-      const primaryFooterY = pageHeight - BROADSHEET_CONSTANTS.MARGIN_BOTTOM_PT + 8;
-      ctx.save();
-      ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      ctx.moveTo(BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, primaryFooterY - 4);
-      ctx.lineTo(pageWidth - BROADSHEET_CONSTANTS.MARGIN_RIGHT_PT, primaryFooterY - 4);
-      ctx.stroke();
+        ctx.fillStyle = '#0F172A';
+        ctx.font = '800 12px "Noto Sans Devanagari", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('ब्रेकिंग न्यूज़ वाला • ई-पेपर संस्करण', BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, folioY + 18);
 
-      ctx.font = '600 9px "Noto Sans Devanagari", sans-serif';
-      ctx.fillStyle = '#334155';
-      ctx.textAlign = 'left';
-      ctx.fillText('RNI पंजीयन: MP-HIN/2026/89412 • डाक पंजीयन क्रमांक: MP/BPL/2026-28 • सर्वाधिकार सुरक्षित © ब्रेकिंग न्यूज़ वाला', BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, primaryFooterY + 8);
-      ctx.textAlign = 'right';
-      ctx.fillText('पृष्ठ 1 (मुख्य पृष्ठ) • ई-पेपर डिजिटल संस्करण', pageWidth - BROADSHEET_CONSTANTS.MARGIN_RIGHT_PT, primaryFooterY + 8);
-      ctx.restore();
+        ctx.textAlign = 'center';
+        ctx.font = '800 12px "Noto Sans Devanagari", sans-serif';
+        ctx.fillStyle = '#ED1727';
+        ctx.fillText(page.pageTitle || 'राज्य / आंचलिक समाचार', pageWidth / 2, folioY + 18);
+
+        ctx.textAlign = 'right';
+        ctx.font = '700 11px "Noto Sans Devanagari", sans-serif';
+        ctx.fillStyle = '#475569';
+        ctx.fillText(
+          `पृष्ठ ${pageNum}${totalPages ? ` / ${totalPages}` : ''} | डिजिटल संस्करण`,
+          pageWidth - BROADSHEET_CONSTANTS.MARGIN_RIGHT_PT,
+          folioY + 18
+        );
+
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, folioY + 30);
+        ctx.lineTo(pageWidth - BROADSHEET_CONSTANTS.MARGIN_RIGHT_PT, folioY + 30);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 3b. Bottom Footer Band (when no explicit FOOTER element is placed)
+    if (!hasExplicitFooterEl) {
+      const footerTopY = pageHeight - BROADSHEET_CONSTANTS.MARGIN_BOTTOM_PT + 16;
+      const footerH = Math.min(72, Math.max(44, Number(page.customFooterConfig?.heightPt) || (pageRole === 'LAST_PAGE' ? 60 : pageRole === 'FIRST_PAGE' ? 52 : 46)));
+      if (page.customFooterConfig && Array.isArray(page.customFooterConfig.elements) && page.customFooterConfig.elements.length > 0) {
+        this.renderTemplateBand(
+          ctx,
+          page.customFooterConfig,
+          {
+            x: BROADSHEET_CONSTANTS.MARGIN_LEFT_PT,
+            y: footerTopY,
+            width: BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT,
+            height: footerH,
+          },
+          page,
+          totalPages
+        );
+      } else if (isFirstPage) {
+        ctx.save();
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, footerTopY);
+        ctx.lineTo(pageWidth - BROADSHEET_CONSTANTS.MARGIN_RIGHT_PT, footerTopY);
+        ctx.stroke();
+
+        ctx.font = '700 9.5px "Noto Sans Devanagari", sans-serif';
+        ctx.fillStyle = '#0F172A';
+        ctx.textAlign = 'left';
+        ctx.fillText('RNI पंजीयन: MPBIL/2026/89412 • मध्य प्रदेश के 55 जिलों का नंबर-1 हिंदी डिजिटल दैनिक', BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, footerTopY + 16);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#ED1727';
+        ctx.fillText(`प्रथम पृष्ठ (1${totalPages ? `/${totalPages}` : ''}) • www.breakingnewswala.in`, pageWidth - BROADSHEET_CONSTANTS.MARGIN_RIGHT_PT, footerTopY + 16);
+        ctx.restore();
+      } else if (isLastPage) {
+        ctx.save();
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, footerTopY, BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT, footerH);
+        ctx.fillStyle = '#ED1727';
+        ctx.fillRect(BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, footerTopY, BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT, 2.5);
+        ctx.font = '700 9.5px "Noto Sans Devanagari", sans-serif';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.fillText('स्वामी, मुद्रक एवं प्रकाशक: ब्रेकिंग न्यूज़ वाला मीडिया नेटवर्क, भोपाल (म.प्र.) • RNI: MPBIL/2026/89412', pageWidth / 2, footerTopY + 22);
+        ctx.font = '600 9px "Noto Sans Devanagari", sans-serif';
+        ctx.fillStyle = '#FDE900';
+        ctx.fillText(`संपादकीय कार्यालय: एम.पी. नगर, जोन-2, भोपाल • © 2026 सर्वाधिकार सुरक्षित • अंतिम पृष्ठ (${pageNum})`, pageWidth / 2, footerTopY + 42);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, footerTopY);
+        ctx.lineTo(pageWidth - BROADSHEET_CONSTANTS.MARGIN_RIGHT_PT, footerTopY);
+        ctx.stroke();
+
+        ctx.font = '600 9px "Noto Sans Devanagari", sans-serif';
+        ctx.fillStyle = '#64748B';
+        ctx.textAlign = 'left';
+        ctx.fillText('ब्रेकिंग न्यूज़ वाला • मध्य प्रदेश प्रादेशिक एवं जिला समाचार', BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, footerTopY + 15);
+        ctx.textAlign = 'center';
+        ctx.fillText('www.breakingnewswala.in', pageWidth / 2, footerTopY + 15);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#0F172A';
+        ctx.fillText(`पृष्ठ ${pageNum}${totalPages ? ` / ${totalPages}` : ''}`, pageWidth - BROADSHEET_CONSTANTS.MARGIN_RIGHT_PT, footerTopY + 15);
+        ctx.restore();
+      }
     }
 
     // 4. Modular Column Grid Overlay (if enabled)
@@ -937,9 +1098,12 @@ export class GraphicRenderer {
           ? options.draggedBounds
           : el.bounds;
 
+      const isBandElement = el.elementType === 'MASTHEAD' || el.elementType === 'HEADER' || el.elementType === 'FOOTER';
       const bounds: EpaperPageElementBounds = {
         x: rawBounds.x >= BROADSHEET_CONSTANTS.MARGIN_LEFT_PT ? rawBounds.x : BROADSHEET_CONSTANTS.MARGIN_LEFT_PT + (rawBounds.x || 0),
-        y: rawBounds.y >= BROADSHEET_CONSTANTS.MARGIN_TOP_PT ? rawBounds.y : BROADSHEET_CONSTANTS.MARGIN_TOP_PT + (rawBounds.y || 0),
+        y: isBandElement
+          ? (rawBounds.y >= 8 ? rawBounds.y : 16 + (rawBounds.y || 0))
+          : (rawBounds.y >= BROADSHEET_CONSTANTS.MARGIN_TOP_PT ? rawBounds.y : BROADSHEET_CONSTANTS.MARGIN_TOP_PT + (rawBounds.y || 0)),
         width: rawBounds.width,
         height: rawBounds.height,
       };
@@ -962,9 +1126,12 @@ export class GraphicRenderer {
             const rawB = el.id === options.selectedElementId && options.draggedBounds
               ? options.draggedBounds
               : el.bounds;
+            const isBandEl = el.elementType === 'MASTHEAD' || el.elementType === 'HEADER' || el.elementType === 'FOOTER';
             const b: EpaperPageElementBounds = {
               x: rawB.x >= BROADSHEET_CONSTANTS.MARGIN_LEFT_PT ? rawB.x : BROADSHEET_CONSTANTS.MARGIN_LEFT_PT + (rawB.x || 0),
-              y: rawB.y >= BROADSHEET_CONSTANTS.MARGIN_TOP_PT ? rawB.y : BROADSHEET_CONSTANTS.MARGIN_TOP_PT + (rawB.y || 0),
+              y: isBandEl
+                ? (rawB.y >= 8 ? rawB.y : 16 + (rawB.y || 0))
+                : (rawB.y >= BROADSHEET_CONSTANTS.MARGIN_TOP_PT ? rawB.y : BROADSHEET_CONSTANTS.MARGIN_TOP_PT + (rawB.y || 0)),
               width: rawB.width,
               height: rawB.height,
             };
@@ -1120,7 +1287,7 @@ export class GraphicRenderer {
     if (!page || !Array.isArray(page.elements)) return;
     const urls: string[] = [];
     for (const el of page.elements) {
-      if ((el.elementType === 'IMAGE' || el.elementType === 'AD') && el.imageUrl) {
+      if ((el.elementType === 'IMAGE' || el.elementType === 'AD' || el.elementType === 'STORY') && el.imageUrl) {
         urls.push(el.imageUrl);
       }
     }
@@ -1191,11 +1358,14 @@ export class GraphicRenderer {
       case 'HEADER':
         this.renderMastheadElement(ctx, el, bounds);
         break;
+      case 'FOOTER':
+        this.renderFooterElement(ctx, el, bounds);
+        break;
       case 'HEADLINE':
         this.renderHeadlineElement(ctx, el, bounds);
         break;
       case 'STORY':
-        this.renderStoryElement(ctx, el, bounds);
+        this.renderStoryElement(ctx, el, bounds, onImageLoaded);
         break;
       case 'IMAGE':
         this.renderImageElement(ctx, el, bounds, onImageLoaded);
@@ -1216,13 +1386,180 @@ export class GraphicRenderer {
         this.renderTextElement(ctx, el, bounds);
         break;
       default:
-        this.renderStoryElement(ctx, el, bounds);
+        this.renderStoryElement(ctx, el, bounds, onImageLoaded);
         break;
     }
 
     ctx.restore();
   }
 
+
+  private static renderTemplateBand(
+    ctx: CanvasRenderingContext2D,
+    config: any,
+    b: EpaperPageElementBounds,
+    page?: EpaperPageDoc,
+    totalPages?: number
+  ): void {
+    const bgColor = config.backgroundColor || '#FFFFFF';
+    const textColor = config.color || '#0F172A';
+    const hasTricolor = config.hasTricolorRibbon !== false;
+
+    ctx.save();
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(b.x, b.y, b.width, b.height);
+
+    if (hasTricolor) {
+      ctx.fillStyle = '#ED1727';
+      ctx.fillRect(b.x, b.y, b.width * 0.33, 3.5);
+      ctx.fillStyle = '#FDE900';
+      ctx.fillRect(b.x + b.width * 0.33, b.y, b.width * 0.33, 3.5);
+      ctx.fillStyle = '#344FD6';
+      ctx.fillRect(b.x + b.width * 0.66, b.y, b.width * 0.34, 3.5);
+    }
+
+    const pageNum = page?.pageNumber || 1;
+    const dateStr = new Date().toLocaleDateString('hi-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+    const replaceVars = (raw: string) =>
+      String(raw || '')
+        .replace(/\{PAGE_NUMBER\}/g, String(pageNum))
+        .replace(/\{TOTAL_PAGES\}/g, String(totalPages || 12))
+        .replace(/\{DATE\}/g, dateStr)
+        .replace(/\{SECTION\}/g, page?.pageTitle || 'समाचार');
+
+    if (Array.isArray(config.elements)) {
+      const templateH = config.heightPt || b.height || 60;
+      const scaleY = b.height / templateH;
+      const scaleX = b.width / 848;
+
+      for (const item of config.elements) {
+        if (item.type === 'DIVIDER') {
+          ctx.fillStyle = item.backgroundColor || config.borderColor || '#0F172A';
+          ctx.fillRect(b.x + item.x * scaleX, b.y + item.y * scaleY, item.width * scaleX, Math.max(1, (item.height || 2) * scaleY));
+          continue;
+        }
+
+        ctx.save();
+        const itemX = b.x + item.x * scaleX;
+        const itemY = b.y + item.y * scaleY;
+        const itemW = item.width * scaleX;
+        const itemH = item.height * scaleY;
+
+        if (item.type === 'LOGO') {
+          const lSize = Math.min(itemW, itemH);
+          this.roundRect(ctx, itemX, itemY, Math.max(24, itemW), lSize, 6);
+          ctx.fillStyle = item.backgroundColor || '#ED1727';
+          ctx.fill();
+          ctx.fillStyle = item.color || '#FFFFFF';
+          const logoFontSize = Math.max(10, Math.round(Math.min(itemH * 0.56, (item.fontSize || 16) * Math.min(scaleX, scaleY))));
+          ctx.font = `900 ${logoFontSize}px "Noto Sans Devanagari", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(replaceVars(item.text || 'ब'), itemX + Math.max(24, itemW) / 2, itemY + lSize / 2);
+        } else {
+          ctx.fillStyle = item.color || textColor;
+          const fSize = Math.max(8.5, Math.round((item.fontSize || 11) * Math.min(scaleX, scaleY)));
+          ctx.font = `${item.fontWeight || '700'} ${fSize}px ${item.fontFamily || '"Noto Sans Devanagari", sans-serif'}`;
+          ctx.textAlign = (item.textAlign as any) || 'left';
+          ctx.textBaseline = 'middle';
+          const drawX = item.textAlign === 'center' ? itemX + itemW / 2 : item.textAlign === 'right' ? itemX + itemW : itemX;
+          ctx.fillText(replaceVars(item.text || item.label || ''), drawX, itemY + itemH / 2);
+        }
+        ctx.restore();
+      }
+    }
+
+    ctx.strokeStyle = config.borderColor || '#0F172A';
+    ctx.lineWidth = 1.25;
+    ctx.strokeRect(b.x, b.y, b.width, b.height);
+    ctx.restore();
+  }
+
+  private static renderFooterElement(
+    ctx: CanvasRenderingContext2D,
+    el: EpaperPageElement,
+    b: EpaperPageElementBounds
+  ): void {
+    const cfg = el.footerConfig || el.headerConfig;
+    if (cfg && Array.isArray(cfg.elements) && cfg.elements.length > 0) {
+      this.renderTemplateBand(ctx, { ...cfg, backgroundColor: el.backgroundColor || cfg.backgroundColor }, b);
+      return;
+    }
+    ctx.save();
+    ctx.fillStyle = el.backgroundColor || '#F8FAFC';
+    ctx.fillRect(b.x, b.y, b.width, b.height);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(b.x, b.y, b.width, 2);
+    ctx.fillStyle = el.color || '#334155';
+    ctx.font = '700 10px "Noto Sans Devanagari", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(el.customHeadline || 'ब्रेकिंग न्यूज़ वाला • RNI: MPBIL/2026/89412', b.x + 12, b.y + b.height / 2);
+    ctx.textAlign = 'right';
+    ctx.fillText(el.byline || 'www.breakingnewswala.in', b.x + b.width - 12, b.y + b.height / 2);
+    ctx.restore();
+  }
+
+  private static drawFittedImage(
+    ctx: CanvasRenderingContext2D,
+    url: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    objectFit: 'cover' | 'contain' | 'fill' = 'cover',
+    onImageLoaded?: () => void
+  ): boolean {
+    if (!url || w <= 0 || h <= 0) return false;
+    const cachedImg = imageElementCache.get(url);
+    if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+
+      if (objectFit === 'fill') {
+        ctx.drawImage(cachedImg, x, y, w, h);
+      } else if (objectFit === 'contain') {
+        const imgAspect = cachedImg.naturalWidth / cachedImg.naturalHeight;
+        const targetAspect = w / h;
+        let dw = w;
+        let dh = h;
+        let dx = x;
+        let dy = y;
+        if (imgAspect > targetAspect) {
+          dh = w / imgAspect;
+          dy = y + (h - dh) / 2;
+        } else {
+          dw = h * imgAspect;
+          dx = x + (w - dw) / 2;
+        }
+        ctx.drawImage(cachedImg, dx, dy, dw, dh);
+      } else {
+        // Default: cover
+        const imgAspect = cachedImg.naturalWidth / cachedImg.naturalHeight;
+        const targetAspect = w / h;
+        let sx = 0;
+        let sy = 0;
+        let sWidth = cachedImg.naturalWidth;
+        let sHeight = cachedImg.naturalHeight;
+        if (imgAspect > targetAspect) {
+          sWidth = cachedImg.naturalHeight * targetAspect;
+          sx = (cachedImg.naturalWidth - sWidth) / 2;
+        } else {
+          sHeight = cachedImg.naturalWidth / targetAspect;
+          sy = (cachedImg.naturalHeight - sHeight) / 2;
+        }
+        ctx.drawImage(cachedImg, sx, sy, sWidth, sHeight, x, y, w, h);
+      }
+
+      ctx.restore();
+      return true;
+    }
+
+    triggerImageLoad(url, onImageLoaded);
+    return false;
+  }
 
   /**
    * Renders traditional or custom newspaper Masthead / Header (PART 4).
@@ -1496,25 +1833,29 @@ export class GraphicRenderer {
   private static renderStoryElement(
     ctx: CanvasRenderingContext2D,
     el: EpaperPageElement,
-    b: EpaperPageElementBounds
+    b: EpaperPageElementBounds,
+    onImageLoaded?: () => void
   ): void {
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = el.backgroundColor || '#FFFFFF';
     ctx.fillRect(b.x, b.y, b.width, b.height);
 
     let curY = b.y + 4;
     const maxW = Math.max(30, b.width - 6);
 
     // 1. Headline if defined on the story with multi-line word wrapping
+    const isCompactWithImage = Boolean(el.imageUrl && b.height < 165);
     if (el.customHeadline) {
-      const hSize = Math.min(20, Math.max(13, Math.round((el.fontSize || 12) * 1.3)));
-      const hLineH = hSize * 1.28;
+      const hSize = isCompactWithImage
+        ? Math.min(16, Math.max(11, Math.round((el.fontSize || 11) * 1.15)))
+        : Math.min(20, Math.max(12, Math.round((el.fontSize || 12) * 1.25)));
+      const hLineH = hSize * 1.24;
       ctx.font = `800 ${hSize}px "Rozha One", "Noto Sans Devanagari", serif`;
-      ctx.fillStyle = '#0F172A';
+      ctx.fillStyle = el.color || '#0F172A';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
 
       const hLines = this.wrapTextToLines(ctx, el.customHeadline.trim(), maxW);
-      const maxHeadlineLines = Math.min(3, hLines.length);
+      const maxHeadlineLines = Math.min(isCompactWithImage ? 2 : 3, hLines.length);
       for (let i = 0; i < maxHeadlineLines; i++) {
         let hl = hLines[i];
         if (i === maxHeadlineLines - 1 && hLines.length > maxHeadlineLines) {
@@ -1526,17 +1867,17 @@ export class GraphicRenderer {
         ctx.fillText(hl, b.x + 3, curY);
         curY += hLineH;
       }
-      curY += 4;
+      curY += 2;
     }
 
     // 2. Byline / Dateline Bar
     const byline = el.byline || 'संवाददाता, बीएनडब्ल्यू';
-    ctx.font = '600 10px "Noto Sans Devanagari", sans-serif';
+    ctx.font = '600 9.5px "Noto Sans Devanagari", sans-serif';
     ctx.fillStyle = '#64748B';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText(`भोपाल | ${byline}`, b.x + 3, curY);
-    curY += 15;
+    curY += 12;
 
     // Dividing rule
     ctx.strokeStyle = '#E2E8F0';
@@ -1545,15 +1886,113 @@ export class GraphicRenderer {
     ctx.moveTo(b.x + 2, curY);
     ctx.lineTo(b.x + b.width - 2, curY);
     ctx.stroke();
-    curY += 5;
+    curY += 4;
 
-    // 3. Justified Body Text
     const bodyText =
       el.customBodyText ||
       'मध्य प्रदेश में सरकार ने जनहित के लिए नए दिशा-निर्देश जारी किए हैं। ग्रामीण व शहरी क्षेत्रों में विकास कार्यों को तेजी से पूरा करने का लक्ष्य निर्धारित किया गया है। अधिकारियों को समयबद्ध क्रियान्वयन सुनिश्चित करने के निर्देश दिए गए हैं।';
-
     const fontSize = el.fontSize || 11;
     const lineHeight = (el.lineHeight || 1.38) * fontSize;
+
+    // 3. Embedded Cover / Story Photograph (Guarantees rendering even inside compact boxes)
+    const remainingH = Math.max(0, b.y + b.height - curY - 4);
+    if (el.imageUrl && remainingH >= 24) {
+      // Compact horizontal split (photo left + text right) when box is short (<64pt left) and wide enough
+      if (remainingH < 64 && maxW >= 130) {
+        const photoW = Math.min(110, Math.max(54, Math.round(maxW * 0.36)));
+        const photoH = remainingH;
+        const photoX = b.x + 3;
+        const drawn = this.drawFittedImage(
+          ctx,
+          el.imageUrl,
+          photoX,
+          curY,
+          photoW,
+          photoH,
+          el.objectFit || 'cover',
+          onImageLoaded
+        );
+        if (!drawn) {
+          ctx.fillStyle = '#F1F5F9';
+          ctx.fillRect(photoX, curY, photoW, photoH);
+          ctx.fillStyle = '#64748B';
+          ctx.font = '600 8.5px "Noto Sans Devanagari", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('📷 लोडिंग...', photoX + photoW / 2, curY + photoH / 2);
+        }
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = 0.6;
+        ctx.strokeRect(photoX, curY, photoW, photoH);
+
+        const textX = photoX + photoW + 6;
+        const textW = Math.max(40, maxW - photoW - 6);
+        if (remainingH >= lineHeight) {
+          DevanagariTypographyEngine.renderJustifiedText(
+            ctx,
+            bodyText,
+            textX,
+            curY,
+            textW,
+            lineHeight,
+            fontSize,
+            '"Noto Sans Devanagari", sans-serif',
+            remainingH,
+            '#1E293B'
+          );
+        }
+
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(b.x + b.width, b.y);
+        ctx.lineTo(b.x + b.width, b.y + b.height);
+        ctx.stroke();
+        return;
+      }
+
+      const targetPhotoH = remainingH < 85
+        ? Math.max(28, remainingH - 2)
+        : Math.min(Math.round(b.height * 0.44), Math.max(44, remainingH - 36));
+      const photoX = b.x + 3;
+      const photoW = maxW;
+      const drawn = this.drawFittedImage(
+        ctx,
+        el.imageUrl,
+        photoX,
+        curY,
+        photoW,
+        targetPhotoH,
+        el.objectFit || 'cover',
+        onImageLoaded
+      );
+      if (!drawn) {
+        ctx.fillStyle = '#F1F5F9';
+        ctx.fillRect(photoX, curY, photoW, targetPhotoH);
+        ctx.fillStyle = '#64748B';
+        ctx.font = '600 9.5px "Noto Sans Devanagari", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('📷 फोटो लोड हो रहा है...', photoX + photoW / 2, curY + targetPhotoH / 2);
+      }
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 0.6;
+      ctx.strokeRect(photoX, curY, photoW, targetPhotoH);
+
+      const storyCaption = el.imageCaption || el.caption;
+      if (storyCaption && targetPhotoH >= 48) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        ctx.fillRect(photoX, curY + targetPhotoH - 14, photoW, 14);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '500 8.5px "Noto Sans Devanagari", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(storyCaption, photoX + 4, curY + targetPhotoH - 7);
+      }
+      curY += targetPhotoH + 5;
+    }
+
+    // 4. Justified Body Text
     const availableHeight = Math.max(0, b.y + b.height - curY - 4);
 
     if (availableHeight >= lineHeight) {
@@ -1581,7 +2020,7 @@ export class GraphicRenderer {
   }
 
   /**
-   * Renders Image element with photo, aspect-fill cover rendering, caption bar,
+   * Renders Image element with photo, aspect-fill cover/contain/fill rendering, caption bar,
    * photo credit, and graceful fallback when image genuinely does not exist.
    */
   private static renderImageElement(
@@ -1593,54 +2032,14 @@ export class GraphicRenderer {
     ctx.fillStyle = '#F8FAFC';
     ctx.fillRect(b.x, b.y, b.width, b.height);
 
-    const hasCaption = Boolean(el.imageCaption || el.photoCredit);
+    const captionVal = el.imageCaption || el.caption || '';
+    const hasCaption = Boolean(captionVal || el.photoCredit);
     const captionH = hasCaption ? 24 : 0;
     const imgAreaH = Math.max(0, b.height - captionH);
 
-    let imageDrawn = false;
-
-    // Draw Image if URL provided
-    if (el.imageUrl && imgAreaH > 0) {
-      if (imageElementCache.has(el.imageUrl)) {
-        const cachedImg = imageElementCache.get(el.imageUrl)!;
-        if (cachedImg.complete && cachedImg.naturalWidth > 0) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(b.x, b.y, b.width, imgAreaH);
-          ctx.clip();
-
-          // object-fit: cover calculation to preserve aspect ratio without stretching
-          const imgAspect = cachedImg.naturalWidth / cachedImg.naturalHeight;
-          const targetAspect = b.width / imgAreaH;
-          let sx = 0;
-          let sy = 0;
-          let sWidth = cachedImg.naturalWidth;
-          let sHeight = cachedImg.naturalHeight;
-
-          if (imgAspect > targetAspect) {
-            sWidth = cachedImg.naturalHeight * targetAspect;
-            sx = (cachedImg.naturalWidth - sWidth) / 2;
-          } else {
-            sHeight = cachedImg.naturalWidth / targetAspect;
-            sy = (cachedImg.naturalHeight - sHeight) / 2;
-          }
-
-          ctx.drawImage(cachedImg, sx, sy, sWidth, sHeight, b.x, b.y, b.width, imgAreaH);
-          ctx.restore();
-          imageDrawn = true;
-        }
-      } else if (typeof Image !== 'undefined') {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          imageElementCache.set(el.imageUrl!, img);
-          if (onImageLoaded) {
-            onImageLoaded();
-          }
-        };
-        img.src = el.imageUrl;
-      }
-    }
+    const imageDrawn =
+      Boolean(el.imageUrl && imgAreaH > 0) &&
+      this.drawFittedImage(ctx, el.imageUrl!, b.x, b.y, b.width, imgAreaH, el.objectFit || 'cover', onImageLoaded);
 
     // Graceful Fallback ONLY when image is missing or loading
     if (!imageDrawn) {
@@ -1654,10 +2053,10 @@ export class GraphicRenderer {
       const placeholderText = el.imageUrl ? '📷 चित्र लोड हो रहा है...' : '📷 चित्र / फोटो उपलब्ध नहीं';
       ctx.fillText(placeholderText, b.x + b.width / 2, b.y + imgAreaH / 2 - 6);
 
-      if (el.imageCaption) {
+      if (captionVal) {
         ctx.font = '500 10px "Noto Sans Devanagari", sans-serif';
         ctx.fillStyle = '#64748B';
-        ctx.fillText(el.imageCaption, b.x + b.width / 2, b.y + imgAreaH / 2 + 14);
+        ctx.fillText(captionVal, b.x + b.width / 2, b.y + imgAreaH / 2 + 14);
       }
     }
 
@@ -1671,7 +2070,7 @@ export class GraphicRenderer {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
 
-      const captionText = el.imageCaption || '';
+      const captionText = captionVal;
       const credit = el.photoCredit ? `फोटो: ${el.photoCredit}` : 'फोटो: बीएनडब्ल्यू ब्यूरो';
 
       if (captionText) {
@@ -1711,44 +2110,9 @@ export class GraphicRenderer {
     ctx.fillRect(b.x, b.y, b.width, b.height);
 
     // If an advertisement creative image is provided, draw it within bounds
-    let imageDrawn = false;
-    if (el.imageUrl) {
-      if (imageElementCache.has(el.imageUrl)) {
-        const cachedImg = imageElementCache.get(el.imageUrl)!;
-        if (cachedImg.complete && cachedImg.naturalWidth > 0) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(b.x + 1, b.y + 1, b.width - 2, b.height - 2);
-          ctx.clip();
-          const imgAspect = cachedImg.naturalWidth / cachedImg.naturalHeight;
-          const targetAspect = (b.width - 2) / (b.height - 2);
-          let sx = 0;
-          let sy = 0;
-          let sWidth = cachedImg.naturalWidth;
-          let sHeight = cachedImg.naturalHeight;
-
-          if (imgAspect > targetAspect) {
-            sWidth = cachedImg.naturalHeight * targetAspect;
-            sx = (cachedImg.naturalWidth - sWidth) / 2;
-          } else {
-            sHeight = cachedImg.naturalWidth / targetAspect;
-            sy = (cachedImg.naturalHeight - sHeight) / 2;
-          }
-
-          ctx.drawImage(cachedImg, sx, sy, sWidth, sHeight, b.x + 1, b.y + 1, b.width - 2, b.height - 2);
-          ctx.restore();
-          imageDrawn = true;
-        }
-      } else if (typeof Image !== 'undefined') {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          imageElementCache.set(el.imageUrl!, img);
-          if (onImageLoaded) onImageLoaded();
-        };
-        img.src = el.imageUrl;
-      }
-    }
+    const imageDrawn =
+      Boolean(el.imageUrl) &&
+      this.drawFittedImage(ctx, el.imageUrl!, b.x + 1, b.y + 1, b.width - 2, b.height - 2, el.objectFit || 'cover', onImageLoaded);
 
     // Outer border
     ctx.strokeStyle = '#F59E0B';

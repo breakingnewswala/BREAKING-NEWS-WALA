@@ -1563,26 +1563,40 @@ export class LocalJsonAdapter {
   async createDraft(payload, user) {
     const newId = `art-${Date.now()}`;
     const slug = `draft-${Date.now()}`;
-    const category = this.data.categories.find((c) => c.id === payload.categoryId);
-    const district = this.data.districts.find((d) => d.id === payload.districtId);
+    const category = this.data.categories.find(
+      (c) => c.id === payload.categoryId || c.nameHi === payload.categoryName || c.nameHi === payload.categoryId
+    );
+    const district = this.data.districts.find(
+      (d) => d.id === payload.districtId || d.nameHi === payload.districtName || d.nameHi === payload.districtId
+    );
+    const resolvedImage =
+      payload.featuredImage ||
+      payload.imageUrl ||
+      'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&auto=format&fit=crop&q=80';
 
     const newArticle = {
       id: newId,
       slug,
-      title: payload.title,
-      summary: payload.summary || payload.content.slice(0, 150),
-      content: payload.content,
+      title: payload.title || payload.headline || 'अनाम समाचार',
+      subheadline: payload.subheadline || '',
+      summary: payload.summary || payload.excerpt || (payload.content ? payload.content.slice(0, 150) : ''),
+      content: payload.content || '',
       status: 'DRAFT',
-      featuredImage: payload.featuredImage || 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&auto=format&fit=crop&q=80',
+      featuredImage: resolvedImage,
+      imageUrl: resolvedImage,
       imageCaption: payload.imageCaption || '',
-      imageAttribution: payload.imageAttribution || (user?.fullName ? `${user.fullName}` : 'बीएनडब्ल्यू फील्ड संवाददाता'),
-      categoryId: payload.categoryId || 'cat-mp',
-      categoryName: category?.nameHi || 'मध्य प्रदेश',
-      districtId: payload.districtId || 'dist-bhopal',
-      districtName: district?.nameHi || 'भोपाल',
+      imageAttribution: payload.imageAttribution || payload.imageCredit || (user?.fullName ? `${user.fullName}` : 'बीएनडब्ल्यू फील्ड संवाददाता'),
+      imageCredit: payload.imageCredit || payload.imageAttribution || '',
+      galleryImages: Array.isArray(payload.galleryImages) ? payload.galleryImages : [],
+      extractedImages: Array.isArray(payload.extractedImages) ? payload.extractedImages : [],
+      categoryId: category?.id || payload.categoryId || 'cat-mp',
+      categoryName: payload.categoryName || category?.nameHi || 'मध्य प्रदेश',
+      districtId: district?.id || payload.districtId || 'dist-bhopal',
+      districtName: payload.districtName || district?.nameHi || 'भोपाल',
       authorId: user?.id || payload.authorId || 'rep-001',
       authorName: user?.fullName || payload.authorName || 'राजेश पटेल',
       authorRole: payload.authorRole || 'फील्ड संवाददाता',
+      priority: payload.priority || (payload.isBreaking ? 'BREAKING' : 'NORMAL'),
       isBreaking: Boolean(payload.isBreaking),
       viewCount: 0,
       shareCount: 0,
@@ -1591,8 +1605,12 @@ export class LocalJsonAdapter {
       isAiAssisted: Boolean(payload.isAiAssisted),
       aiModel: payload.aiModel || null,
       sourceAttribution: payload.sourceAttribution || null,
+      sourceUrl: payload.sourceUrl || null,
+      sourceName: payload.sourceName || null,
+      sourceFeedUrl: payload.sourceFeedUrl || null,
       editorialNotes: payload.editorialNotes || null,
-      tags: payload.tags || [district?.nameHi || 'मध्य प्रदेश'],
+      tags: Array.isArray(payload.tags) && payload.tags.length > 0 ? payload.tags : [district?.nameHi || 'मध्य प्रदेश'],
+      hashtags: Array.isArray(payload.hashtags) ? payload.hashtags : [],
     };
 
     this.data.articles.unshift(newArticle);
@@ -1604,16 +1622,40 @@ export class LocalJsonAdapter {
     const target = this.data.articles.find((a) => a.id === id);
     if (!target) return null;
 
+    const category = payload.categoryId || payload.categoryName
+      ? this.data.categories.find(
+          (c) => c.id === payload.categoryId || c.nameHi === payload.categoryName || c.nameHi === payload.categoryId
+        )
+      : null;
+    const district = payload.districtId || payload.districtName
+      ? this.data.districts.find(
+          (d) => d.id === payload.districtId || d.nameHi === payload.districtName || d.nameHi === payload.districtId
+        )
+      : null;
+
     Object.assign(target, {
       title: payload.title !== undefined ? payload.title : (payload.headline !== undefined ? payload.headline : target.title),
-      summary: payload.summary !== undefined ? payload.summary : target.summary,
+      summary: payload.summary !== undefined ? payload.summary : (payload.excerpt !== undefined ? payload.excerpt : target.summary),
       content: payload.content !== undefined ? payload.content : target.content,
       subheadline: payload.subheadline !== undefined ? payload.subheadline : target.subheadline,
-      categoryId: payload.categoryId !== undefined ? payload.categoryId : target.categoryId,
-      districtId: payload.districtId !== undefined ? payload.districtId : target.districtId,
-      featuredImage: payload.featuredImage !== undefined ? payload.featuredImage : target.featuredImage,
+      categoryId: category?.id || (payload.categoryId !== undefined ? payload.categoryId : target.categoryId),
+      categoryName: payload.categoryName || category?.nameHi || target.categoryName,
+      districtId: district?.id || (payload.districtId !== undefined ? payload.districtId : target.districtId),
+      districtName: payload.districtName || district?.nameHi || target.districtName,
+      featuredImage: payload.featuredImage !== undefined ? payload.featuredImage : (payload.imageUrl !== undefined ? payload.imageUrl : target.featuredImage),
       imageUrl: payload.imageUrl !== undefined ? payload.imageUrl : (payload.featuredImage !== undefined ? payload.featuredImage : target.imageUrl),
-      isBreaking: payload.isBreaking !== undefined ? payload.isBreaking : target.isBreaking,
+      imageCaption: payload.imageCaption !== undefined ? payload.imageCaption : target.imageCaption,
+      imageCredit: payload.imageCredit !== undefined ? payload.imageCredit : target.imageCredit,
+      imageAttribution: payload.imageAttribution !== undefined ? payload.imageAttribution : target.imageAttribution,
+      galleryImages: Array.isArray(payload.galleryImages) ? payload.galleryImages : target.galleryImages,
+      extractedImages: Array.isArray(payload.extractedImages) ? payload.extractedImages : target.extractedImages,
+      tags: Array.isArray(payload.tags) ? payload.tags : target.tags,
+      hashtags: Array.isArray(payload.hashtags) ? payload.hashtags : target.hashtags,
+      sourceUrl: payload.sourceUrl !== undefined ? payload.sourceUrl : target.sourceUrl,
+      sourceName: payload.sourceName !== undefined ? payload.sourceName : target.sourceName,
+      sourceFeedUrl: payload.sourceFeedUrl !== undefined ? payload.sourceFeedUrl : target.sourceFeedUrl,
+      priority: payload.priority !== undefined ? payload.priority : target.priority,
+      isBreaking: payload.isBreaking !== undefined ? Boolean(payload.isBreaking) : target.isBreaking,
       version: (target.version || 1) + 1,
       updatedAt: new Date().toISOString(),
     });
@@ -1673,7 +1715,51 @@ export class LocalJsonAdapter {
       if (params.updatedTitle || params.headline || params.title) {
         target.title = params.updatedTitle || params.headline || params.title;
       }
-      if (params.updatedContent || params.content) target.content = params.updatedContent || params.content;
+      if (params.updatedContent !== undefined || params.content !== undefined) {
+        target.content = params.updatedContent !== undefined ? params.updatedContent : params.content;
+      }
+      if (params.subheadline !== undefined) target.subheadline = params.subheadline;
+      if (params.summary !== undefined) target.summary = params.summary;
+      if (params.featuredImage !== undefined || params.imageUrl !== undefined) {
+        const img = params.featuredImage || params.imageUrl || '';
+        target.featuredImage = img;
+        target.imageUrl = img;
+      }
+      if (params.imageCaption !== undefined) target.imageCaption = params.imageCaption;
+      if (params.imageCredit !== undefined) {
+        target.imageCredit = params.imageCredit;
+        target.imageAttribution = params.imageCredit;
+      }
+      if (Array.isArray(params.galleryImages)) target.galleryImages = params.galleryImages;
+      if (Array.isArray(params.extractedImages)) target.extractedImages = params.extractedImages;
+      if (Array.isArray(params.tags)) target.tags = params.tags;
+      if (Array.isArray(params.hashtags)) target.hashtags = params.hashtags;
+      if (params.sourceUrl !== undefined) target.sourceUrl = params.sourceUrl;
+      if (params.sourceName !== undefined) target.sourceName = params.sourceName;
+      if (params.categoryId || params.categoryName) {
+        const cat = this.data.categories.find(
+          (c) => c.id === params.categoryId || c.nameHi === params.categoryName || c.nameHi === params.categoryId
+        );
+        if (cat) {
+          target.categoryId = cat.id;
+          target.categoryName = cat.nameHi;
+        } else if (params.categoryName) {
+          target.categoryName = params.categoryName;
+        }
+      }
+      if (params.districtId || params.districtName) {
+        const dist = this.data.districts.find(
+          (d) => d.id === params.districtId || d.nameHi === params.districtName || d.nameHi === params.districtId
+        );
+        if (dist) {
+          target.districtId = dist.id;
+          target.districtName = dist.nameHi;
+        } else if (params.districtName) {
+          target.districtName = params.districtName;
+        }
+      }
+      if (params.isBreaking !== undefined) target.isBreaking = Boolean(params.isBreaking);
+      if (params.priority !== undefined) target.priority = params.priority;
       target.status = 'PUBLISHED';
       target.publishedAt = new Date().toISOString();
       target.factChecked = true;
@@ -4627,11 +4713,14 @@ export class LocalJsonAdapter {
     list.sort((a, b) => {
       const dateA = new Date(a.publicationDate || a.createdAt || 0).getTime();
       const dateB = new Date(b.publicationDate || b.createdAt || 0).getTime();
-      return dateB - dateA;
+      if (dateB !== dateA) return dateB - dateA;
+      const updA = new Date(a.updatedAt || a.createdAt || 0).getTime();
+      const updB = new Date(b.updatedAt || b.createdAt || 0).getTime();
+      return updB - updA;
     });
 
     const page = Math.max(1, parseInt(params.page || '1', 10));
-    const limit = Math.max(1, parseInt(params.limit || '20', 10));
+    const limit = Math.max(1, parseInt(params.limit || '100', 10));
     const total = list.length;
     const startIndex = (page - 1) * limit;
     const paged = list.slice(startIndex, startIndex + limit);
@@ -4680,6 +4769,7 @@ export class LocalJsonAdapter {
     const seq = String(this.data.epaperEditions.filter((e) => e.publicationDate === publicationDate && e.districtId === districtId).length + 1).padStart(2, '0');
     const editionCode = editionData.editionCode || `EP-${cleanDate}-${distSlug}-${seq}`;
     const id = editionData.id || `ep-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const now = new Date().toISOString();
 
     const pageCanonicalSections = [
       { pageNumber: 1, sectionType: 'FRONT_PAGE', pageTitle: 'प्रथम पृष्ठ (मुख्य समाचार)', gridColumns: 8, templateId: 'tpl-epaper-01-front' },
@@ -4696,6 +4786,23 @@ export class LocalJsonAdapter {
       { pageNumber: 12, sectionType: 'FRONT_PAGE', pageTitle: 'अंतिम पृष्ठ / विशेष परिशिष्ट', gridColumns: 8, templateId: 'tpl-epaper-12-back' },
     ];
 
+    const headerPool = this.data.epaperHeaderTemplates || INITIAL_HEADER_TEMPLATES;
+    const findRoleTemplate = (kind, role, fallbackId) => {
+      return (
+        headerPool.find((t) => (t.templateKind || 'HEADER') === kind && t.targetPageRole === role && t.isDefault && t.isActive !== false) ||
+        headerPool.find((t) => (t.templateKind || 'HEADER') === kind && t.targetPageRole === role && t.isActive !== false) ||
+        INITIAL_HEADER_TEMPLATES.find((t) => t.id === fallbackId) ||
+        null
+      );
+    };
+
+    const firstHdr = findRoleTemplate('HEADER', 'FIRST_PAGE', 'hdr-classic-01');
+    const innerHdr = findRoleTemplate('HEADER', 'INNER_PAGES', 'hdr-minimal-03');
+    const lastHdr = findRoleTemplate('HEADER', 'LAST_PAGE', 'hdr-last-07') || innerHdr;
+    const firstFtr = findRoleTemplate('FOOTER', 'FIRST_PAGE', 'ftr-first-01');
+    const innerFtr = findRoleTemplate('FOOTER', 'INNER_PAGES', 'ftr-inner-02');
+    const lastFtr = findRoleTemplate('FOOTER', 'LAST_PAGE', 'ftr-last-03') || innerFtr;
+
     const createdPages = [];
     for (let i = 1; i <= totalPages; i++) {
       const preset = pageCanonicalSections[i - 1] || {
@@ -4705,6 +4812,10 @@ export class LocalJsonAdapter {
         gridColumns: 8,
         templateId: undefined,
       };
+      const pageRole = i === 1 ? 'FIRST_PAGE' : (i === totalPages && totalPages > 1 ? 'LAST_PAGE' : 'INNER_PAGES');
+      const roleHeader = pageRole === 'FIRST_PAGE' ? firstHdr : (pageRole === 'LAST_PAGE' ? lastHdr : innerHdr);
+      const roleFooter = pageRole === 'FIRST_PAGE' ? firstFtr : (pageRole === 'LAST_PAGE' ? lastFtr : innerFtr);
+
       const pageId = `page-${id}-${i}`;
       const pageRecord = {
         id: pageId,
@@ -4713,11 +4824,15 @@ export class LocalJsonAdapter {
         pageTitle: preset.pageTitle,
         sectionType: preset.sectionType,
         templateId: preset.templateId,
+        headerTemplateId: roleHeader?.id,
+        customHeaderConfig: roleHeader ? JSON.parse(JSON.stringify(roleHeader)) : undefined,
+        footerTemplateId: roleFooter?.id,
+        customFooterConfig: roleFooter ? JSON.parse(JSON.stringify(roleFooter)) : undefined,
         gridColumns: preset.gridColumns,
         elements: [],
         version: 1,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        createdAt: now,
+        updatedAt: now,
       };
       createdPages.push(pageRecord);
       this.data.epaperPages.push(pageRecord);
@@ -4971,15 +5086,16 @@ export class LocalJsonAdapter {
       this.data.epaperPages[existingIndex] = record;
     } else {
       this.data.epaperPages.push(record);
-      if (record.editionId && this.data.epaperEditions) {
-        const parentEdition = this.data.epaperEditions.find((e) => e.id === record.editionId);
-        if (parentEdition) {
-          parentEdition.pages = parentEdition.pages || [];
-          if (!parentEdition.pages.includes(id)) {
-            parentEdition.pages.push(id);
-            parentEdition.totalPages = parentEdition.pages.length;
-          }
+    }
+    if (record.editionId && this.data.epaperEditions) {
+      const parentEdition = this.data.epaperEditions.find((e) => e.id === record.editionId);
+      if (parentEdition) {
+        parentEdition.pages = parentEdition.pages || [];
+        if (!parentEdition.pages.includes(id)) {
+          parentEdition.pages.push(id);
+          parentEdition.totalPages = parentEdition.pages.length;
         }
+        parentEdition.updatedAt = new Date().toISOString();
       }
     }
 
@@ -6094,7 +6210,21 @@ export class LocalJsonAdapter {
   // =========================================================================
 
   async getEpaperHeaderTemplates(params = {}) {
-    let list = [...(this.data.epaperHeaderTemplates || INITIAL_HEADER_TEMPLATES)];
+    this.data.epaperHeaderTemplates = this.data.epaperHeaderTemplates || [...INITIAL_HEADER_TEMPLATES];
+    for (const initHdr of INITIAL_HEADER_TEMPLATES) {
+      if (!this.data.epaperHeaderTemplates.some((h) => h.id === initHdr.id)) {
+        this.data.epaperHeaderTemplates.push({ ...initHdr });
+      }
+    }
+    let list = [...this.data.epaperHeaderTemplates];
+    if (params.templateKind && params.templateKind !== 'all') {
+      const kind = String(params.templateKind).toUpperCase();
+      list = list.filter((t) => String(t.templateKind || 'HEADER').toUpperCase() === kind);
+    }
+    if (params.targetPageRole && params.targetPageRole !== 'all') {
+      const role = String(params.targetPageRole).toUpperCase();
+      list = list.filter((t) => String(t.targetPageRole || 'ALL').toUpperCase() === role || String(t.targetPageRole || '').toUpperCase() === 'ALL');
+    }
     if (params.type && params.type !== 'all') {
       const tp = String(params.type).toUpperCase();
       list = list.filter((t) => String(t.type).toUpperCase() === tp);
@@ -6115,14 +6245,16 @@ export class LocalJsonAdapter {
   }
 
   async getEpaperHeaderTemplateById(id) {
-    const list = this.data.epaperHeaderTemplates || INITIAL_HEADER_TEMPLATES;
+    const list = await this.getEpaperHeaderTemplates();
     const item = list.find((t) => t.id === id);
     return item ? JSON.parse(JSON.stringify(item)) : null;
   }
 
   async saveEpaperHeaderTemplate(templateData, user = null) {
     this.data.epaperHeaderTemplates = this.data.epaperHeaderTemplates || [...INITIAL_HEADER_TEMPLATES];
-    const id = templateData.id || `hdr-custom-${Date.now()}`;
+    const kind = String(templateData.templateKind || 'HEADER').toUpperCase() === 'FOOTER' ? 'FOOTER' : 'HEADER';
+    const prefix = kind === 'FOOTER' ? 'ftr-custom' : 'hdr-custom';
+    const id = templateData.id || `${prefix}-${Date.now()}`;
     const existingIndex = this.data.epaperHeaderTemplates.findIndex((t) => t.id === id);
     const existing = existingIndex >= 0 ? this.data.epaperHeaderTemplates[existingIndex] : null;
 
@@ -6130,6 +6262,8 @@ export class LocalJsonAdapter {
       ...(existing || {}),
       ...templateData,
       id,
+      templateKind: templateData.templateKind || existing?.templateKind || kind,
+      targetPageRole: templateData.targetPageRole || existing?.targetPageRole || 'ALL',
       version: existing ? (existing.version || 1) + 1 : 1,
       isActive: templateData.isActive !== undefined ? templateData.isActive : (existing?.isActive ?? true),
       updatedAt: new Date().toISOString(),
@@ -6138,10 +6272,16 @@ export class LocalJsonAdapter {
       createdByName: existing?.createdByName || user?.fullName || 'मास्टर एडमिन',
     };
 
-    // If marked default, unset default on other templates
+    // If marked default, unset default on other templates of same kind + role
     if (record.isDefault) {
       for (const t of this.data.epaperHeaderTemplates) {
-        if (t.id !== id) t.isDefault = false;
+        if (
+          t.id !== id &&
+          (t.templateKind || 'HEADER') === (record.templateKind || 'HEADER') &&
+          (t.targetPageRole || 'ALL') === (record.targetPageRole || 'ALL')
+        ) {
+          t.isDefault = false;
+        }
       }
     }
 

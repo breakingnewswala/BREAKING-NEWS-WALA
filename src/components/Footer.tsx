@@ -48,7 +48,7 @@ export const Footer: React.FC<FooterProps> = ({
   };
 
   return (
-    <footer className="bg-slate-950 text-slate-400 text-xs mt-12 border-t-4 border-[#ED1727]">
+    <footer className="bg-slate-950 text-slate-400 text-xs mt-12 pb-16 md:pb-0 border-t-4 border-[#ED1727]">
       {/* Tri-color Accent Bar */}
       <div className="w-full flex h-[3px]">
         <div className="flex-1 bg-[#ED1727]" />

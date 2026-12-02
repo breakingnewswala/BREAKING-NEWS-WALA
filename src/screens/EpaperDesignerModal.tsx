@@ -78,6 +78,8 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
   const [showCoverImportModal, setShowCoverImportModal] = useState<boolean>(false);
   const [showAiAssistantPanel, setShowAiAssistantPanel] = useState<boolean>(false);
   const [showHeaderTemplateModal, setShowHeaderTemplateModal] = useState<boolean>(false);
+  const [headerModalInitialKind, setHeaderModalInitialKind] = useState<'all' | 'HEADER' | 'FOOTER'>('all');
+  const [dirtyPageIds, setDirtyPageIds] = useState<Set<string>>(new Set());
 
   // 50-Frame History Stack
   const [historyStack, setHistoryStack] = useState<HistoryFrame[]>([]);
@@ -148,9 +150,27 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
       }
 
       if (fetchedPages && fetchedPages.length > 0) {
-        setPages(fetchedPages);
+        // Normalize any legacy lowered MASTHEAD/HEADER positions to top band (y <= 16)
+        const normalizedPages = fetchedPages.map((pg) => ({
+          ...pg,
+          elements: (pg.elements || []).map((el) => {
+            if ((el.elementType === 'MASTHEAD' || el.elementType === 'HEADER') && (el.bounds?.y ?? 0) >= 95) {
+              return {
+                ...el,
+                bounds: {
+                  ...el.bounds,
+                  x: BROADSHEET_CONSTANTS.MARGIN_LEFT_PT,
+                  y: 16,
+                  width: BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT,
+                },
+              };
+            }
+            return el;
+          }),
+        }));
+        setPages(normalizedPages);
         const targetPage =
-          fetchedPages.find((p) => p.pageNumber === activePageNum) || fetchedPages[0];
+          normalizedPages.find((p) => p.pageNumber === activePageNum) || normalizedPages[0];
         setActivePage(targetPage);
         setActivePageNum(targetPage.pageNumber);
 
@@ -177,7 +197,7 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
             {
               id: 'el-default-masthead-1',
               elementType: 'MASTHEAD',
-              bounds: { x: 42.52, y: 113.38, width: 847.56, height: 90 },
+              bounds: { x: 42.52, y: 16, width: 847.56, height: 88 },
               colSpan: 8,
               zIndex: 1,
             },
@@ -294,10 +314,14 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
         gridColumns: (activePage.gridColumns as any) || 8,
         pageType: activePage.sectionType || 'FRONT_PAGE',
         hasMasthead: activePage.pageNumber === 1,
+        topHeaderBand: true,
       });
 
-      if (res && res.elements) {
-        setActivePage((prev) => (prev ? { ...prev, elements: res.elements } : null));
+      if (res && Array.isArray(res.elements)) {
+        const updatedPage: EpaperPageDoc = { ...activePage, elements: res.elements };
+        setActivePage(updatedPage);
+        setPages((prev) => prev.map((p) => (p.id === updatedPage.id ? updatedPage : p)));
+        setDirtyPageIds((prev) => new Set(prev).add(updatedPage.id));
         setIsDirty(true);
         showToast(
           `ऑटो-लेआउट सफल! ${res.stats?.placedCount || res.elements.length} एलिमेंट्स सुव्यवस्थित।`,
@@ -305,8 +329,70 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
         );
       }
     } catch (err: any) {
-      console.error('[EpaperDesigner] Auto-layout failed:', err);
-      showToast(err.message || 'ऑटो-लेआउट में त्रुटि!', 'error');
+      console.error('[EpaperDesigner] Auto-layout API fallback:', err);
+      // Deterministic client-side grid pack fallback if offline
+      const cols = activePage.gridColumns || 8;
+      const grid = calculateColumnGrid(cols);
+      const colHeights = new Array(cols).fill(BROADSHEET_CONSTANTS.MARGIN_TOP_PT);
+      const arranged: EpaperPageElement[] = [];
+
+      for (const el of activePage.elements || []) {
+        if (el.elementType === 'MASTHEAD' || el.elementType === 'HEADER') {
+          const h = Math.min(90, Math.max(44, el.bounds?.height || 88));
+          arranged.push({
+            ...el,
+            bounds: { x: BROADSHEET_CONSTANTS.MARGIN_LEFT_PT, y: 16, width: BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT, height: h },
+            colSpan: cols,
+          });
+          continue;
+        }
+        if (el.elementType === 'FOOTER') {
+          const h = Math.min(72, Math.max(44, el.bounds?.height || 52));
+          arranged.push({
+            ...el,
+            bounds: {
+              x: BROADSHEET_CONSTANTS.MARGIN_LEFT_PT,
+              y: BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT - h - 16,
+              width: BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT,
+              height: h,
+            },
+            colSpan: cols,
+          });
+          continue;
+        }
+        const span = Math.max(1, Math.min(cols, el.colSpan || (cols >= 6 ? 3 : 2)));
+        let bestCol = 0;
+        let bestY = Infinity;
+        for (let c = 0; c <= cols - span; c++) {
+          const maxColY = Math.max(...colHeights.slice(c, c + span));
+          if (maxColY < bestY) {
+            bestY = maxColY;
+            bestCol = c;
+          }
+        }
+        const w = getColumnSpanWidth(span, grid.columnWidth, grid.gutterWidth);
+        const h = Math.min(el.bounds?.height || 240, BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT - BROADSHEET_CONSTANTS.MARGIN_BOTTOM_PT - bestY - 8);
+        if (h >= 60) {
+          arranged.push({
+            ...el,
+            colSpan: span,
+            bounds: { x: grid.columnOffsets[bestCol], y: bestY, width: w, height: h },
+          });
+          for (let c = bestCol; c < bestCol + span; c++) {
+            colHeights[c] = bestY + h + grid.gutterWidth;
+          }
+        }
+      }
+      if (arranged.length > 0) {
+        const updatedPage: EpaperPageDoc = { ...activePage, elements: arranged };
+        setActivePage(updatedPage);
+        setPages((prev) => prev.map((p) => (p.id === updatedPage.id ? updatedPage : p)));
+        setDirtyPageIds((prev) => new Set(prev).add(updatedPage.id));
+        setIsDirty(true);
+        showToast(`ऑटो-लेआउट (लोकल ग्रिड) लागू: ${arranged.length} तत्व व्यवस्थित।`, 'success');
+      } else {
+        showToast(err.message || 'ऑटो-लेआउट में त्रुटि!', 'error');
+      }
     } finally {
       setIsAutoArranging(false);
     }
@@ -444,18 +530,21 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
       photoCredit,
       missingReporterCredit,
       missingEditorCredit,
-      imageUrl: article.imageUrl || '',
+      imageUrl: article.featuredImage || article.imageUrl || '',
       role,
       fontSize: 11,
       zIndex: existingCount + 1,
     };
 
     const updatedElements = [...(activePage.elements || []), newElement];
-    setActivePage({ ...activePage, elements: updatedElements });
+    const nextPage = { ...activePage, elements: updatedElements };
+    setActivePage(nextPage);
+    setPages((prev) => prev.map((p) => (p.id === nextPage.id ? nextPage : p)));
+    setDirtyPageIds((prev) => new Set(prev).add(nextPage.id));
     setSelectedElementId(newElement.id);
     pushHistory();
 
-    const warningText = !article.imageUrl
+    const warningText = !(article.featuredImage || article.imageUrl)
       ? ' (⚠️ फ़ोटो अनुपलब्ध)'
       : missingReporterCredit
       ? ' (⚠️ रिपोर्टर साभार रिक्त)'
@@ -516,10 +605,14 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
     let defaultHeadline = 'नया शीर्षक';
     let defaultBody = 'समाचार या विवरण यहां लिखें...';
 
-    if (elementType === 'MASTHEAD') {
+    if (elementType === 'MASTHEAD' || elementType === 'HEADER') {
       colSpan = activePage.gridColumns || 8;
-      height = 90;
+      height = 88;
       defaultHeadline = 'ब्रेकिंग न्यूज़ वाला';
+    } else if (elementType === 'FOOTER') {
+      colSpan = activePage.gridColumns || 8;
+      height = 52;
+      defaultHeadline = 'ब्रेकिंग न्यूज़ वाला • RNI: MPBIL/2026/89412';
     } else if (elementType === 'HEADLINE') {
       colSpan = Math.min(6, activePage.gridColumns || 8);
       height = 60;
@@ -548,7 +641,13 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
 
     const spanWidth = getColumnSpanWidth(colSpan, grid.columnWidth, grid.gutterWidth);
     const existingCount = activePage.elements?.length || 0;
-    const startY = elementType === 'MASTHEAD' ? 113.38 : 220 + ((existingCount * 30) % 500);
+    const isTopHeader = elementType === 'MASTHEAD' || elementType === 'HEADER';
+    const isBottomFooter = elementType === 'FOOTER';
+    const startY = isTopHeader
+      ? 16
+      : isBottomFooter
+      ? BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT - height - 16
+      : 220 + ((existingCount * 30) % 500);
 
     const newElement: EpaperPageElement = {
       id: `elem-${elementType.toLowerCase()}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
@@ -598,65 +697,119 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
     showToast('सभी रेखांकन साफ़ कर दिए गए!', 'info');
   };
 
-  // Apply Master Admin Header Template to page or entire edition
-  const handleApplyHeaderTemplate = (template: EpaperHeaderTemplateDoc, applyToAll = false) => {
+  // Apply Master Admin Header or Footer Template to current page or page role group
+  const handleApplyHeaderTemplate = (
+    template: EpaperHeaderTemplateDoc,
+    scope: boolean | 'CURRENT_PAGE' | 'FIRST_PAGE' | 'INNER_PAGES' | 'LAST_PAGE' | 'ALL_PAGES' = 'CURRENT_PAGE'
+  ) => {
     if (!activePage) return;
 
-    const existingHeaderIdx = (activePage.elements || []).findIndex(
-      (el) => el.elementType === 'MASTHEAD' || el.elementType === 'HEADER'
-    );
+    const resolvedScope: 'CURRENT_PAGE' | 'FIRST_PAGE' | 'INNER_PAGES' | 'LAST_PAGE' | 'ALL_PAGES' =
+      scope === true ? 'ALL_PAGES' : scope === false ? 'CURRENT_PAGE' : scope;
 
-    const headerElement: EpaperPageElement = {
-      id: existingHeaderIdx >= 0
-        ? activePage.elements[existingHeaderIdx].id
-        : `elem-masthead-${Date.now()}`,
-      elementType: 'MASTHEAD',
-      bounds: {
-        x: BROADSHEET_CONSTANTS.MARGIN_LEFT_PT,
-        y: BROADSHEET_CONSTANTS.MARGIN_TOP_PT,
-        width: BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT,
-        height: template.heightPt || template.config?.heightPt || 110,
-      },
-      colSpan: activePage.gridColumns || 8,
-      customHeadline: template.config?.newspaperTitle || template.nameHi || template.name || 'दैनिक ब्रेकिंग न्यूज़ वाला',
-      customSubheadline: template.config?.tagline || template.description || 'मध्य प्रदेश का अग्रणी निष्पक्ष डिजिटल दैनिक',
-      headerConfig: template.config || template,
-      zIndex: 10,
+    const isFooter = template.templateKind === 'FOOTER' || template.id.startsWith('ftr-');
+    const totalPgs = edition?.totalPages || pages.length || 12;
+
+    const matchesScope = (p: EpaperPageDoc): boolean => {
+      if (resolvedScope === 'CURRENT_PAGE') return p.id === activePage.id;
+      if (resolvedScope === 'ALL_PAGES') return true;
+      const pNum = Number(p.pageNumber || 1);
+      if (resolvedScope === 'FIRST_PAGE') return pNum === 1;
+      if (resolvedScope === 'LAST_PAGE') return totalPgs > 1 ? pNum === totalPgs : pNum === 1;
+      if (resolvedScope === 'INNER_PAGES') return pNum > 1 && pNum < totalPgs;
+      return false;
     };
 
-    let newElements = [...(activePage.elements || [])];
-    if (existingHeaderIdx >= 0) {
-      newElements[existingHeaderIdx] = headerElement;
-    } else {
-      newElements = [headerElement, ...newElements];
-    }
+    const touchedIds = new Set<string>();
 
-    if (applyToAll) {
-      setPages((prev) =>
-        prev.map((p) => {
-          const idx = (p.elements || []).findIndex(
-            (el) => el.elementType === 'MASTHEAD' || el.elementType === 'HEADER'
-          );
-          const elCopy = { ...headerElement, id: `elem-masthead-p${p.pageNumber}-${Date.now()}` };
-          let pElements = [...(p.elements || [])];
-          if (idx >= 0) {
-            pElements[idx] = elCopy;
-          } else {
-            pElements = [elCopy, ...pElements];
-          }
-          return { ...p, elements: pElements, headerTemplateId: template.id };
-        })
-      );
-      showToast(`हेडर टेम्पलेट "${template.nameHi || template.name}" सभी पृष्ठों पर लागू हुआ`, 'success');
-    } else {
-      setActivePage({
-        ...activePage,
-        elements: newElements,
-        headerTemplateId: template.id,
-      });
-      showToast(`हेडर टेम्पलेट "${template.nameHi || template.name}" पृष्ठ ${activePage.pageNumber} पर लागू हुआ`, 'success');
-    }
+    const applyToPage = (p: EpaperPageDoc): EpaperPageDoc => {
+      if (!matchesScope(p)) return p;
+      touchedIds.add(p.id);
+      if (isFooter) {
+        const footerH = Math.min(72, Math.max(44, template.heightPt || 52));
+        const footerY = BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT - footerH - 16;
+        const nextElements = (p.elements || []).map((el) =>
+          el.elementType === 'FOOTER'
+            ? {
+                ...el,
+                bounds: {
+                  x: BROADSHEET_CONSTANTS.MARGIN_LEFT_PT,
+                  y: footerY,
+                  width: BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT,
+                  height: footerH,
+                },
+                footerConfig: template,
+                headerConfig: template,
+              }
+            : el
+        );
+        return {
+          ...p,
+          elements: nextElements,
+          footerTemplateId: template.id,
+          customFooterConfig: template,
+        };
+      } else {
+        const hdrH = Math.min(94, Math.max(44, template.heightPt || template.config?.heightPt || 88));
+        const existingIdx = (p.elements || []).findIndex(
+          (el) => el.elementType === 'MASTHEAD' || el.elementType === 'HEADER'
+        );
+        const headerElement: EpaperPageElement = {
+          id: existingIdx >= 0 ? p.elements[existingIdx].id : `elem-masthead-p${p.pageNumber}-${Date.now()}`,
+          elementType: p.pageNumber === 1 ? 'MASTHEAD' : 'HEADER',
+          bounds: {
+            x: BROADSHEET_CONSTANTS.MARGIN_LEFT_PT,
+            y: 16,
+            width: BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT,
+            height: hdrH,
+          },
+          colSpan: p.gridColumns || 8,
+          customHeadline: template.config?.newspaperTitle || template.nameHi || template.name || 'दैनिक ब्रेकिंग न्यूज़ वाला',
+          customSubheadline: template.config?.tagline || template.description || 'मध्य प्रदेश का अग्रणी निष्पक्ष डिजिटल दैनिक',
+          headerConfig: template.config || template,
+          zIndex: 10,
+        };
+        let nextElements = [...(p.elements || [])];
+        if (existingIdx >= 0) {
+          nextElements[existingIdx] = headerElement;
+        } else if (p.pageNumber === 1) {
+          nextElements = [headerElement, ...nextElements];
+        }
+        return {
+          ...p,
+          elements: nextElements,
+          headerTemplateId: template.id,
+          customHeaderConfig: template.config || template,
+        };
+      }
+    };
 
+    const updatedPages = pages.map(applyToPage);
+    setPages(updatedPages);
+    const updatedActive = updatedPages.find((p) => p.id === activePage.id) || applyToPage(activePage);
+    setActivePage(updatedActive);
+    setDirtyPageIds((prev) => {
+      const next = new Set(prev);
+      touchedIds.forEach((id) => next.add(id));
+      next.add(updatedActive.id);
+      return next;
+    });
+
+    const scopeLabel =
+      resolvedScope === 'FIRST_PAGE'
+        ? 'प्रथम पृष्ठ पर'
+        : resolvedScope === 'INNER_PAGES'
+        ? 'आंतरिक पृष्ठों (Inner Pages) पर'
+        : resolvedScope === 'LAST_PAGE'
+        ? 'अंतिम पृष्ठ पर'
+        : resolvedScope === 'ALL_PAGES'
+        ? 'सभी पृष्ठों पर'
+        : `पृष्ठ ${activePage.pageNumber} पर`;
+
+    showToast(
+      `${isFooter ? 'फुटर' : 'हेडर'} "${template.nameHi || template.name}" ${scopeLabel} लागू हुआ! (सहेजने हेतु Save दबाएं)`,
+      'success'
+    );
     setIsDirty(true);
     pushHistory();
     setShowHeaderTemplateModal(false);
@@ -860,21 +1013,36 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
     pushHistory();
   };
 
-  // Save Page with OCC Versioning
+  // Save Page with OCC Versioning (also persists Header/Footer configs)
+  const saveSpecificPage = async (target: EpaperPageDoc): Promise<EpaperPageDoc> => {
+    const saved = await apiClient.epaper.updatePage(target.id, {
+      elements: target.elements,
+      gridColumns: target.gridColumns,
+      pageTitle: target.pageTitle,
+      sectionType: target.sectionType,
+      headerTemplateId: target.headerTemplateId,
+      customHeaderConfig: target.customHeaderConfig,
+      footerTemplateId: target.footerTemplateId,
+      customFooterConfig: target.customFooterConfig,
+      freehandDrawings: target.freehandDrawings,
+      version: target.version, // Required OCC token
+    });
+    return saved;
+  };
+
   const handleSavePage = async () => {
     if (!activePage) return;
     setIsSaving(true);
     try {
-      const savedPage = await apiClient.epaper.updatePage(activePage.id, {
-        elements: activePage.elements,
-        gridColumns: activePage.gridColumns,
-        pageTitle: activePage.pageTitle,
-        sectionType: activePage.sectionType,
-        version: activePage.version, // Required OCC token
-      });
+      const savedPage = await saveSpecificPage(activePage);
 
       setActivePage(savedPage);
       setPages((prev) => prev.map((p) => (p.id === savedPage.id ? savedPage : p)));
+      setDirtyPageIds((prev) => {
+        const next = new Set(prev);
+        next.delete(savedPage.id);
+        return next;
+      });
       setIsDirty(false);
       showToast(`पृष्ठ ${savedPage.pageNumber} सफलतापूर्वक सहेजा गया (संस्करण v${savedPage.version})!`, 'success');
 
@@ -934,16 +1102,38 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
     }
   };
 
+  const saveAllDirtyPages = async () => {
+    const pagesToSave = pages.filter((p) => dirtyPageIds.has(p.id) || (isDirty && p.id === activePage?.id));
+    if (pagesToSave.length === 0 && activePage && isDirty) {
+      pagesToSave.push(activePage);
+    }
+    const savedMap = new Map<string, EpaperPageDoc>();
+    for (const p of pagesToSave) {
+      const sourcePage = activePage && p.id === activePage.id ? activePage : p;
+      const saved = await saveSpecificPage(sourcePage);
+      savedMap.set(saved.id, saved);
+    }
+    if (savedMap.size > 0) {
+      setPages((prev) => prev.map((p) => savedMap.get(p.id) || p));
+      if (activePage && savedMap.has(activePage.id)) {
+        const updatedActive = savedMap.get(activePage.id)!;
+        setActivePage(updatedActive);
+        if (onPageSaved) onPageSaved(updatedActive);
+      }
+      setDirtyPageIds(new Set());
+      setIsDirty(false);
+    }
+  };
+
   // Save Draft Edition (Section 6)
   const handleSaveDraft = async () => {
     if (!edition) return;
     setIsSaving(true);
     try {
-      if (activePage && isDirty) {
-        await handleSavePage();
-      }
+      await saveAllDirtyPages();
       const updated = await apiClient.epaper.updateEditionStatus(edition.id, 'DRAFT', edition.version);
       if (updated) setEdition(updated);
+      if (onPageSaved && activePage) onPageSaved(activePage);
       showToast('ई-पेपर प्रारूप (Draft) सुरक्षित रूप से सहेजा गया!', 'success');
     } catch (err: any) {
       showToast(err.message || 'प्रारूप सहेजने में त्रुटि!', 'error');
@@ -957,13 +1147,12 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
     if (!edition) return;
     setIsSaving(true);
     try {
-      if (activePage && isDirty) {
-        await handleSavePage();
-      }
+      await saveAllDirtyPages();
       const updated = await apiClient.epaper.updateEdition(edition.id, {
         version: edition.version,
       });
       if (updated) setEdition(updated);
+      if (onPageSaved && activePage) onPageSaved(activePage);
       showToast(`संपूर्ण संस्करण "${edition.title}" एवं पृष्ठ विन्यास सहेजे गए!`, 'success');
     } catch (err: any) {
       showToast(err.message || 'संस्करण सहेजने में त्रुटि!', 'error');
@@ -1254,7 +1443,14 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
               setActivePage({ ...activePage, sectionType: sec });
               setIsDirty(true);
             }}
-            onOpenHeaderTemplates={() => setShowHeaderTemplateModal(true)}
+            onOpenHeaderTemplates={() => {
+              setHeaderModalInitialKind('HEADER');
+              setShowHeaderTemplateModal(true);
+            }}
+            onOpenFooterTemplates={() => {
+              setHeaderModalInitialKind('FOOTER');
+              setShowHeaderTemplateModal(true);
+            }}
             onOpenCoverImport={() => setShowCoverImportModal(true)}
             onOpenAiAssistant={() => setShowAiAssistantPanel(!showAiAssistantPanel)}
             onAddPrimitive={handleAddPrimitive}
@@ -1285,6 +1481,7 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
             {/* Panel 2: Center Stage (Broadsheet Canvas 932.6 x 1474 pt) */}
             <EpaperCanvasPanel
               page={activePage}
+              totalPages={edition?.totalPages || pages.length || 12}
               selectedElementId={selectedElementId}
               viewportState={viewportState}
               onSelectElement={setSelectedElementId}
@@ -1319,7 +1516,14 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
                 setActivePage({ ...activePage, gridColumns: cols });
                 pushHistory();
               }}
-              onOpenHeaderTemplates={() => setShowHeaderTemplateModal(true)}
+              onOpenHeaderTemplates={() => {
+                setHeaderModalInitialKind('HEADER');
+                setShowHeaderTemplateModal(true);
+              }}
+              onOpenFooterTemplates={() => {
+                setHeaderModalInitialKind('FOOTER');
+                setShowHeaderTemplateModal(true);
+              }}
             />
 
             {/* Panel 4: AI Editorial Assistant Panel (Part 6, 7 & 8) */}
@@ -1349,14 +1553,14 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
         />
       )}
 
-      {/* Master Admin Header Template Manager & Visual Designer Modal (Part 4) */}
+      {/* Master Admin Header & Footer Designer Studio Modal (Part 4) */}
       {showHeaderTemplateModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-6xl w-full h-[90vh] flex flex-col shadow-2xl overflow-hidden">
             <div className="p-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between text-white shrink-0">
               <div className="flex items-center gap-2">
                 <Layout className="w-4 h-4 text-purple-400" />
-                <span className="text-xs font-bold text-white">हेडर टेम्पलेट मैनेजर व विज़ुअल डिज़ाइनर</span>
+                <span className="text-xs font-bold text-white">हेडर एवं फुटर डिज़ाइन स्टूडियो (Header & Footer Studio)</span>
               </div>
               <button
                 onClick={() => setShowHeaderTemplateModal(false)}
@@ -1368,8 +1572,10 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
             <div className="flex-1 overflow-hidden">
               <EpaperHeaderTemplateManager
                 currentRole={currentRole}
+                initialKind={headerModalInitialKind}
                 isModal={true}
-                onSelectHeaderForPage={(tpl) => handleApplyHeaderTemplate(tpl, false)}
+                onSelectHeaderForPage={(tpl) => handleApplyHeaderTemplate(tpl, 'CURRENT_PAGE')}
+                onApplyToRole={(tpl, scope) => handleApplyHeaderTemplate(tpl, scope)}
                 onClose={() => setShowHeaderTemplateModal(false)}
               />
             </div>

@@ -709,18 +709,22 @@ export function clampToBounds(
   bounds: EpaperPageElementBounds,
   canvasWidth = BROADSHEET_CONSTANTS.PAGE_WIDTH_PT,
   canvasHeight = BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT,
-  enforceSafeZone = true
+  enforceSafeZone = true,
+  elementType?: string
 ): EpaperPageElementBounds {
   let { x, y, width, height } = bounds;
 
-  const minX = enforceSafeZone ? BROADSHEET_CONSTANTS.MARGIN_LEFT_PT : 0;
-  const minY = enforceSafeZone ? BROADSHEET_CONSTANTS.MARGIN_TOP_PT : 0;
-  const maxX = enforceSafeZone
+  const isHeaderOrFooter = elementType === 'MASTHEAD' || elementType === 'HEADER' || elementType === 'FOOTER';
+  const minX = enforceSafeZone || isHeaderOrFooter ? BROADSHEET_CONSTANTS.MARGIN_LEFT_PT : 0;
+  const minY = isHeaderOrFooter ? 8 : (enforceSafeZone ? BROADSHEET_CONSTANTS.MARGIN_TOP_PT : 0);
+  const maxX = enforceSafeZone || isHeaderOrFooter
     ? BROADSHEET_CONSTANTS.MARGIN_LEFT_PT + BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT
     : canvasWidth;
-  const maxY = enforceSafeZone
-    ? BROADSHEET_CONSTANTS.MARGIN_TOP_PT + BROADSHEET_CONSTANTS.PRINTABLE_HEIGHT_PT
-    : canvasHeight;
+  const maxY = isHeaderOrFooter
+    ? canvasHeight - 8
+    : (enforceSafeZone
+      ? BROADSHEET_CONSTANTS.MARGIN_TOP_PT + BROADSHEET_CONSTANTS.PRINTABLE_HEIGHT_PT
+      : canvasHeight);
 
   if (x < minX) x = minX;
   if (y < minY) y = minY;

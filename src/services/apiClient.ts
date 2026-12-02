@@ -710,6 +710,22 @@ export const apiClient = {
         action: 'approve' | 'request_changes' | 'reject' | 'claim' | 'reassign' | 'priority' | 'breaking' | 'schedule' | 'editorial_notes';
         updatedTitle?: string;
         updatedContent?: string;
+        subheadline?: string;
+        summary?: string;
+        categoryId?: string;
+        categoryName?: string;
+        districtId?: string;
+        districtName?: string;
+        featuredImage?: string;
+        imageUrl?: string;
+        imageCaption?: string;
+        imageCredit?: string;
+        galleryImages?: Array<{ id: string; url: string; caption?: string; credit?: string }>;
+        extractedImages?: string[];
+        tags?: string[];
+        hashtags?: string[];
+        sourceUrl?: string;
+        sourceName?: string;
         reasonCode?: string;
         feedbackComments?: string;
         notes?: string;
@@ -1690,12 +1706,42 @@ export const apiClient = {
       };
     },
 
-    async convertToDraft(id: string): Promise<any> {
+    async convertToDraft(
+      id: string,
+      options?: {
+        targetStatus?: 'DRAFT' | 'PENDING_REVIEW';
+        sendToReviewQueue?: boolean;
+        title?: string;
+        subheadline?: string;
+        summary?: string;
+        content?: string;
+        district?: string;
+        districtName?: string;
+        category?: string;
+        categoryName?: string;
+        featuredImage?: string;
+        imageUrl?: string;
+        tags?: string[];
+        hashtags?: string[];
+        galleryImages?: Array<{ id: string; url: string; caption?: string; credit?: string }>;
+        isBreaking?: boolean;
+      }
+    ): Promise<any> {
       const res = await request<any>(`/rss/items/${encodeURIComponent(id)}/convert-to-draft`, {
         method: 'POST',
+        body: JSON.stringify(options || {}),
       });
       if (res.success && res.data) return res.data;
       throw new Error(res.error?.message || 'ड्राफ्ट में बदलने में त्रुटि हुई।');
+    },
+
+    async extractSourcePhotos(url: string): Promise<{ sourceUrl: string; pageTitle: string; images: string[]; total: number }> {
+      const res = await request<{ sourceUrl: string; pageTitle: string; images: string[]; total: number }>('/rss/extract-source-photos', {
+        method: 'POST',
+        body: JSON.stringify({ url }),
+      });
+      if (res.success && res.data) return res.data;
+      throw new Error(res.error?.message || 'वेबसाइट से फ़ोटो लाने में त्रुटि हुई।');
     },
 
     async getHealth(): Promise<any> {
@@ -2958,8 +3004,10 @@ export const apiClient = {
     // HEADER TEMPLATES MANAGEMENT (PART 4)
     // =======================================================================
 
-    async getHeaderTemplates(params?: { type?: string; activeOnly?: boolean; search?: string }): Promise<EpaperHeaderTemplateDoc[]> {
+    async getHeaderTemplates(params?: { templateKind?: string; targetPageRole?: string; type?: string; activeOnly?: boolean; search?: string }): Promise<EpaperHeaderTemplateDoc[]> {
       const q = new URLSearchParams();
+      if (params?.templateKind && params.templateKind !== 'all') q.set('templateKind', params.templateKind);
+      if (params?.targetPageRole && params.targetPageRole !== 'all') q.set('targetPageRole', params.targetPageRole);
       if (params?.type && params.type !== 'all') q.set('type', params.type);
       if (params?.activeOnly) q.set('activeOnly', 'true');
       if (params?.search) q.set('search', params.search);
@@ -3294,19 +3342,21 @@ export const apiClient = {
     ai: {
       async autoLayout(payload: {
         elements?: EpaperPageElement[];
-        gridColumns?: 3 | 4 | 5 | 6 | 8;
+        gridColumns?: 1 | 2 | 3 | 4 | 5 | 6 | 8;
         pageType?: string;
         hasMasthead?: boolean;
         reservedAdSlots?: any[];
+        topHeaderBand?: boolean;
       }): Promise<{ success: boolean; elements: EpaperPageElement[]; gridColumns: number; stats: any; metadata: any }> {
         const res = await request<any>('/epaper/ai/auto-layout', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
-        if (!res.success || !res.data) {
+        const data = res.data || (Array.isArray((res as any).elements) ? (res as any) : null);
+        if (!res.success || !data) {
           throw new Error(res.error?.message || 'ऑटो-लेआउट विफल रहा');
         }
-        return res.data;
+        return data;
       },
 
       async classifyCategory(payload: {

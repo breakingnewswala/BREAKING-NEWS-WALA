@@ -21,6 +21,7 @@ import { AlertTriangle } from 'lucide-react';
 
 export interface EpaperCanvasPanelProps {
   page: EpaperPageDoc;
+  totalPages?: number;
   selectedElementId: string | null;
   viewportState: CanvasViewportState;
   onSelectElement: (id: string | null) => void;
@@ -33,6 +34,7 @@ export interface EpaperCanvasPanelProps {
 
 export const EpaperCanvasPanel: React.FC<EpaperCanvasPanelProps> = ({
   page,
+  totalPages,
   selectedElementId,
   viewportState,
   onSelectElement,
@@ -44,6 +46,7 @@ export const EpaperCanvasPanel: React.FC<EpaperCanvasPanelProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [imageTick, setImageTick] = useState(0);
 
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [resizeState, setResizeState] = useState<ResizeState | null>(null);
@@ -98,10 +101,24 @@ export const EpaperCanvasPanel: React.FC<EpaperCanvasPanelProps> = ({
     };
   }, [isSpacePressed]);
 
+  // Preload all images on page (including story cover/article photos)
+  useEffect(() => {
+    let active = true;
+    GraphicRenderer.preloadPageImages(page)
+      .then(() => {
+        if (active) setImageTick((t) => t + 1);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [page]);
+
   // Render broadsheet canvas on change
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    let active = true;
 
     GraphicRenderer.renderBroadsheetPage(canvas, page, {
       scale: 1.0,
@@ -112,9 +129,18 @@ export const EpaperCanvasPanel: React.FC<EpaperCanvasPanelProps> = ({
       activeSnapLines,
       collidingElementIds: collisionReport.collidingElementIds,
       renderTarget: viewportState.previewMode ? 'export_print' : 'screen',
+      totalPages,
+      onImageLoaded: () => {
+        if (active) setImageTick((t) => t + 1);
+      },
     });
+    return () => {
+      active = false;
+    };
   }, [
     page,
+    totalPages,
+    imageTick,
     selectedElementId,
     draggedBounds,
     activeSnapLines,
@@ -249,7 +275,16 @@ export const EpaperCanvasPanel: React.FC<EpaperCanvasPanelProps> = ({
           snapLines = snapRes.activeSnapLines;
         }
 
-        const clamped = clampToBounds(resolvedBounds);
+        const dragEl = (page.elements || []).find((el) => el.id === dragState.elementId);
+        const dragElType = dragEl?.elementType;
+        const isBand = dragElType === 'MASTHEAD' || dragElType === 'HEADER' || dragElType === 'FOOTER';
+        const clamped = clampToBounds(
+          resolvedBounds,
+          BROADSHEET_CONSTANTS.PAGE_WIDTH_PT,
+          BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT,
+          !isBand,
+          dragElType
+        );
         setDraggedBounds(clamped);
         setActiveSnapLines(snapLines);
         return;
@@ -311,7 +346,16 @@ export const EpaperCanvasPanel: React.FC<EpaperCanvasPanelProps> = ({
           snapLines = snapRes.activeSnapLines;
         }
 
-        const clamped = clampToBounds(resolvedBounds);
+        const resizeEl = (page.elements || []).find((el) => el.id === resizeState.elementId);
+        const resizeElType = resizeEl?.elementType;
+        const isBandResize = resizeElType === 'MASTHEAD' || resizeElType === 'HEADER' || resizeElType === 'FOOTER';
+        const clamped = clampToBounds(
+          resolvedBounds,
+          BROADSHEET_CONSTANTS.PAGE_WIDTH_PT,
+          BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT,
+          !isBandResize,
+          resizeElType
+        );
         setDraggedBounds(clamped);
         setActiveSnapLines(snapLines);
       }
@@ -320,6 +364,7 @@ export const EpaperCanvasPanel: React.FC<EpaperCanvasPanelProps> = ({
       panState,
       dragState,
       resizeState,
+      page.elements,
       viewportState.zoom,
       viewportState.magneticSnap,
       guidelines,

@@ -174,6 +174,7 @@ export const EpaperPublicReader: React.FC<EpaperPublicReaderProps> = ({
         renderTarget: 'screen',
         showGrid: false,
         showMargins: false,
+        totalPages: totalPagesCount,
         onImageLoaded: () => {
           if (isSubscribed) render();
         },

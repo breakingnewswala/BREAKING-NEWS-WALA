@@ -763,20 +763,84 @@ export const App: React.FC = () => {
   const handleApproveAndPublish = async (
     articleId: string,
     updatedTitle?: string,
-    updatedContent?: string
+    updatedContent?: string,
+    metadataOrDistrict?: string | Partial<ArticleDetail>,
+    category?: string
   ) => {
     const target = pendingStories.find((a) => a.id === articleId) || reporterDrafts.find((d) => d.id === articleId);
+    const metaObj: Partial<ArticleDetail> =
+      typeof metadataOrDistrict === 'object' && metadataOrDistrict !== null
+        ? metadataOrDistrict
+        : {
+            ...(metadataOrDistrict ? { districtName: metadataOrDistrict } : {}),
+            ...(category ? { categoryName: category } : {}),
+          };
+
+    const reviewPayload = {
+      action: 'approve' as const,
+      updatedTitle: updatedTitle || target?.title,
+      updatedContent: updatedContent || target?.content,
+      subheadline: metaObj.subheadline ?? target?.subheadline,
+      summary: metaObj.summary ?? target?.summary,
+      categoryName: metaObj.categoryName ?? target?.categoryName,
+      categoryId: metaObj.categoryId ?? target?.categoryId,
+      districtName: metaObj.districtName ?? target?.districtName,
+      districtId: metaObj.districtId ?? target?.districtId,
+      featuredImage: metaObj.featuredImage || metaObj.imageUrl || target?.featuredImage || target?.imageUrl,
+      imageUrl: metaObj.imageUrl || metaObj.featuredImage || target?.imageUrl || target?.featuredImage,
+      imageCaption: metaObj.imageCaption ?? target?.imageCaption,
+      imageCredit: metaObj.imageCredit ?? target?.imageCredit,
+      galleryImages: metaObj.galleryImages ?? target?.galleryImages,
+      extractedImages: metaObj.extractedImages ?? target?.extractedImages,
+      tags: metaObj.tags ?? target?.tags,
+      hashtags: metaObj.hashtags ?? target?.hashtags,
+      isBreaking: metaObj.isBreaking ?? target?.isBreaking,
+      priority: metaObj.priority ?? target?.priority,
+      sourceUrl: metaObj.sourceUrl ?? target?.sourceUrl,
+      sourceName: metaObj.sourceName ?? target?.sourceName,
+    };
 
     try {
-      // 1. Submit through Server API Engine
-      const published = await apiClient.newsroom.reviewStory(articleId, {
-        action: 'approve',
-        updatedTitle,
-        updatedContent,
-      });
+      let published: ArticleDetail;
+      try {
+        // 1. Attempt server review approval on existing backend story
+        published = await apiClient.newsroom.reviewStory(articleId, reviewPayload);
+      } catch (reviewErr: any) {
+        // If story originated client-side and doesn't exist in DB yet, create + submit + approve atomically
+        const isNotFound =
+          String(reviewErr?.message || '').includes('नहीं मिला') ||
+          String(reviewErr?.message || '').includes('NOT_FOUND') ||
+          String(reviewErr?.message || '').includes('404');
+        if (isNotFound && (target || updatedTitle)) {
+          const draft = await apiClient.reporter.createDraft({
+            title: reviewPayload.updatedTitle || 'ताज़ा समाचार',
+            subheadline: reviewPayload.subheadline,
+            content: reviewPayload.updatedContent || reviewPayload.summary || '',
+            summary: reviewPayload.summary,
+            categoryId: reviewPayload.categoryId || 'cat-mp',
+            districtId: reviewPayload.districtId || 'dist-bhopal',
+            featuredImage: reviewPayload.featuredImage,
+            imageUrl: reviewPayload.imageUrl,
+            imageCaption: reviewPayload.imageCaption,
+            imageCredit: reviewPayload.imageCredit,
+            galleryImages: reviewPayload.galleryImages,
+            extractedImages: reviewPayload.extractedImages,
+            tags: reviewPayload.tags,
+            hashtags: reviewPayload.hashtags,
+            sourceUrl: reviewPayload.sourceUrl,
+            sourceName: reviewPayload.sourceName,
+            isBreaking: Boolean(reviewPayload.isBreaking),
+            priority: reviewPayload.priority,
+          });
+          await apiClient.reporter.submitStory(draft.id);
+          published = await apiClient.newsroom.reviewStory(draft.id, reviewPayload);
+        } else {
+          throw reviewErr;
+        }
+      }
 
-      setArticles((prev) => [published, ...prev.filter((a) => a.id !== articleId)]);
-      setPendingStories((prev) => prev.filter((a) => a.id !== articleId));
+      setArticles((prev) => [published, ...prev.filter((a) => a.id !== articleId && a.id !== published.id)]);
+      setPendingStories((prev) => prev.filter((a) => a.id !== articleId && a.id !== published.id));
       setReporterDrafts((prev) =>
         prev.map((d) => (d.id === articleId ? { ...d, status: 'PUBLISHED' } : d))
       );
@@ -790,15 +854,27 @@ export const App: React.FC = () => {
 
       const updatedLogs = await apiClient.admin.fetchAuditLogs();
       if (updatedLogs.length > 0) setAuditLogs(updatedLogs);
+      // Re-sync live home feed from backend to ensure parity across surfaces
+      apiClient.publicNews
+        .fetchArticles({ status: 'PUBLISHED', limit: 200 })
+        .then((pubRes) => {
+          if (pubRes?.items && pubRes.items.length > 0) {
+            setArticles(pubRes.items);
+          }
+        })
+        .catch(() => {});
     } catch (err: any) {
       console.warn('[Newsroom Publish] Local fallback:', err?.message);
       if (!target) return;
       const publishedArticle: ArticleDetail = {
         ...target,
-        title: updatedTitle || target.title,
-        content: updatedContent || target.content,
+        ...metaObj,
+        title: reviewPayload.updatedTitle || target.title,
+        content: reviewPayload.updatedContent || target.content,
+        featuredImage: reviewPayload.featuredImage || target.featuredImage,
+        imageUrl: reviewPayload.imageUrl || target.imageUrl,
         status: 'PUBLISHED',
-        publishedAt: 'अभी-अभी लाइव',
+        publishedAt: new Date().toISOString(),
         factChecked: true,
         factCheckScore: 98,
       };
@@ -808,17 +884,60 @@ export const App: React.FC = () => {
       setReporterDrafts((prev) =>
         prev.map((d) => (d.id === articleId ? { ...d, status: 'PUBLISHED' } : d))
       );
-      if (target.isBreaking) {
+      if (publishedArticle.isBreaking) {
         setActiveAlert({
-          title: updatedTitle || target.title,
-          district: target.districtName || 'मध्य प्रदेश',
+          title: publishedArticle.title,
+          district: publishedArticle.districtName || 'मध्य प्रदेश',
         });
       }
     }
   };
 
-  // Master Admin & AI Newsroom Direct Publish Handler
+  // Master Admin & AI Newsroom Direct Publish Handler (persisted to Backend DB)
   const handleDirectPublishArticle = async (article: Partial<ArticleDetail>) => {
+    try {
+      const created = await apiClient.reporter.createDraft({
+        title: article.title || 'ताज़ा समाचार',
+        subheadline: article.subheadline,
+        content: article.content || article.summary || '',
+        summary: article.summary,
+        categoryId: article.categoryId || 'cat-mp',
+        districtId: article.districtId || 'dist-bhopal',
+        featuredImage: article.featuredImage || article.imageUrl,
+        imageUrl: article.imageUrl || article.featuredImage,
+        imageCaption: article.imageCaption,
+        imageCredit: article.imageCredit,
+        galleryImages: article.galleryImages,
+        tags: article.tags || ['मध्य प्रदेश', 'ताज़ा खबर'],
+        hashtags: article.hashtags,
+        sourceUrl: article.sourceUrl,
+        sourceName: article.sourceName,
+        isBreaking: Boolean(article.isBreaking),
+        priority: article.priority,
+      });
+      await apiClient.reporter.submitStory(created.id);
+      const published = await apiClient.newsroom.reviewStory(created.id, {
+        action: 'approve',
+        updatedTitle: created.title,
+        updatedContent: created.content,
+        featuredImage: article.featuredImage || article.imageUrl,
+        imageUrl: article.imageUrl || article.featuredImage,
+        tags: article.tags,
+        hashtags: article.hashtags,
+        districtName: article.districtName,
+        categoryName: article.categoryName,
+        isBreaking: article.isBreaking,
+      });
+      setArticles((prev) => [published, ...prev.filter((a) => a.id !== published.id)]);
+      return;
+    } catch (err: any) {
+      console.warn('[DirectPublish] Offline fallback:', err?.message);
+    }
+
+    const fallbackImg =
+      article.featuredImage ||
+      article.imageUrl ||
+      'https://images.unsplash.com/photo-1574943320219-553eb213f72d?w=800&auto=format&fit=crop&q=80';
     const fullArticle: ArticleDetail = {
       id: article.id || `art-live-${Date.now()}`,
       slug: article.slug || `live-${Date.now()}`,
@@ -832,8 +951,10 @@ export const App: React.FC = () => {
       districtName: article.districtName || 'भोपाल',
       categoryId: article.categoryId || 'cat-mp',
       categoryName: article.categoryName || 'मध्य प्रदेश',
-      imageUrl: article.imageUrl || 'https://images.unsplash.com/photo-1574943320219-553eb213f72d?w=800&auto=format&fit=crop&q=80',
+      featuredImage: fallbackImg,
+      imageUrl: fallbackImg,
       imageCaption: article.imageCaption,
+      galleryImages: article.galleryImages,
       status: 'PUBLISHED',
       priority: article.priority || 'NORMAL',
       isBreaking: Boolean(article.isBreaking),
@@ -843,12 +964,59 @@ export const App: React.FC = () => {
       shareCount: 0,
       factChecked: true,
       tags: article.tags || ['मध्य प्रदेश', 'ताज़ा खबर'],
+      hashtags: article.hashtags,
+      sourceUrl: article.sourceUrl,
+      sourceName: article.sourceName,
     };
 
     setArticles((prev) => [fullArticle, ...prev.filter((a) => a.id !== fullArticle.id)]);
   };
 
-  const handleAddPendingArticle = (article: Partial<ArticleDetail>) => {
+  const handleAddPendingArticle = async (article: Partial<ArticleDetail>) => {
+    try {
+      // If article is already a backend PENDING_REVIEW story (e.g. returned from rss.convertToDraft), don't duplicate it
+      if (article.id && article.id.startsWith('art-') && article.status === 'PENDING_REVIEW') {
+        const synced = article as ArticleDetail;
+        setPendingStories((prev) => [synced, ...prev.filter((a) => a.id !== synced.id)]);
+        return;
+      }
+
+      const created = await apiClient.reporter.createDraft({
+        title: article.title || 'ताज़ा समाचार',
+        subheadline: article.subheadline,
+        content: article.content || article.summary || '',
+        summary: article.summary,
+        categoryId: article.categoryId || 'cat-mp',
+        districtId: article.districtId || 'dist-bhopal',
+        featuredImage: article.featuredImage || article.imageUrl,
+        imageUrl: article.imageUrl || article.featuredImage,
+        imageCaption: article.imageCaption,
+        imageCredit: article.imageCredit,
+        galleryImages: article.galleryImages,
+        extractedImages: article.extractedImages,
+        tags: article.tags || ['मध्य प्रदेश', 'समीक्षा'],
+        hashtags: article.hashtags,
+        sourceUrl: article.sourceUrl,
+        sourceName: article.sourceName,
+        isBreaking: Boolean(article.isBreaking),
+        priority: article.priority,
+      });
+      const submitted = await apiClient.reporter.submitStory(created.id);
+      const mergedPending: ArticleDetail = {
+        ...submitted,
+        districtName: article.districtName || submitted.districtName,
+        categoryName: article.categoryName || submitted.categoryName,
+        sourceUrl: article.sourceUrl || submitted.sourceUrl,
+        sourceName: article.sourceName || submitted.sourceName,
+        extractedImages: article.extractedImages || submitted.extractedImages,
+      };
+      setPendingStories((prev) => [mergedPending, ...prev.filter((a) => a.id !== mergedPending.id)]);
+      return;
+    } catch (err: any) {
+      console.warn('[AddPendingArticle] Offline fallback:', err?.message);
+    }
+
+    const fallbackImg = article.featuredImage || article.imageUrl || '';
     const fullPending: ArticleDetail = {
       id: article.id || `art-pending-${Date.now()}`,
       slug: article.slug || `pending-${Date.now()}`,
@@ -862,8 +1030,13 @@ export const App: React.FC = () => {
       districtName: article.districtName || 'भोपाल',
       categoryId: article.categoryId || 'cat-mp',
       categoryName: article.categoryName || 'मध्य प्रदेश',
-      imageUrl: article.imageUrl || 'https://images.unsplash.com/photo-1574943320219-553eb213f72d?w=800&auto=format&fit=crop&q=80',
+      featuredImage: fallbackImg,
+      imageUrl: fallbackImg,
       imageCaption: article.imageCaption,
+      galleryImages: article.galleryImages,
+      extractedImages: article.extractedImages,
+      sourceUrl: article.sourceUrl,
+      sourceName: article.sourceName,
       status: 'PENDING_REVIEW',
       priority: article.priority || 'NORMAL',
       isBreaking: Boolean(article.isBreaking),
@@ -871,8 +1044,9 @@ export const App: React.FC = () => {
       createdAt: article.createdAt || new Date().toISOString(),
       viewCount: 0,
       shareCount: 0,
-      factChecked: true,
+      factChecked: false,
       tags: article.tags || ['मध्य प्रदेश', 'समीक्षा'],
+      hashtags: article.hashtags,
     };
     setPendingStories((prev) => [fullPending, ...prev.filter((a) => a.id !== fullPending.id)]);
   };

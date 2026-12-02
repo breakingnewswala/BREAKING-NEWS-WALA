@@ -83,6 +83,11 @@ export interface ArticleItem {
   createdAt: string;
   updatedAt?: string;
   tags?: string[];
+  hashtags?: string[];
+  sourceUrl?: string;
+  sourceName?: string;
+  sourceFeedUrl?: string;
+  extractedImages?: string[];
   readingTimeMinutes?: number;
   videoUrl?: string;
   seoTitle?: string;
@@ -92,12 +97,16 @@ export interface ArticleItem {
 export interface ArticleDetail extends ArticleItem {
   imageCaption?: string;
   imageAttribution?: string;
+  imageCredit?: string;
   galleryImages?: Array<{ id: string; url: string; caption?: string; credit?: string }>;
   officialStatement?: string;
   shareCount: number;
   content: string;
   factChecked?: boolean;
   factCheckScore?: number;
+  isAiAssisted?: boolean;
+  aiModel?: string;
+  sourceAttribution?: string;
   editorialNotes?: string;
   rejectionReason?: string;
   revisionHistory?: {
@@ -133,15 +142,23 @@ export interface CreateDraftRequest {
   districtId: string;
   divisionId?: string;
   featuredImage?: string;
+  imageUrl?: string;
   imageCaption?: string;
   imageAttribution?: string;
   imageCredit?: string;
+  galleryImages?: Array<{ id: string; url: string; caption?: string; credit?: string }>;
   priority?: ArticlePriority;
   isBreaking: boolean;
   videoUrl?: string;
   seoTitle?: string;
   seoDescription?: string;
   tags?: string[];
+  hashtags?: string[];
+  sourceUrl?: string;
+  sourceName?: string;
+  sourceFeedUrl?: string;
+  sourceAttribution?: string;
+  extractedImages?: string[];
   scheduledAt?: string;
   editorialNotes?: string;
 }
@@ -249,9 +266,13 @@ export type EpaperElementType =
   | 'MASTHEAD'
   | 'COLUMN'
   | 'HEADER'
+  | 'FOOTER'
   | 'SHAPE'
   | 'DIVIDER'
   | 'TEXT';
+
+export type EpaperTemplateKind = 'HEADER' | 'FOOTER';
+export type EpaperTargetPageRole = 'FIRST_PAGE' | 'INNER_PAGES' | 'LAST_PAGE' | 'ALL';
 
 export type EpaperAdSlotType =
   | 'FULL_PAGE'
@@ -344,6 +365,8 @@ export interface EpaperPageElement {
   objectFit?: 'cover' | 'contain' | 'fill';
   shapeType?: 'rectangle' | 'circle' | 'line' | 'star';
   headerConfig?: any;
+  footerConfig?: any;
+  templateId?: string;
   zIndex?: number;
   role?: 'LEAD' | 'SECOND_LEAD' | 'ANCHOR' | 'BRIEF' | 'OPINION';
   isLocked?: boolean;
@@ -403,6 +426,8 @@ export interface EpaperHeaderTemplateDoc {
   name: string;
   nameHi: string;
   type: 'CLASSIC' | 'MODERN' | 'MINIMAL' | 'BOLD' | 'SPECIAL' | 'CUSTOM';
+  templateKind?: EpaperTemplateKind;
+  targetPageRole?: EpaperTargetPageRole;
   description?: string;
   heightPt: number;
   backgroundColor: string;
@@ -499,6 +524,8 @@ export interface EpaperPageDoc {
   templateId?: string;
   headerTemplateId?: string;
   customHeaderConfig?: any;
+  footerTemplateId?: string;
+  customFooterConfig?: any;
   freehandDrawings?: EpaperFreehandDrawing[];
   gridColumns: 1 | 2 | 3 | 4 | 5 | 6 | 8;
   elements: EpaperPageElement[];

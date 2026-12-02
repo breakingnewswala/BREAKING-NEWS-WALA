@@ -59,6 +59,7 @@ export interface EpaperPropertiesPanelProps {
   onUpdatePageSection: (section: string) => void;
   onUpdatePageGridColumns: (cols: GridColumnCount) => void;
   onOpenHeaderTemplates?: () => void;
+  onOpenFooterTemplates?: () => void;
 }
 
 export const EpaperPropertiesPanel: React.FC<EpaperPropertiesPanelProps> = ({
@@ -76,6 +77,7 @@ export const EpaperPropertiesPanel: React.FC<EpaperPropertiesPanelProps> = ({
   onUpdatePageSection,
   onUpdatePageGridColumns,
   onOpenHeaderTemplates,
+  onOpenFooterTemplates,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingImage, setIsUploadingImage] = useState<boolean>(false);
@@ -174,7 +176,7 @@ export const EpaperPropertiesPanel: React.FC<EpaperPropertiesPanelProps> = ({
   ];
 
   return (
-    <aside className="w-88 xl:w-96 bg-white border-l border-slate-200 flex flex-col shrink-0 h-full overflow-hidden select-none shadow-xs">
+    <aside className="w-[330px] xl:w-[370px] bg-white border-l border-slate-200 flex flex-col shrink-0 h-full overflow-hidden select-none shadow-xs">
       {selectedElement ? (
         <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
           {/* ================================================================= */}
@@ -453,10 +455,14 @@ export const EpaperPropertiesPanel: React.FC<EpaperPropertiesPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const clamped = clampToBounds({
-                      ...selectedElement.bounds,
-                      x: BROADSHEET_CONSTANTS.MARGIN_LEFT_PT,
-                    });
+                    const isBand = ['MASTHEAD', 'HEADER', 'FOOTER'].includes(selectedElement.elementType);
+                    const clamped = clampToBounds(
+                      { ...selectedElement.bounds, x: BROADSHEET_CONSTANTS.MARGIN_LEFT_PT },
+                      BROADSHEET_CONSTANTS.PAGE_WIDTH_PT,
+                      BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT,
+                      !isBand,
+                      selectedElement.elementType
+                    );
                     onUpdateElement({
                       ...selectedElement,
                       bounds: { ...selectedElement.bounds, x: clamped.x, y: clamped.y },
@@ -474,10 +480,14 @@ export const EpaperPropertiesPanel: React.FC<EpaperPropertiesPanelProps> = ({
                       BROADSHEET_CONSTANTS.MARGIN_LEFT_PT +
                         (BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT - selectedElement.bounds.width) / 2
                     );
-                    const clamped = clampToBounds({
-                      ...selectedElement.bounds,
-                      x: centeredX,
-                    });
+                    const isBand = ['MASTHEAD', 'HEADER', 'FOOTER'].includes(selectedElement.elementType);
+                    const clamped = clampToBounds(
+                      { ...selectedElement.bounds, x: centeredX },
+                      BROADSHEET_CONSTANTS.PAGE_WIDTH_PT,
+                      BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT,
+                      !isBand,
+                      selectedElement.elementType
+                    );
                     onUpdateElement({
                       ...selectedElement,
                       bounds: { ...selectedElement.bounds, x: clamped.x, y: clamped.y },
@@ -496,10 +506,14 @@ export const EpaperPropertiesPanel: React.FC<EpaperPropertiesPanelProps> = ({
                         BROADSHEET_CONSTANTS.PRINTABLE_WIDTH_PT -
                         selectedElement.bounds.width
                     );
-                    const clamped = clampToBounds({
-                      ...selectedElement.bounds,
-                      x: rightX,
-                    });
+                    const isBand = ['MASTHEAD', 'HEADER', 'FOOTER'].includes(selectedElement.elementType);
+                    const clamped = clampToBounds(
+                      { ...selectedElement.bounds, x: rightX },
+                      BROADSHEET_CONSTANTS.PAGE_WIDTH_PT,
+                      BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT,
+                      !isBand,
+                      selectedElement.elementType
+                    );
                     onUpdateElement({
                       ...selectedElement,
                       bounds: { ...selectedElement.bounds, x: clamped.x, y: clamped.y },
@@ -519,10 +533,14 @@ export const EpaperPropertiesPanel: React.FC<EpaperPropertiesPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const clamped = clampToBounds({
-                        ...selectedElement.bounds,
-                        x: selectedElement.bounds.x - 10,
-                      });
+                      const isBand = ['MASTHEAD', 'HEADER', 'FOOTER'].includes(selectedElement.elementType);
+                      const clamped = clampToBounds(
+                        { ...selectedElement.bounds, x: selectedElement.bounds.x - 10 },
+                        BROADSHEET_CONSTANTS.PAGE_WIDTH_PT,
+                        BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT,
+                        !isBand,
+                        selectedElement.elementType
+                      );
                       onUpdateElement({
                         ...selectedElement,
                         bounds: { ...selectedElement.bounds, x: clamped.x },
@@ -536,10 +554,14 @@ export const EpaperPropertiesPanel: React.FC<EpaperPropertiesPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const clamped = clampToBounds({
-                        ...selectedElement.bounds,
-                        x: selectedElement.bounds.x + 10,
-                      });
+                      const isBand = ['MASTHEAD', 'HEADER', 'FOOTER'].includes(selectedElement.elementType);
+                      const clamped = clampToBounds(
+                        { ...selectedElement.bounds, x: selectedElement.bounds.x + 10 },
+                        BROADSHEET_CONSTANTS.PAGE_WIDTH_PT,
+                        BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT,
+                        !isBand,
+                        selectedElement.elementType
+                      );
                       onUpdateElement({
                         ...selectedElement,
                         bounds: { ...selectedElement.bounds, x: clamped.x },
@@ -553,10 +575,14 @@ export const EpaperPropertiesPanel: React.FC<EpaperPropertiesPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const clamped = clampToBounds({
-                        ...selectedElement.bounds,
-                        y: selectedElement.bounds.y - 5,
-                      });
+                      const isBand = ['MASTHEAD', 'HEADER', 'FOOTER'].includes(selectedElement.elementType);
+                      const clamped = clampToBounds(
+                        { ...selectedElement.bounds, y: selectedElement.bounds.y - 5 },
+                        BROADSHEET_CONSTANTS.PAGE_WIDTH_PT,
+                        BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT,
+                        !isBand,
+                        selectedElement.elementType
+                      );
                       onUpdateElement({
                         ...selectedElement,
                         bounds: { ...selectedElement.bounds, y: clamped.y },
@@ -570,10 +596,14 @@ export const EpaperPropertiesPanel: React.FC<EpaperPropertiesPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const clamped = clampToBounds({
-                        ...selectedElement.bounds,
-                        y: selectedElement.bounds.y + 5,
-                      });
+                      const isBand = ['MASTHEAD', 'HEADER', 'FOOTER'].includes(selectedElement.elementType);
+                      const clamped = clampToBounds(
+                        { ...selectedElement.bounds, y: selectedElement.bounds.y + 5 },
+                        BROADSHEET_CONSTANTS.PAGE_WIDTH_PT,
+                        BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT,
+                        !isBand,
+                        selectedElement.elementType
+                      );
                       onUpdateElement({
                         ...selectedElement,
                         bounds: { ...selectedElement.bounds, y: clamped.y },
@@ -1166,8 +1196,14 @@ export const EpaperPropertiesPanel: React.FC<EpaperPropertiesPanelProps> = ({
                   <label className="block text-[10px] font-bold text-slate-500 mb-0.5">चित्र कैप्शन (Caption):</label>
                   <input
                     type="text"
-                    value={selectedElement.caption || ''}
-                    onChange={(e) => onUpdateElement({ ...selectedElement, caption: e.target.value })}
+                    value={selectedElement.imageCaption || selectedElement.caption || ''}
+                    onChange={(e) =>
+                      onUpdateElement({
+                        ...selectedElement,
+                        caption: e.target.value,
+                        imageCaption: e.target.value,
+                      })
+                    }
                     placeholder="चित्र का संक्षिप्त विवरण..."
                     className="w-full bg-slate-50 border border-slate-200 rounded p-1.5 text-xs text-slate-800"
                   />
@@ -1259,17 +1295,29 @@ export const EpaperPropertiesPanel: React.FC<EpaperPropertiesPanelProps> = ({
             </div>
           </div>
 
-          {/* Master Admin Header Templates Button */}
-          {onOpenHeaderTemplates && (
-            <button
-              type="button"
-              onClick={onOpenHeaderTemplates}
-              className="w-full py-2 px-3 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Newspaper className="w-3.5 h-3.5" />
-              <span>हेडर टेम्पलेट मैनेजर खोलें</span>
-            </button>
-          )}
+          {/* Master Admin Header & Footer Templates Buttons */}
+          <div className="space-y-2">
+            {onOpenHeaderTemplates && (
+              <button
+                type="button"
+                onClick={onOpenHeaderTemplates}
+                className="w-full py-2 px-3 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Newspaper className="w-3.5 h-3.5" />
+                <span>हेडर डिज़ाइनर एवं टेम्पलेट्स</span>
+              </button>
+            )}
+            {onOpenFooterTemplates && (
+              <button
+                type="button"
+                onClick={onOpenFooterTemplates}
+                className="w-full py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>फुटर डिज़ाइनर एवं टेम्पलेट्स</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
     </aside>

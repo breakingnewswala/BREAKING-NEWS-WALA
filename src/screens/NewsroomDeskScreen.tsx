@@ -33,6 +33,11 @@ import {
   Layers,
   X,
   ExternalLink,
+  Globe,
+  Hash,
+  Tag,
+  Copy,
+  CheckCheck,
 } from 'lucide-react';
 import {
   ArticleItem,
@@ -43,6 +48,7 @@ import {
   ReporterProfile,
 } from '../types';
 import { BnwAiService } from '../services/aiService';
+import { apiClient } from '../services/apiClient';
 
 export interface NewsroomDeskScreenProps {
   pendingArticles: ArticleItem[];
@@ -51,11 +57,13 @@ export interface NewsroomDeskScreenProps {
   categories?: Array<string | { nameHi?: string; nameEn?: string; slug?: string }>;
   districts?: Array<string | { nameHi?: string; nameEn?: string; slug?: string }>;
   currentUser?: { id: string; name: string; role: string };
+  initialQueueTab?: QueueTab;
+  unifiedReviewMode?: boolean;
   onApproveAndPublish: (
     articleId: string,
     updatedTitle?: string,
     updatedContent?: string,
-    district?: string,
+    metadataOrDistrict?: string | Partial<ArticleDetail>,
     category?: string
   ) => void;
   onRequestRevision: (articleId: string, comments: string) => void;
@@ -112,6 +120,8 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   categories = ['मध्य प्रदेश', 'राजनीति', 'प्रशासन', 'अपराध', 'किसान व कृषि', 'शिक्षा व रोजगार', 'विकास', 'जनसमस्या'],
   districts = ['भोपाल', 'इंदौर', 'ग्वालियर', 'जबलपुर', 'उज्जैन', 'सागर', 'रीवा', 'सतना', 'छिंदवाड़ा', 'विदिशा', 'सीहोर', 'धार'],
   currentUser = { id: 'usr-desk-chief', name: 'मुख्य संपादक (Desk Editor)', role: 'CHIEF_EDITOR' },
+  initialQueueTab = 'ALL',
+  unifiedReviewMode = false,
   onApproveAndPublish,
   onRequestRevision,
   onRejectArticle,
@@ -149,7 +159,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   }, [pendingArticles, allArticles]);
 
   // Tab & Filters
-  const [activeQueueTab, setActiveQueueTab] = useState<QueueTab>('ALL');
+  const [activeQueueTab, setActiveQueueTab] = useState<QueueTab>(initialQueueTab);
   const [filterDistrict, setFilterDistrict] = useState<string>('ALL');
   const [filterCategory, setFilterCategory] = useState<string>('ALL');
   const [filterPriority, setFilterPriority] = useState<string>('ALL');
@@ -163,7 +173,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   
   // New Story Creation & Advanced Photo States
   const [isCreatingNew, setIsCreatingNew] = useState(false);
-  const [editedFeaturedImage, setEditedFeaturedImage] = useState('https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&auto=format&fit=crop&q=80');
+  const [editedFeaturedImage, setEditedFeaturedImage] = useState('');
   const [editedImageCaption, setEditedImageCaption] = useState('');
   const [editedImageCredit, setEditedImageCredit] = useState('');
   const [galleryImages, setGalleryImages] = useState<Array<{ id: string; url: string; caption: string; credit?: string }>>([]);
@@ -175,6 +185,11 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   const [editedOfficialStatement, setEditedOfficialStatement] = useState('');
   const [editedAuthorName, setEditedAuthorName] = useState(currentUser?.name || 'मुख्य संपादक');
   const [editedTags, setEditedTags] = useState('मध्य प्रदेश, ताज़ा खबर');
+  const [editedHashtags, setEditedHashtags] = useState('#BreakingNewsWala #MadhyaPradesh');
+  const [extractedSourcePhotos, setExtractedSourcePhotos] = useState<string[]>([]);
+  const [isFetchingSourcePhotos, setIsFetchingSourcePhotos] = useState(false);
+  const [showSourcePopup, setShowSourcePopup] = useState(false);
+  const [copiedSourceUrl, setCopiedSourceUrl] = useState(false);
   const featuredFileInputRef = useRef<HTMLInputElement>(null);
   const galleryFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -294,19 +309,46 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   // Sync edit form on selection change
   useEffect(() => {
     if (selectedArticle) {
-      setEditedTitle(selectedArticle.title || '');
-      setEditedSubheadline(selectedArticle.subheadline || '');
-      setEditedContent(selectedArticle.content || '');
-      setEditedDistrict(selectedArticle.districtName || normalizedDistricts[0] || 'भोपाल');
-      setEditedCategory(selectedArticle.categoryName || normalizedCategories[0] || 'मध्य प्रदेश');
-      setEditedSeoTitle(selectedArticle.seoTitle || selectedArticle.title || '');
-      setEditedSeoDesc(selectedArticle.seoDescription || '');
-      setEditedPriority(selectedArticle.priority || 'NORMAL');
-      setIsBreakingTag(Boolean(selectedArticle.isBreaking));
+      const detail = selectedArticle as ArticleDetail;
+      setEditedTitle(detail.title || '');
+      setEditedSubheadline(detail.subheadline || '');
+      setEditedContent(detail.content || '');
+      setEditedDistrict(detail.districtName || normalizedDistricts[0] || 'भोपाल');
+      setEditedCategory(detail.categoryName || normalizedCategories[0] || 'मध्य प्रदेश');
+      setEditedSeoTitle(detail.seoTitle || detail.title || '');
+      setEditedSeoDesc(detail.seoDescription || detail.summary || '');
+      setEditedPriority(detail.priority || 'NORMAL');
+      setIsBreakingTag(Boolean(detail.isBreaking));
+      setEditedFeaturedImage(detail.featuredImage || detail.imageUrl || '');
+      setEditedImageCaption(detail.imageCaption || '');
+      setEditedImageCredit(detail.imageCredit || detail.imageAttribution || '');
+      setGalleryImages(
+        Array.isArray(detail.galleryImages)
+          ? detail.galleryImages.map((g, i) => ({
+              id: g.id || `gal-${i}`,
+              url: g.url,
+              caption: g.caption || '',
+              credit: g.credit || '',
+            }))
+          : []
+      );
+      setEditedAuthorName(detail.authorName || currentUser?.name || 'मुख्य संपादक');
+      setEditedOfficialStatement(detail.officialStatement || '');
+      setEditedTags(
+        Array.isArray(detail.tags) && detail.tags.length > 0
+          ? detail.tags.join(', ')
+          : `${detail.districtName || 'मध्य प्रदेश'}, ${detail.categoryName || 'ताज़ा खबर'}`
+      );
+      const rawHashtags = Array.isArray(detail.hashtags) && detail.hashtags.length > 0
+        ? detail.hashtags
+        : [`#${(detail.districtName || 'MadhyaPradesh').replace(/\s+/g, '')}`, '#BreakingNewsWala'];
+      setEditedHashtags(rawHashtags.join(' '));
+      setExtractedSourcePhotos(Array.isArray(detail.extractedImages) ? detail.extractedImages : []);
       setIsEditing(false);
       setFactCheckResult(null);
+      setShowSourcePopup(false);
     }
-  }, [selectedArticle?.id, selectedArticle, normalizedDistricts, normalizedCategories]);
+  }, [selectedArticle?.id, normalizedDistricts, normalizedCategories]);
 
   // Handlers
   const handleStartNewArticle = () => {
@@ -568,25 +610,95 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     setDeskNotice({ type: 'success', text: 'संशोधन निर्देश संवाददाता को भेज दिए गए हैं।' });
   };
 
+  const handleFetchSourcePhotos = async (urlToScan?: string) => {
+    const targetUrl = urlToScan || selectedArticle?.sourceUrl || selectedArticle?.sourceFeedUrl;
+    if (!targetUrl) {
+      setDeskNotice({ type: 'error', text: 'इस खबर में कोई मूल वेबसाइट लिंक उपलब्ध नहीं है।' });
+      return;
+    }
+    setIsFetchingSourcePhotos(true);
+    try {
+      const res = await apiClient.rss.extractSourcePhotos(targetUrl);
+      const uniqueImgs = Array.from(new Set([...(res.images || []), ...extractedSourcePhotos]));
+      setExtractedSourcePhotos(uniqueImgs);
+      if (!isEditing) setIsEditing(true);
+      setDeskNotice({
+        type: 'success',
+        text: `मूल वेबसाइट से ${res.images?.length || 0} फ़ोटो प्राप्त हुए! अब नीचे से उन्हें मुख्य फ़ोटो या गैलरी में जोड़ें।`,
+      });
+    } catch (err: any) {
+      setDeskNotice({
+        type: 'error',
+        text: err.message || 'वेबसाइट से फ़ोटो लाने में त्रुटि हुई — आप ऊपर "वेबसाइट पर जाएं" से सीधे पृष्ठ खोल सकते हैं।',
+      });
+    } finally {
+      setIsFetchingSourcePhotos(false);
+    }
+  };
+
   const handlePublishClick = () => {
     if (!selectedArticle) return;
+
+    // Mandatory Editorial Cross-Check & Edit Gate before live website publication
+    if (!isEditing) {
+      setIsEditing(true);
+      setDeskNotice({
+        type: 'success',
+        text: 'प्रकाशन से पहले संपादकीय एडिट व क्रॉस-चेक मोड सक्रिय किया गया है! कृपया शीर्षक, टैग्स, #हैशटैग, फ़ोटो गैलरी और स्रोत वेबसाइट की जांच कर नीचे "क्रॉस-चेक पूर्ण — स्वीकृत कर लाइव प्रकाशित करें" पर क्लिक करें।',
+      });
+      return;
+    }
+
+    if (!editedTitle.trim() || !editedContent.trim()) {
+      setDeskNotice({ type: 'error', text: 'प्रकाशन से पहले शीर्षक और समाचार विवरण आवश्यक हैं।' });
+      return;
+    }
+
+    const parsedTags = editedTags
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    const parsedHashtags = editedHashtags
+      .split(/[\s,]+/)
+      .map((h) => h.trim())
+      .filter(Boolean)
+      .map((h) => (h.startsWith('#') ? h : `#${h}`));
+
+    const metadataPayload: Partial<ArticleDetail> = {
+      subheadline: editedSubheadline,
+      summary: editedSubheadline || editedContent.slice(0, 180),
+      districtName: editedDistrict,
+      categoryName: editedCategory,
+      featuredImage: editedFeaturedImage,
+      imageUrl: editedFeaturedImage,
+      imageCaption: editedImageCaption,
+      imageCredit: editedImageCredit,
+      galleryImages,
+      extractedImages: extractedSourcePhotos,
+      tags: parsedTags,
+      hashtags: parsedHashtags,
+      isBreaking: isBreakingTag,
+      priority: editedPriority,
+      officialStatement: editedOfficialStatement,
+      authorName: editedAuthorName,
+      sourceUrl: selectedArticle.sourceUrl,
+      sourceName: selectedArticle.sourceName,
+      seoTitle: editedSeoTitle,
+      seoDescription: editedSeoDesc,
+    };
+
     onApproveAndPublish(
       selectedArticle.id,
-      editedTitle,
-      editedContent,
-      editedDistrict,
-      editedCategory
+      editedTitle.trim(),
+      editedContent.trim(),
+      metadataPayload
     );
-    if (selectedArticle) {
-      (selectedArticle as any).featuredImage = editedFeaturedImage;
-      (selectedArticle as any).imageUrl = editedFeaturedImage;
-      (selectedArticle as any).imageCaption = editedImageCaption;
-      (selectedArticle as any).imageCredit = editedImageCredit;
-      (selectedArticle as any).galleryImages = galleryImages;
-      (selectedArticle as any).officialStatement = editedOfficialStatement;
-      (selectedArticle as any).authorName = editedAuthorName;
-    }
-    setDeskNotice({ type: 'success', text: 'स्टोरी सफलतापूर्वक लाइव प्रकाशित की गई।' });
+
+    setDeskNotice({
+      type: 'success',
+      text: '✅ क्रॉस-चेक पूर्ण! खबर सभी टैग्स, हैशटैग और फ़ोटो सहित Breaking News Wala के होम फ़ीड पर लाइव प्रकाशित कर दी गई है।',
+    });
     setIsEditing(false);
   };
 
@@ -674,10 +786,12 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base md:text-xl font-black tracking-tight font-serif text-white">
-                  केंद्रीय संपादकीय डेस्क (Chief Newsroom Desk)
+                  {unifiedReviewMode
+                    ? 'समीक्षा कतार व संपादकीय क्रॉस-चेक डेस्क (Unified Review Queue)'
+                    : 'केंद्रीय संपादकीय डेस्क (Chief Newsroom Desk)'}
                 </h1>
                 <span className="hidden sm:inline-block bg-red-600/80 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider">
-                  Live Newsroom
+                  {unifiedReviewMode ? 'Edit & Cross-Check Gate' : 'Live Newsroom'}
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-0.5">
@@ -1089,6 +1203,61 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                     </div>
                   </div>
 
+                  {/* TOP SOURCE WEBSITE POPUP BANNER (Quick Redirect + Extract More Photos) */}
+                  {!isCreatingNew && (selectedArticle?.sourceUrl || selectedArticle?.sourceFeedUrl) && (
+                    <div className="p-3.5 bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-900 text-white rounded-2xl border border-indigo-500/40 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-3">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span className="p-2 bg-indigo-500/20 border border-indigo-400/40 rounded-xl text-indigo-300 shrink-0 mt-0.5">
+                          <Globe className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 bg-emerald-500 text-slate-950 rounded-full">
+                              RSS / वेब स्रोत क्रॉस-चेक
+                            </span>
+                            <span className="text-xs font-bold text-indigo-200 truncate">
+                              {selectedArticle.sourceName || 'मूल समाचार वेबसाइट'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] font-mono text-slate-300 truncate mt-1">
+                            {selectedArticle.sourceUrl || selectedArticle.sourceFeedUrl}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setShowSourcePopup(true)}
+                          className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 text-amber-300" />
+                          <span>स्रोत पॉपअप</span>
+                        </button>
+
+                        <a
+                          href={selectedArticle.sourceUrl || selectedArticle.sourceFeedUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition-colors"
+                        >
+                          <Globe className="w-3.5 h-3.5" />
+                          <span>वेबसाइट पर जाएं ↗</span>
+                        </a>
+
+                        <button
+                          type="button"
+                          onClick={() => handleFetchSourcePhotos()}
+                          disabled={isFetchingSourcePhotos}
+                          className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${isFetchingSourcePhotos ? 'animate-spin' : ''}`} />
+                          <span>{isFetchingSourcePhotos ? 'फ़ोटो खोज रहे हैं...' : 'वेबसाइट से और फ़ोटो लाएं'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Headline & Subheadline (Display or Edit) */}
                   {(isEditing || isCreatingNew) ? (
                     <div className="space-y-3">
@@ -1305,6 +1474,53 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                             />
                           </div>
                         </div>
+
+                        {/* Extracted Photos from Original Website */}
+                        {extractedSourcePhotos.length > 0 && (
+                          <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2">
+                            <div className="flex items-center justify-between text-xs font-bold text-emerald-900">
+                              <span>🌐 मूल वेबसाइट से प्राप्त फ़ोटो ({extractedSourcePhotos.length}) — 1-क्लिक में चुनें:</span>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                              {extractedSourcePhotos.map((imgUrl, idx) => (
+                                <div key={`${imgUrl}-${idx}`} className="bg-white rounded-lg border border-emerald-200 overflow-hidden shadow-2xs flex flex-col">
+                                  <img src={imgUrl} alt={`स्रोत फ़ोटो ${idx + 1}`} className="w-full h-20 object-cover" />
+                                  <div className="p-1 flex items-center gap-1 bg-slate-50 border-t border-slate-100">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditedFeaturedImage(imgUrl);
+                                        setDeskNotice({ type: 'success', text: 'मूल वेबसाइट की फ़ोटो को मुख्य कवर फ़ोटो बनाया गया!' });
+                                      }}
+                                      className="flex-1 text-[10px] font-bold px-1.5 py-0.5 bg-red-600 text-white rounded hover:bg-red-700 cursor-pointer"
+                                    >
+                                      कवर बनाएं
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (!galleryImages.some((g) => g.url === imgUrl)) {
+                                          setGalleryImages((prev) => [
+                                            ...prev,
+                                            {
+                                              id: `src-gal-${Date.now()}-${idx}`,
+                                              url: imgUrl,
+                                              caption: selectedArticle?.sourceName || 'मूल वेबसाइट फ़ोटो',
+                                              credit: selectedArticle?.sourceName || 'वेब स्रोत',
+                                            },
+                                          ]);
+                                        }
+                                      }}
+                                      className="flex-1 text-[10px] font-bold px-1.5 py-0.5 bg-indigo-600 text-white rounded hover:bg-indigo-700 cursor-pointer"
+                                    >
+                                      + गैलरी
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       (editedFeaturedImage || selectedArticle?.featuredImage) && (
@@ -1474,9 +1690,53 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                         />
                       </div>
 
-                      {/* SEO Tags & Metadata */}
-                      <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                        <span className="text-xs font-bold text-slate-700 block">एसईओ मेटाडेटा (SEO Tags & Search Keywords):</span>
+                      {/* Tags, Hashtags & SEO Metadata */}
+                      <div className="p-3.5 bg-indigo-50/50 rounded-xl border border-indigo-200 space-y-2.5">
+                        <span className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+                          <Tag className="w-3.5 h-3.5 text-indigo-600" />
+                          <span>टैग्स, #हैशटैग और एसईओ मेटाडेटा (Tags, Hashtags & SEO):</span>
+                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                          <div>
+                            <label className="text-[11px] font-bold text-slate-700 block mb-0.5">समाचार टैग्स (Tags - कॉमा से अलग):</label>
+                            <input
+                              type="text"
+                              value={editedTags}
+                              onChange={(e) => setEditedTags(e.target.value)}
+                              placeholder="उदा. भोपाल, विकास कार्य, मध्य प्रदेश"
+                              className="w-full p-2 border border-indigo-300 rounded-lg bg-white text-xs font-medium"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1 mb-0.5">
+                              <Hash className="w-3 h-3 text-red-600" />
+                              <span>हैशटैग्स (#Hashtags - स्पेस से अलग):</span>
+                            </label>
+                            <input
+                              type="text"
+                              value={editedHashtags}
+                              onChange={(e) => setEditedHashtags(e.target.value)}
+                              placeholder="उदा. #MadhyaPradesh #BreakingNewsWala #MPNews"
+                              className="w-full p-2 border border-indigo-300 rounded-lg bg-white text-xs font-mono"
+                            />
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {['#BreakingNewsWala', '#MPNews', '#MadhyaPradesh', `#${(editedDistrict || 'Bhopal').replace(/\s+/g, '')}`].map((hTag) => (
+                                <button
+                                  key={hTag}
+                                  type="button"
+                                  onClick={() => {
+                                    if (!editedHashtags.includes(hTag)) {
+                                      setEditedHashtags((prev) => `${prev.trim()} ${hTag}`.trim());
+                                    }
+                                  }}
+                                  className="text-[10px] px-1.5 py-0.5 bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-700 rounded font-bold cursor-pointer"
+                                >
+                                  +{hTag}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                           <div>
                             <label className="text-[11px] text-slate-500">एसईओ टाइटल:</label>
@@ -1489,31 +1749,45 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                             />
                           </div>
                           <div>
-                            <label className="text-[11px] text-slate-500">सर्च कीवर्ड्स / टैग्स (कॉमा से अलग):</label>
+                            <label className="text-[11px] text-slate-500">मेटा विवरण (Meta Description):</label>
                             <input
                               type="text"
-                              value={editedTags}
-                              onChange={(e) => setEditedTags(e.target.value)}
-                              placeholder="उदा. भोपाल, सड़क हादसा, राहत कार्य"
+                              value={editedSeoDesc}
+                              onChange={(e) => setEditedSeoDesc(e.target.value)}
+                              placeholder="सोशल मीडिया शेयरिंग व गूगल सर्च परिणाम हेतु विवरण"
                               className="w-full p-1.5 border border-slate-300 rounded bg-white text-xs"
                             />
                           </div>
                         </div>
-                        <div>
-                          <label className="text-[11px] text-slate-500">मेटा विवरण (Meta Description):</label>
-                          <input
-                            type="text"
-                            value={editedSeoDesc}
-                            onChange={(e) => setEditedSeoDesc(e.target.value)}
-                            placeholder="सोशल मीडिया शेयरिंग व गूगल सर्च परिणाम हेतु 150 अक्षरों का विवरण"
-                            className="w-full p-1.5 border border-slate-300 rounded bg-white text-xs"
-                          />
-                        </div>
                       </div>
                     </div>
                   ) : (
-                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs md:text-sm text-slate-800 whitespace-pre-line leading-relaxed max-h-72 overflow-y-auto">
-                      {editedContent || selectedArticle?.content}
+                    <div className="space-y-3">
+                      <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs md:text-sm text-slate-800 whitespace-pre-line leading-relaxed max-h-72 overflow-y-auto">
+                        {editedContent || selectedArticle?.content}
+                      </div>
+
+                      {/* Tags & Hashtags Preview Chips */}
+                      <div className="flex flex-wrap items-center gap-1.5 px-1">
+                        {editedTags
+                          .split(',')
+                          .map((t) => t.trim())
+                          .filter(Boolean)
+                          .map((t, i) => (
+                            <span key={`tag-${i}`} className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 rounded text-[11px] font-semibold">
+                              🏷️ {t}
+                            </span>
+                          ))}
+                        {editedHashtags
+                          .split(/[\s,]+/)
+                          .map((h) => h.trim())
+                          .filter(Boolean)
+                          .map((h, i) => (
+                            <span key={`hash-${i}`} className="px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded text-[11px] font-bold">
+                              {h.startsWith('#') ? h : `#${h}`}
+                            </span>
+                          ))}
+                      </div>
                     </div>
                   )}
 
@@ -1673,11 +1947,13 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           <button
                             type="button"
                             onClick={handlePublishClick}
-                            className="flex items-center gap-1.5 px-5 py-2.5 bg-[#ED1727] hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors"
+                            className="flex items-center gap-1.5 px-5 py-2.5 bg-[#ED1727] hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer"
                           >
                             <CheckCircle className="w-4 h-4" />
                             <span>
-                              {isEditing ? 'परिवर्तन सहेजें व लाइव प्रकाशित करें' : 'स्वीकृत करें व लाइव प्रकाशित करें'}
+                              {isEditing
+                                ? 'क्रॉस-चेक पूर्ण — स्वीकृत कर लाइव प्रकाशित करें'
+                                : 'संपादित व क्रॉस-चेक करके लाइव प्रकाशित करें →'}
                             </span>
                           </button>
                         </div>
@@ -2306,6 +2582,132 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
               >
                 गैलरी में जोड़ें
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Source Website Cross-Check & Photo Extractor Popup Modal */}
+      {showSourcePopup && selectedArticle && (selectedArticle.sourceUrl || selectedArticle.sourceFeedUrl) && (
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-5 md:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <span className="p-2 bg-indigo-100 text-indigo-700 rounded-xl">
+                  <Globe className="w-5 h-5" />
+                </span>
+                <div>
+                  <h3 className="font-black text-slate-900 text-base">मूल समाचार वेबसाइट पॉपअप (Source Cross-Check)</h3>
+                  <p className="text-xs text-slate-500">
+                    {selectedArticle.sourceName || 'RSS / बाह्य समाचार स्रोत'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSourcePopup(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+              <label className="text-[11px] font-bold text-slate-600 block">स्रोत वेबसाइट URL (जिस वेबसाइट से यह खबर आई है):</label>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={selectedArticle.sourceUrl || selectedArticle.sourceFeedUrl || ''}
+                  className="flex-1 p-2 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-800"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(selectedArticle.sourceUrl || selectedArticle.sourceFeedUrl || '');
+                    setCopiedSourceUrl(true);
+                    setTimeout(() => setCopiedSourceUrl(false), 2000);
+                  }}
+                  className="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  {copiedSourceUrl ? <CheckCheck className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedSourceUrl ? 'कॉपी हुआ' : 'लिंक कॉपी'}</span>
+                </button>
+                <a
+                  href={selectedArticle.sourceUrl || selectedArticle.sourceFeedUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 bg-[#ED1727] hover:bg-red-700 text-white rounded-lg text-xs font-black flex items-center gap-1.5 shadow-sm"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>सीधे वेबसाइट पर जाएं ↗</span>
+                </a>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-slate-800">
+                  उस वेबसाइट पर उपलब्ध समाचार फ़ोटो ({extractedSourcePhotos.length}):
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => handleFetchSourcePhotos()}
+                  disabled={isFetchingSourcePhotos}
+                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isFetchingSourcePhotos ? 'animate-spin' : ''}`} />
+                  <span>{isFetchingSourcePhotos ? 'स्कैन जारी...' : 'वेबसाइट से ताज़ा फ़ोटो स्कैन करें'}</span>
+                </button>
+              </div>
+
+              {extractedSourcePhotos.length === 0 ? (
+                <div className="p-6 bg-slate-50 border border-dashed border-slate-300 rounded-xl text-center text-xs text-slate-500">
+                  ऊपर "वेबसाइट से ताज़ा फ़ोटो स्कैन करें" दबाएं या "सीधे वेबसाइट पर जाएं ↗" से मूल पेज पर फ़ोटो देखें।
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-72 overflow-y-auto pr-1">
+                  {extractedSourcePhotos.map((imgUrl, idx) => (
+                    <div key={`pop-img-${idx}`} className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-2xs flex flex-col">
+                      <img src={imgUrl} alt={`स्रोत फ़ोटो ${idx + 1}`} className="w-full h-28 object-cover" />
+                      <div className="p-1.5 flex items-center gap-1 bg-slate-50 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditedFeaturedImage(imgUrl);
+                            if (!isEditing) setIsEditing(true);
+                            setShowSourcePopup(false);
+                            setDeskNotice({ type: 'success', text: 'स्रोत वेबसाइट से मुख्य कवर फ़ोटो सेट हो गई!' });
+                          }}
+                          className="flex-1 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-[10px] font-bold cursor-pointer"
+                        >
+                          कवर फ़ोटो चुनें
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!galleryImages.some((g) => g.url === imgUrl)) {
+                              setGalleryImages((prev) => [
+                                ...prev,
+                                {
+                                  id: `pop-gal-${Date.now()}-${idx}`,
+                                  url: imgUrl,
+                                  caption: selectedArticle.sourceName || 'स्रोत फ़ोटो',
+                                  credit: selectedArticle.sourceName || 'मूल वेबसाइट',
+                                },
+                              ]);
+                            }
+                            if (!isEditing) setIsEditing(true);
+                          }}
+                          className="flex-1 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-bold cursor-pointer"
+                        >
+                          + गैलरी
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>

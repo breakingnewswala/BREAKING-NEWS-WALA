@@ -158,7 +158,7 @@ export const EpaperScreen: React.FC<EpaperScreenProps> = ({
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       {/* Top Navigation Bar */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
+      <header className="bg-white border-b border-slate-200 sticky top-[56px] z-30 shadow-2xs">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between">
           {/* Left: Brand & Title */}
           <div className="flex items-center gap-3">

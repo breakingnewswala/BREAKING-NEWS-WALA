@@ -354,7 +354,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 >
                   <div className="relative aspect-video sm:aspect-21/9 w-full overflow-hidden">
                     <img
-                      src={leadStory.featuredImage || 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&auto=format&fit=crop&q=80'}
+                      src={leadStory.featuredImage || leadStory.imageUrl || 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&auto=format&fit=crop&q=80'}
                       alt={leadStory.title}
                       className="w-full h-full object-cover group-hover:scale-102 transition duration-500"
                     />

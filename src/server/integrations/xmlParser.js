@@ -92,26 +92,23 @@ export class SafeXmlParser {
       const rawLink = this.extractTagContent(itemXml, 'link') || '';
       const link = this.cleanUrl(rawLink);
       const guid = this.extractTagContent(itemXml, 'guid') || link || title;
-      const rawDescription = this.extractTagContent(itemXml, 'description') || '';
+      const rawContentEncoded = this.extractTagContent(itemXml, 'content:encoded') || '';
+      const rawDescription = this.extractTagContent(itemXml, 'description') || rawContentEncoded || '';
+      const fullRawBody = rawContentEncoded && rawContentEncoded.length > rawDescription.length ? rawContentEncoded : rawDescription;
       const description = this.htmlToPlainText(rawDescription);
       const author = this.extractTagContent(itemXml, 'author') || this.extractTagContent(itemXml, 'dc:creator') || '';
       const pubDate = this.extractTagContent(itemXml, 'pubDate') || this.extractTagContent(itemXml, 'dc:date');
       const categories = this.extractAllTagContents(itemXml, 'category');
 
-      // Media enclosures
-      const mediaUrls = [];
-      const enclosureRegex = /<enclosure[^>]+url=["']([^"']+)["']/gi;
-      let encMatch;
-      while ((encMatch = enclosureRegex.exec(itemXml)) !== null) {
-        mediaUrls.push(encMatch[1]);
-      }
+      const mediaUrls = this.extractMediaUrls(itemXml, `${rawDescription}\n${rawContentEncoded}`);
 
       items.push({
         guid,
         title,
         link,
         description,
-        content: this.sanitizeHtml(rawDescription),
+        content: this.sanitizeHtml(fullRawBody),
+        plainContent: this.htmlToPlainText(fullRawBody),
         author,
         publishedAt: pubDate ? new Date(pubDate).toISOString() : new Date().toISOString(),
         categories,
@@ -150,16 +147,19 @@ export class SafeXmlParser {
       const author = authorMatch ? authorMatch[1].trim() : '';
       const published = this.extractTagContent(entryXml, 'published') || this.extractTagContent(entryXml, 'updated');
 
+      const mediaUrls = this.extractMediaUrls(entryXml, rawSummary);
+
       items.push({
         guid: id,
         title,
         link,
         description: summary,
         content: this.sanitizeHtml(rawSummary),
+        plainContent: summary,
         author,
         publishedAt: published ? new Date(published).toISOString() : new Date().toISOString(),
-        categories: [],
-        mediaUrls: [],
+        categories: this.extractAllTagContents(entryXml, 'category'),
+        mediaUrls,
       });
     }
 
@@ -190,6 +190,42 @@ export class SafeXmlParser {
       if (val) results.push(val);
     }
     return results;
+  }
+
+  static extractMediaUrls(xmlSnippet, htmlBody = '') {
+    const urls = [];
+    const seen = new Set();
+    const pushUrl = (raw) => {
+      if (!raw) return;
+      const cleaned = this.cleanUrl(raw);
+      if (!cleaned.startsWith('http://') && !cleaned.startsWith('https://')) return;
+      const lower = cleaned.toLowerCase();
+      if (lower.includes('pixel.') || lower.includes('1x1') || lower.endsWith('.svg')) return;
+      if (!seen.has(cleaned)) {
+        seen.add(cleaned);
+        urls.push(cleaned);
+      }
+    };
+
+    const attrPatterns = [
+      /<enclosure[^>]+url=["']([^"']+)["']/gi,
+      /<media:content[^>]+url=["']([^"']+)["']/gi,
+      /<media:thumbnail[^>]+url=["']([^"']+)["']/gi,
+      /<itunes:image[^>]+href=["']([^"']+)["']/gi,
+    ];
+    for (const pattern of attrPatterns) {
+      let m;
+      while ((m = pattern.exec(xmlSnippet || '')) !== null) {
+        pushUrl(m[1]);
+      }
+    }
+
+    const imgRegex = /<img[^>]+(?:src|data-src)=["']([^"']+)["']/gi;
+    let imgMatch;
+    while ((imgMatch = imgRegex.exec(htmlBody || '')) !== null) {
+      pushUrl(imgMatch[1]);
+    }
+    return urls;
   }
 
   static cleanUrl(url) {

@@ -57,6 +57,7 @@ export interface EpaperDesignerHeaderProps {
   onModeChange?: (mode: 'AUTO' | 'ASSISTED' | 'MANUAL') => void;
   onSectionChange?: (section: string) => void;
   onOpenHeaderTemplates?: () => void;
+  onOpenFooterTemplates?: () => void;
   onOpenCoverImport?: () => void;
   onOpenAiAssistant?: () => void;
   onAddPrimitive?: (type: EpaperElementType) => void;
@@ -578,6 +579,16 @@ export const EpaperDesignerHeader: React.FC<EpaperDesignerHeaderProps> = ({
                     <Layout className="w-3.5 h-3.5 text-emerald-400" />
                     <span>विज्ञापन बॉक्स (ASCI Ad)</span>
                   </button>
+                  <button
+                    onClick={() => {
+                      onAddPrimitive?.('FOOTER');
+                      setShowShapeMenu(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200 font-bold flex items-center gap-2"
+                  >
+                    <Layout className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>कस्टम फुटर बॉक्स (Footer)</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -635,15 +646,15 @@ export const EpaperDesignerHeader: React.FC<EpaperDesignerHeaderProps> = ({
             </button>
           </div>
 
-          {/* Master Admin Header Template Manager Action (Part 4) */}
+          {/* Master Admin Header & Footer Designer Action (Part 4) */}
           {onOpenHeaderTemplates && (
             <button
               onClick={onOpenHeaderTemplates}
               className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 hover:text-purple-200 border border-purple-800/60 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-              title="मास्टर एडमिन हेडर डिज़ाइनर व टेम्पलेट प्रबंधक (Header Templates)"
+              title="हेडर एवं फुटर डिज़ाइनर व टेम्पलेट स्टूडियो (Header & Footer Studio)"
             >
               <Layout className="w-3.5 h-3.5 text-purple-400" />
-              <span className="hidden sm:inline">हेडर डिज़ाइनर</span>
+              <span className="hidden sm:inline">हेडर / फुटर स्टूडियो</span>
             </button>
           )}
 
@@ -671,16 +682,16 @@ export const EpaperDesignerHeader: React.FC<EpaperDesignerHeaderProps> = ({
             </button>
           )}
 
-          {/* Auto Arrange Button (Auto Mode) */}
-          {designerMode === 'AUTO' && onAutoArrange && (
+          {/* Auto Arrange Button (Always available across Auto/Assisted/Manual modes) */}
+          {onAutoArrange && (
             <button
               onClick={onAutoArrange}
               disabled={isAutoArranging}
               className="px-3 py-1.5 rounded-lg border border-amber-500/50 bg-amber-900/60 hover:bg-amber-800 text-amber-200 text-xs font-bold transition-all shadow-xs disabled:opacity-50 cursor-pointer flex items-center gap-1"
-              title="एलिमेंट्स को 8-कॉलम ब्रॉडशीट ग्रिड में व्यवस्थित करें"
+              title="सभी एलिमेंट्स को 8-कॉलम ब्रॉडशीट ग्रिड में स्वतः एडजस्ट करें (Auto-Adjust Layout)"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span>{isAutoArranging ? 'लेआउट...' : 'ऑटो लेआउट'}</span>
+              <span>{isAutoArranging ? 'एडजस्टिंग...' : 'ऑटो एडजस्ट'}</span>
             </button>
           )}
         </div>

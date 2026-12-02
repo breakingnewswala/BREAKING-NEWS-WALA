@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Rss,
   Plus,
@@ -22,8 +22,9 @@ import {
   Edit3,
   Radio,
   FileText,
+  Hash,
 } from 'lucide-react';
-import { ArticleDetail, DistrictItem, CategoryItem } from '../../types';
+import { ArticleDetail, DistrictItem, CategoryItem, RssSourceItem, ImportedRssItemDto } from '../../types';
 import { apiClient } from '../../services/apiClient';
 
 export interface RssFeedConfig {
@@ -31,6 +32,7 @@ export interface RssFeedConfig {
   name: string;
   url: string;
   publisher: string;
+  publisherWebsite?: string;
   targetState: string;
   targetDistrict: string;
   targetCategory: string;
@@ -42,196 +44,138 @@ export interface RssFeedConfig {
 export interface RssManagementDeskProps {
   districts: DistrictItem[];
   categories: CategoryItem[];
-  onAddPendingArticle: (article: ArticleDetail) => void;
+  onAddPendingArticle: (article: Partial<ArticleDetail>) => Promise<void> | void;
   onPublishArticle?: (article: Partial<ArticleDetail>) => Promise<void> | void;
   onNavigateToReviewQueue: () => void;
 }
 
-const DEFAULT_MP_FEEDS: RssFeedConfig[] = [
-  {
-    id: 'feed-pti-mp',
-    name: 'पीटीआई भाषा (मध्य प्रदेश राज्य ब्यूरो)',
-    url: 'https://feeds.pti.in/hindi/national.xml',
-    publisher: 'प्रेस ट्रस्ट ऑफ इंडिया (भाषा)',
-    targetState: 'मध्य प्रदेश',
-    targetDistrict: 'पूरा मध्य प्रदेश',
-    targetCategory: 'विकास व इंफ्रा',
-    isActive: true,
-    lastSyncAt: 'आज, 11:30 AM',
-    totalConverted: 14,
-  },
-  {
-    id: 'feed-bhopal-wire',
-    name: 'भोपाल मेट्रो व नगरीय विकास वायर',
-    url: 'https://rss.bhaskar.com/mp/bhopal',
-    publisher: 'भोपाल ब्यूरो वायर',
-    targetState: 'मध्य प्रदेश',
-    targetDistrict: 'भोपाल',
-    targetCategory: 'शासन-प्रशासन',
-    isActive: true,
-    lastSyncAt: 'आज, 10:15 AM',
-    totalConverted: 9,
-  },
-  {
-    id: 'feed-indore-com',
-    name: 'इंदौर-उज्जैन आर्थिक गलियारा फ़ीड',
-    url: 'https://www.naidunia.com/rss/madhya-pradesh/indore.xml',
-    publisher: 'मालवा समाचार एजेंसी',
-    targetState: 'मध्य प्रदेश',
-    targetDistrict: 'इंदौर',
-    targetCategory: 'व्यापार व मंडी',
-    isActive: true,
-    lastSyncAt: 'आज, 09:45 AM',
-    totalConverted: 12,
-  },
-  {
-    id: 'feed-gwalior-chambal',
-    name: 'ग्वालियर-चंबल आंचलिक बुलेटिन',
-    url: 'https://www.patrika.com/rss/gwalior-news.xml',
-    publisher: 'चंबल संवाद समिति',
-    targetState: 'मध्य प्रदेश',
-    targetDistrict: 'ग्वालियर',
-    targetCategory: 'अपराध व सुरक्षा',
-    isActive: true,
-    lastSyncAt: 'कल, 06:20 PM',
-    totalConverted: 7,
-  },
-];
+type WireDraftArticle = ArticleDetail & {
+  rssItemId?: string;
+};
 
-// Curated live mock wire items ready for instant AI transformation
-const WIRE_FEED_ITEMS = [
-  {
-    rawTitle: 'मध्य प्रदेश में गेहूं व चना उपार्जन के लिए 55 जिलों में ई-उपार्जन पोर्टल पर रिकॉर्ड 35 लाख किसानों का पंजीयन',
-    rawSummary: 'खाद्य एवं नागरिक आपूर्ति विभाग ने जारी किए दिशा-निर्देश। प्रदेश के 35 लाख से अधिक किसानों को न्यूनतम समर्थन मूल्य का सीधा लाभ मिलेगा।',
-    rawContent: 'भोपाल: मध्य प्रदेश शासन के खाद्य, नागरिक आपूर्ति एवं उपभोक्ता संरक्षण विभाग ने रबी विपणन वर्ष 2026-27 के अंतर्गत समर्थन मूल्य पर गेहूं और चना उपार्जन के लिए ई-उपार्जन पोर्टल पर पंजीयन की अंतिम तिथि तक 35 लाख 42 हजार किसानों का डेटाबेस सत्यापित कर लिया है। अधिकारियों के अनुसार भोपाल, सीहोर, होशंगाबाद और विदिशा संभागों में सबसे अधिक पंजीयन दर्ज किए गए हैं। उपार्जन केंद्रों पर बायोमेट्रिक सत्यापन और आधार-लिंक्ड बैंक खातों में 48 घंटे के भीतर डीबीटी भुगतान की पुख्ता व्यवस्था की गई है।',
-    imageUrl: 'https://images.unsplash.com/photo-1574943320219-553eb213f72d?w=800&auto=format&fit=crop&q=80',
-    feedId: 'feed-pti-mp',
-  },
-  {
-    rawTitle: 'रीवा अल्ट्रा मेगा सोलर प्लांट ने छुआ 750 मेगावाट उत्पादन का ऐतिहासिक रिकॉर्ड',
-    rawSummary: 'दिल्ली मेट्रो और एमपी पावर मैनेजमेंट कंपनी को मिल रही निरंतर हरित ऊर्जा, कार्बन उत्सर्जन में भारी कमी दर्ज।',
-    rawContent: 'रीवा: एशिया के सबसे बड़े एकल-साइट सौर ऊर्जा संयंत्रों में शुमार रीवा अल्ट्रा मेगा सोलर पार्क (750 मेगावाट क्षमता) ने चालू तिमाही में 98.4% ग्रिड उपलब्धता के साथ रिकॉर्ड विद्युत उत्पादन दर्ज किया है। नवीकरणीय ऊर्जा विभाग के मुख्य अभियंता ने बताया कि रीवा परियोजना से उत्पादित बिजली का 24 प्रतिशत हिस्सा दिल्ली मेट्रो रेल कॉर्पोरेशन (DMRC) को और शेष 76 प्रतिशत हिस्सा मध्य प्रदेश पावर मैनेजमेंट कंपनी को बिना किसी बाधा के दिया जा रहा है।',
-    imageUrl: 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=800&auto=format&fit=crop&q=80',
-    feedId: 'feed-pti-mp',
-  },
-  {
-    rawTitle: 'इंदौर मेट्रो: सुपर कॉरिडोर से गांधी नगर स्टेशन तक 5.9 किमी लाइन पर हाई स्पीड ट्रायल सफल',
-    rawSummary: 'एमपी मेट्रो रेल कॉर्पोरेशन ने सुरक्षा मानकों की समीक्षा की, कमिश्नर ऑफ मेट्रो रेलवे सेफ्टी (CMRS) निरीक्षण इसी माह।',
-    rawContent: 'इंदौर: मध्य प्रदेश मेट्रो रेल कॉर्पोरेशन लिमिटेड (MPMRCL) ने इंदौर मेट्रो के प्राथमिक खंड (सुपर कॉरिडोर स्टेशन 3 से गांधी नगर स्टेशन) पर 85 किमी प्रति घंटे की रफ्तार से अत्याधुनिक 3-कोच ट्रेन सेट का सफल हाई-स्पीड डायनेमिक परीक्षण पूरा कर लिया है। मुख्य सुरक्षा अधिकारी के अनुसार ट्रेन नियंत्रण और स्वचालित सिग्नलिंग सिस्टम पूरी तरह त्रुटिरहित पाया गया। शीघ्र ही सीएमआरएस सुरक्षा प्रमाणन प्राप्त कर वाणिज्यिक परिचालन शुरू किया जाएगा।',
-    imageUrl: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=800&auto=format&fit=crop&q=80',
-    feedId: 'feed-indore-com',
-  },
-  {
-    rawTitle: 'उज्जैन महाकाल महालोक में AI क्राउड मैनेजमेंट सिस्टम लागू, 15 मिनट में सुगम दर्शन',
-    rawSummary: 'फेस रिकग्निशन और ऑटोमैटिक हेडकाउंटिंग कैमरों से भीड़ पर 24 घंटे नज़र। सुरक्षा और स्वास्थ्य आपात सेवा केंद्र तैयार।',
-    rawContent: 'उज्जैन: श्री महाकालेश्वर मंदिर प्रबंध समिति ने महाकाल महालोक और गर्भगृह परिसर में आर्टिफिशियल इंटेलिजेंस आधारित स्मार्ट क्राउड कंट्रोल प्रणाली का शुभारंभ किया है। इस प्रणाली के तहत 120 उच्च-रिजॉल्यूशन 4K कैमरे प्रवेश द्वारों, नंदी हॉल और मानसरोवर कॉरिडोर में प्रति मिनट आने-जाने वाले श्रद्धालुओं की रीयल-टाइम गिनती करेंगे। भीड़ घनत्व बढ़ते ही स्वचालित बैरिकेडिंग और वैकल्पिक एग्जिट गेट खुल जाएंगे जिससे दर्शन अवधि केवल 15 से 20 मिनट रह जाएगी।',
-    imageUrl: 'https://images.unsplash.com/photo-1609766857041-ed402ea8069a?w=800&auto=format&fit=crop&q=80',
-    feedId: 'feed-indore-com',
-  },
-  {
-    rawTitle: 'ग्वालियर संभाग में 12 हजार करोड़ के 4 बड़े औद्योगिक निवेश स्वीकृत, 25 हजार युवाओं को रोजगार',
-    rawSummary: 'मप्र इंडस्ट्रियल डेवलपमेंट कॉर्पोरेशन ने सीतापुर और बानमोर में भूमि आवंटन पत्र जारी किए।',
-    rawContent: 'ग्वालियर: चंबल और ग्वालियर अंचल में औद्योगिक क्रांति को गति देने के लिए मध्य प्रदेश राज्य औद्योगिक विकास निगम ने सीतापुर (मुरैना) और बानमोर औद्योगिक क्षेत्रों में इलेक्ट्रॉनिक विनिर्माण और टेक्सटाइल पार्क हेतु 12,000 करोड़ रुपये के निवेश प्रस्तावों को अंतिम स्वीकृति प्रदान की है। इस परियोजना से प्रत्यक्ष और अप्रत्यक्ष रूप से लगभग 25,000 स्थानीय युवाओं को रोजगार प्राप्त होगा।',
-    imageUrl: 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=800&auto=format&fit=crop&q=80',
-    feedId: 'feed-gwalior-chambal',
-  },
-];
+const mapSourceToConfig = (src: RssSourceItem): RssFeedConfig => ({
+  id: src.id,
+  name: src.name,
+  url: src.feedUrl,
+  publisher: src.publisherName || src.name,
+  publisherWebsite: src.publisherWebsite,
+  targetState: 'मध्य प्रदेश',
+  targetDistrict: src.geographicCoverage || 'भोपाल',
+  targetCategory: src.sourceCategory || 'मध्य प्रदेश',
+  isActive: src.status === 'active' && Boolean(src.isAuthorized),
+  lastSyncAt: src.lastSuccessfulFetch
+    ? new Date(src.lastSuccessfulFetch).toLocaleTimeString('hi-IN', { hour: '2-digit', minute: '2-digit' })
+    : 'अपेक्षित',
+  totalConverted: src.duplicateCount || 0,
+});
+
+const mapImportedItemToDraft = (item: ImportedRssItemDto): WireDraftArticle => {
+  const mediaUrls = Array.isArray(item.mediaUrls) ? item.mediaUrls : [];
+  const primaryImg = mediaUrls[0] || '';
+  return {
+    id: `rss-wire-${item.id}`,
+    rssItemId: item.id,
+    slug: `rss-wire-${item.id}`,
+    title: item.originalTitle || 'अनाम RSS समाचार',
+    subheadline: (item.originalSummary || '').slice(0, 160),
+    summary: item.originalSummary || '',
+    content: item.originalContent || item.originalSummary || '',
+    authorName: item.author || item.sourceAttribution || item.sourceName || 'RSS संवाद डेस्क',
+    authorRole: 'वायर संवाद एजेंसी',
+    districtId: 'dist-bhopal',
+    districtName: item.geographicCoverage || 'भोपाल',
+    categoryId: 'cat-mp',
+    categoryName: (item.categories && item.categories[0]) || 'मध्य प्रदेश',
+    imageUrl: primaryImg,
+    featuredImage: primaryImg,
+    imageCaption: item.sourceName ? `${item.sourceName} से प्राप्त समाचार` : 'RSS स्रोत चित्र',
+    imageCredit: item.sourceAttribution || item.sourceName || '',
+    galleryImages: mediaUrls.slice(1, 5).map((url, idx) => ({
+      id: `rss-gal-${item.id}-${idx}`,
+      url,
+      caption: item.originalTitle?.slice(0, 60) || 'स्रोत फोटो',
+      credit: item.sourceAttribution || item.sourceName,
+    })),
+    extractedImages: mediaUrls,
+    sourceUrl: item.originalUrl,
+    sourceName: item.sourceName || item.sourceAttribution,
+    status: 'DRAFT',
+    priority: 'NORMAL',
+    isBreaking: false,
+    publishedAt: item.publishedAt || item.importedAt,
+    createdAt: item.importedAt || new Date().toISOString(),
+    viewCount: 0,
+    shareCount: 0,
+    factChecked: false,
+    tags: Array.isArray(item.categories) && item.categories.length > 0 ? item.categories : ['मध्य प्रदेश', 'वायर न्यूज़'],
+    hashtags: [],
+  };
+};
 
 export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
   districts,
   categories,
   onAddPendingArticle,
-  onPublishArticle,
   onNavigateToReviewQueue,
 }) => {
-  const [feeds, setFeeds] = useState<RssFeedConfig[]>(() => {
-    try {
-      const saved = localStorage.getItem('bnw_admin_rss_feeds');
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // ignore
-    }
-    return DEFAULT_MP_FEEDS;
-  });
-
+  const [feeds, setFeeds] = useState<RssFeedConfig[]>([]);
+  const [isLoadingFeeds, setIsLoadingFeeds] = useState(true);
   const [showAddFeedModal, setShowAddFeedModal] = useState(false);
   const [newFeedName, setNewFeedName] = useState('');
   const [newFeedUrl, setNewFeedUrl] = useState('');
   const [newFeedPublisher, setNewFeedPublisher] = useState('');
   const [newFeedDistrict, setNewFeedDistrict] = useState('भोपाल');
-  const [newFeedCategory, setNewFeedCategory] = useState('विकास व इंफ्रा');
+  const [newFeedCategory, setNewFeedCategory] = useState('मध्य प्रदेश');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [syncingFeedId, setSyncingFeedId] = useState<string | null>(null);
   const [conversionStatus, setConversionStatus] = useState<string | null>(null);
   const [convertedCount, setConvertedCount] = useState<number>(0);
 
   // URL to RSS Converter state
   const [converterUrl, setConverterUrl] = useState('');
   const [converterDistrict, setConverterDistrict] = useState('भोपाल');
-  const [converterCategory, setConverterCategory] = useState('विकास व इंफ्रा');
+  const [converterCategory, setConverterCategory] = useState('मध्य प्रदेश');
   const [isConverting, setIsConverting] = useState(false);
   const [converterError, setConverterError] = useState<string | null>(null);
   const [convertedResult, setConvertedResult] = useState<{
+    originalUrl: string;
     feedUrl: string;
     title: string;
     publisher: string;
-    articles?: any[];
+    articles: any[];
+    extractedImages: string[];
   } | null>(null);
 
-  // Website-format Wire Drafts state
-  const [draftArticles, setDraftArticles] = useState<ArticleDetail[]>(() => {
-    try {
-      const saved = localStorage.getItem('bnw_admin_wire_drafts');
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // ignore
-    }
-    return WIRE_FEED_ITEMS.slice(0, 3).map((w, idx) => ({
-      id: `wire-draft-${idx + 1}`,
-      slug: `wire-draft-${idx + 1}`,
-      title: w.rawTitle,
-      subheadline: w.rawSummary,
-      summary: w.rawSummary,
-      content: `${w.rawContent}\n\n[INLINE_IMAGE:https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=800&auto=format&fit=crop&q=80|क्षेत्रीय विकास व जमीनी रिपोर्ट]\n\nसंबंधित अधिकारियों के अनुसार इस योजना के लागू होने से समूचे मध्य प्रदेश के नागरिकों और किसानों को प्रत्यक्ष लाभ मिलेगा। जिला प्रशासन ने सभी संबंधित विभागों को समयबद्ध निष्पादन के कड़े निर्देश दिए हैं।`,
-      authorName: 'वायर संवाद डेस्क',
-      authorRole: 'ब्यूरो रिपोर्टर',
-      districtId: `dist-${idx === 1 ? 'rewa' : idx === 2 ? 'indore' : 'bhopal'}`,
-      districtName: idx === 1 ? 'रीवा' : idx === 2 ? 'इंदौर' : 'भोपाल',
-      categoryId: 'cat-development',
-      categoryName: 'विकास व इंफ्रा',
-      imageUrl: w.imageUrl,
-      imageCaption: 'वायर फ़ीड से प्राप्त सत्यापित छायाचित्र',
-      status: 'DRAFT',
-      priority: idx === 0 ? 'BREAKING' : 'NORMAL',
-      isBreaking: idx === 0,
-      publishedAt: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
-      viewCount: 0,
-      shareCount: 0,
-      factChecked: true,
-      tags: ['मध्य प्रदेश', 'विकास', 'सरकारी योजना', 'वायर रिपोर्ट'],
-    }));
-  });
+  // Real Synced RSS & URL-Converted Wire Articles (No hardcoded fake mocks)
+  const [draftArticles, setDraftArticles] = useState<WireDraftArticle[]>([]);
+  const [sendingId, setSendingId] = useState<string | null>(null);
+  const [editingArticle, setEditingArticle] = useState<WireDraftArticle | null>(null);
 
-  const [publishingId, setPublishingId] = useState<string | null>(null);
-  const [editingArticle, setEditingArticle] = useState<ArticleDetail | null>(null);
-
-  const saveFeeds = (updated: RssFeedConfig[]) => {
-    setFeeds(updated);
+  const loadBackendRssData = async () => {
+    setIsLoadingFeeds(true);
     try {
-      localStorage.setItem('bnw_admin_rss_feeds', JSON.stringify(updated));
+      const [sourcesRes, itemsRes] = await Promise.all([
+        apiClient.rss.listSources(),
+        apiClient.rss.listItems({ status: 'PENDING_REVIEW', limit: 60 }),
+      ]);
+      setFeeds((sourcesRes.items || []).map(mapSourceToConfig));
+
+      const importedDrafts = (itemsRes.items || []).map(mapImportedItemToDraft);
+      setDraftArticles((prev) => {
+        const localUrlDrafts = prev.filter((p) => !p.rssItemId);
+        const existingIds = new Set(importedDrafts.map((i) => i.rssItemId));
+        return [...localUrlDrafts.filter((l) => !existingIds.has(l.id)), ...importedDrafts];
+      });
     } catch {
-      // ignore
+      // Non-fatal UI fallback
+    } finally {
+      setIsLoadingFeeds(false);
     }
   };
 
-  const saveDrafts = (updated: ArticleDetail[]) => {
-    setDraftArticles(updated);
-    try {
-      localStorage.setItem('bnw_admin_wire_drafts', JSON.stringify(updated));
-    } catch {
-      // ignore
-    }
-  };
+  useEffect(() => {
+    loadBackendRssData();
+  }, []);
 
   const handleConvertUrlToRss = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -248,14 +192,25 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
         category: converterCategory,
       });
 
+      const resolvedArticles =
+        Array.isArray(res.articles) && res.articles.length > 0
+          ? res.articles
+          : res.convertedArticle
+          ? [res.convertedArticle]
+          : [];
+
       const result = {
-        feedUrl: res.feedUrl || res.rssUrl || converterUrl.trim(),
-        title: res.title || `${converterDistrict} विशेष समाचार वायर`,
-        publisher: res.publisher || 'क्षेत्रीय संवाद एजेंसी',
-        articles: res.articles || [],
+        originalUrl: res.originalUrl || converterUrl.trim(),
+        feedUrl: res.feedUrl || res.convertedFeedUrl || converterUrl.trim(),
+        title: res.title || `${converterDistrict} लाइव न्यूज़ फ़ीड`,
+        publisher: res.publisher || new URL(converterUrl.trim()).hostname,
+        articles: resolvedArticles,
+        extractedImages: Array.isArray(res.extractedImages) ? res.extractedImages : [],
       };
       setConvertedResult(result);
-      setConversionStatus(`URL सफलतापूर्वक RSS फ़ीड में परिवर्तित हो गया! अब आप इसे फ़ीड्स में सुरक्षित कर सकते हैं या सीधे आलेख ड्राफ्ट बना सकते हैं।`);
+      setConversionStatus(
+        `वेबसाइट से ${resolvedArticles.length} ओरिजिनल खबरें एवं ${result.extractedImages.length} फ़ोटो निकाले गए! नीचे सूची में जोड़ें या सीधे समीक्षा कतार में भेजें।`
+      );
     } catch (err: any) {
       setConverterError(err.message || 'URL को RSS में कनवर्ट करने में त्रुटि हुई।');
     } finally {
@@ -263,214 +218,240 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
     }
   };
 
-  const handleSaveConvertedFeed = () => {
+  const handleSaveConvertedFeed = async () => {
     if (!convertedResult) return;
-    const newFeed: RssFeedConfig = {
-      id: `feed-${Date.now()}`,
-      name: convertedResult.title,
-      url: convertedResult.feedUrl,
-      publisher: convertedResult.publisher,
-      targetState: 'मध्य प्रदेश',
-      targetDistrict: converterDistrict,
-      targetCategory: converterCategory,
-      isActive: true,
-      lastSyncAt: 'अभी-अभी जोड़ा गया',
-      totalConverted: 0,
-    };
-
-    const next = [newFeed, ...feeds];
-    saveFeeds(next);
-    setConversionStatus(`RSS स्रोत "${newFeed.name}" सक्रिय सूची में जुड़ गया! इससे अब खबरें स्वतः सिंक होंगी।`);
-    setConvertedResult(null);
-    setConverterUrl('');
-  };
-
-  const handleCreateDraftFromConverted = () => {
-    if (!convertedResult) return;
-
-    const sample = convertedResult.articles?.[0] || {
-      title: convertedResult.title,
-      summary: `${converterDistrict} से प्राप्त ताजा वायर समाचार। विस्तृत रिपोर्ट तैयार की जा रही है।`,
-      content: `${converterDistrict}: शासन एवं स्थानीय प्रशासन द्वारा क्षेत्र के विकास एवं नागरिक सुविधाओं के विस्तार हेतु व्यापक दिशा-निर्देश जारी किए गए हैं।\n\n[INLINE_IMAGE:https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=800&auto=format&fit=crop&q=80|क्षेत्रीय विकास व प्रशासनिक समीक्षा]\n\nसंबंधित अधिकारियों ने बताया कि सभी परियोजनाओं की नियमित निगरानी की जाएगी ताकि गुणवत्ता और समय-सीमा सुनिश्चित हो सके।`,
-      imageUrl: 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=800&auto=format&fit=crop&q=80',
-    };
-
-    const newDraft: ArticleDetail = {
-      id: `draft-url-${Date.now()}`,
-      slug: `draft-url-${Date.now()}`,
-      title: sample.title || convertedResult.title,
-      subheadline: sample.summary || sample.subheadline || 'मध्य प्रदेश शासन व जिला प्रशासन की महत्वपूर्ण घोषणा',
-      summary: sample.summary || '',
-      content: sample.content || sample.summary || '',
-      authorName: `RSS कनवर्टर (${convertedResult.publisher})`,
-      authorRole: 'डिजिटल वायर डेस्क',
-      districtId: `dist-${converterDistrict.toLowerCase()}`,
-      districtName: converterDistrict,
-      categoryId: `cat-${converterCategory.toLowerCase()}`,
-      categoryName: converterCategory,
-      imageUrl: sample.imageUrl || 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=800&auto=format&fit=crop&q=80',
-      featuredImage: sample.imageUrl || sample.featuredImage || 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=800&auto=format&fit=crop&q=80',
-      imageCaption: `${converterDistrict} में समाचार छायाचित्र`,
-      status: 'DRAFT',
-      priority: 'NORMAL',
-      isBreaking: false,
-      publishedAt: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
-      viewCount: 0,
-      shareCount: 0,
-      factChecked: true,
-      tags: [converterDistrict, 'मध्य प्रदेश', converterCategory, 'कन्वर्टेड वायर'],
-    };
-
-    const nextDrafts = [newDraft, ...draftArticles];
-    saveDrafts(nextDrafts);
-    setConversionStatus(`समाचार ड्राफ्ट सफलतापूर्वक तैयार होकर नीचे "वायर व आरएसएस समाचार ड्राफ्ट्स" में जुड़ गया है!`);
-  };
-
-  const handlePublishDraftLive = async (article: ArticleDetail) => {
-    setPublishingId(article.id);
+    setIsProcessing(true);
+    setConverterError(null);
     try {
-      if (onPublishArticle) {
-        await onPublishArticle({
-          ...article,
-          status: 'PUBLISHED',
-          publishedAt: new Date().toISOString(),
-        });
+      const created = await apiClient.rss.createSource({
+        name: convertedResult.title,
+        feedUrl: convertedResult.feedUrl,
+        publisherName: convertedResult.publisher,
+        publisherWebsite: convertedResult.originalUrl,
+        sourceCategory: converterCategory,
+        geographicCoverage: converterDistrict,
+        language: 'hi',
+      });
+      try {
+        await apiClient.rss.syncSource(created.id);
+      } catch {
+        // Ignore if newly added source returned zero items on initial sync
       }
-      const next = draftArticles.filter((d) => d.id !== article.id);
-      saveDrafts(next);
-      setConversionStatus(`आलेख "${article.title.slice(0, 40)}..." सीधे ब्रेकिंग न्यूज़ वाला की वेबसाइट पर लाइव प्रकाशित कर दिया गया है!`);
+      await loadBackendRssData();
+      setConversionStatus(
+        `RSS स्रोत "${created.name}" बैकएंड में सुरक्षित होकर सक्रिय व सिंक हो गया है! नीचे ओरिजिनल खबरें देखें।`
+      );
+      setConvertedResult(null);
+      setConverterUrl('');
     } catch (err: any) {
-      setConversionStatus(`प्रकाशन में त्रुटि: ${err.message || 'विफल'}`);
+      setConverterError(err.message || 'RSS स्रोत सुरक्षित करने में त्रुटि हुई।');
     } finally {
-      setPublishingId(null);
+      setIsProcessing(false);
     }
   };
 
-  const handleSendDraftToReview = (article: ArticleDetail) => {
-    onAddPendingArticle({
-      ...article,
-      status: 'PENDING_REVIEW',
+  const handleLoadConvertedArticlesToList = () => {
+    if (!convertedResult || convertedResult.articles.length === 0) return;
+    const now = Date.now();
+    const mapped: WireDraftArticle[] = convertedResult.articles.map((sample, idx) => {
+      const mediaUrls: string[] =
+        Array.isArray(sample.mediaUrls) && sample.mediaUrls.length > 0
+          ? sample.mediaUrls
+          : sample.imageUrl
+          ? [sample.imageUrl]
+          : convertedResult.extractedImages.slice(0, 4);
+      const primaryImg = sample.imageUrl || mediaUrls[0] || '';
+      return {
+        id: `url-art-${now}-${idx}`,
+        slug: `url-art-${now}-${idx}`,
+        title: sample.title || convertedResult.title,
+        subheadline: sample.subheadline || sample.summary || '',
+        summary: sample.summary || '',
+        content: sample.content || sample.summary || '',
+        authorName: sample.publisher || convertedResult.publisher,
+        authorRole: 'ओरिजिनल वेब स्रोत',
+        districtId: `dist-${(sample.district || converterDistrict).toLowerCase()}`,
+        districtName: sample.district || converterDistrict,
+        categoryId: `cat-${(sample.category || converterCategory).toLowerCase()}`,
+        categoryName: sample.category || converterCategory,
+        imageUrl: primaryImg,
+        featuredImage: primaryImg,
+        imageCaption: `${sample.district || converterDistrict} — ${convertedResult.publisher}`,
+        imageCredit: convertedResult.publisher,
+        galleryImages: mediaUrls.slice(1, 5).map((url, gIdx) => ({
+          id: `url-gal-${now}-${idx}-${gIdx}`,
+          url,
+          caption: sample.title?.slice(0, 60) || 'स्रोत फ़ोटो',
+          credit: convertedResult.publisher,
+        })),
+        extractedImages: mediaUrls.length > 0 ? mediaUrls : convertedResult.extractedImages,
+        sourceUrl: sample.sourceUrl || convertedResult.originalUrl,
+        sourceName: convertedResult.publisher,
+        sourceFeedUrl: convertedResult.feedUrl,
+        status: 'DRAFT',
+        priority: 'NORMAL',
+        isBreaking: false,
+        publishedAt: sample.publishedAt || new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        viewCount: 0,
+        shareCount: 0,
+        factChecked: false,
+        tags: [sample.district || converterDistrict, sample.category || converterCategory],
+        hashtags: [],
+      };
     });
-    const next = draftArticles.filter((d) => d.id !== article.id);
-    saveDrafts(next);
-    setConversionStatus(`आलेख "${article.title.slice(0, 40)}..." को संपादकीय समीक्षा कतार में भेज दिया गया है।`);
+
+    setDraftArticles((prev) => [...mapped, ...prev]);
+    setConversionStatus(
+      `${mapped.length} ओरिजिनल समाचार नीचे सूची में जुड़ गए हैं! अब किसी भी खबर को "समीक्षा कतार में भेजें" पर क्लिक करके एडिट व क्रॉस-चेक करें।`
+    );
+  };
+
+  // MANDATORY REVIEW GATE: Never bypass directly to live website publish
+  const handleSendDraftToReview = async (article: WireDraftArticle) => {
+    setSendingId(article.id);
+    try {
+      let queuedArticle: Partial<ArticleDetail> = {
+        ...article,
+        status: 'PENDING_REVIEW',
+      };
+
+      if (article.rssItemId) {
+        const res = await apiClient.rss.convertToDraft(article.rssItemId, {
+          targetStatus: 'PENDING_REVIEW',
+          sendToReviewQueue: true,
+          title: article.title,
+          subheadline: article.subheadline,
+          summary: article.summary,
+          content: article.content,
+          districtName: article.districtName,
+          categoryName: article.categoryName,
+          featuredImage: article.featuredImage || article.imageUrl,
+          imageUrl: article.imageUrl || article.featuredImage,
+          galleryImages: article.galleryImages,
+          tags: article.tags,
+          hashtags: article.hashtags,
+          isBreaking: article.isBreaking,
+        });
+        queuedArticle = res.article || queuedArticle;
+      }
+
+      await onAddPendingArticle(queuedArticle);
+      setDraftArticles((prev) => prev.filter((d) => d.id !== article.id));
+      setConvertedCount((c) => c + 1);
+      setConversionStatus(
+        `खबर "${article.title.slice(0, 45)}..." संपादक की समीक्षा कतार में भेज दी गई है! अब समीक्षा कतार में टैग/हैशटैग/फ़ोटो एडिट व क्रॉस-चेक करके लाइव प्रकाशित करें।`
+      );
+    } catch (err: any) {
+      setConversionStatus(`समीक्षा कतार में भेजने में त्रुटि: ${err.message || 'विफल'}`);
+    } finally {
+      setSendingId(null);
+    }
   };
 
   const handleDeleteDraft = (id: string) => {
-    if (!window.confirm('क्या आप इस ड्राफ्ट को हटाना चाहते हैं?')) return;
-    const next = draftArticles.filter((d) => d.id !== id);
-    saveDrafts(next);
+    if (!window.confirm('क्या आप इस समाचार को अस्थायी सूची से हटाना चाहते हैं?')) return;
+    setDraftArticles((prev) => prev.filter((d) => d.id !== id));
   };
 
-  const handleAddFeed = (e: React.FormEvent) => {
+  const handleAddFeed = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newFeedName.trim() || !newFeedUrl.trim()) return;
-
-    const newFeed: RssFeedConfig = {
-      id: `feed-${Date.now()}`,
-      name: newFeedName.trim(),
-      url: newFeedUrl.trim(),
-      publisher: newFeedPublisher.trim() || 'संपादकीय फ़ीड एजेंसी',
-      targetState: 'मध्य प्रदेश',
-      targetDistrict: newFeedDistrict,
-      targetCategory: newFeedCategory,
-      isActive: true,
-      lastSyncAt: 'अभी-अभी जोड़ा गया',
-      totalConverted: 0,
-    };
-
-    const next = [newFeed, ...feeds];
-    saveFeeds(next);
-    setShowAddFeedModal(false);
-    setNewFeedName('');
-    setNewFeedUrl('');
-    setNewFeedPublisher('');
-    setConversionStatus(`नया RSS स्रोत "${newFeed.name}" सफलतापूर्वक जोड़ दिया गया!`);
-    setTimeout(() => setConversionStatus(null), 4000);
+    setIsProcessing(true);
+    try {
+      const created = await apiClient.rss.createSource({
+        name: newFeedName.trim(),
+        feedUrl: newFeedUrl.trim(),
+        publisherName: newFeedPublisher.trim() || newFeedName.trim(),
+        sourceCategory: newFeedCategory,
+        geographicCoverage: newFeedDistrict,
+        language: 'hi',
+      });
+      setFeeds((prev) => [mapSourceToConfig(created), ...prev]);
+      setShowAddFeedModal(false);
+      setNewFeedName('');
+      setNewFeedUrl('');
+      setNewFeedPublisher('');
+      setConversionStatus(`नया RSS स्रोत "${created.name}" बैकएंड में सुरक्षित किया गया! अब "सिंक" बटन दबाएं।`);
+    } catch (err: any) {
+      setConverterError(err.message || 'RSS स्रोत जोड़ने में त्रुटि हुई।');
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
-  const handleToggleFeed = (id: string) => {
-    const next = feeds.map((f) => (f.id === id ? { ...f, isActive: !f.isActive } : f));
-    saveFeeds(next);
+  const handleToggleFeed = async (id: string) => {
+    const target = feeds.find((f) => f.id === id);
+    if (!target) return;
+    try {
+      const updated = await apiClient.rss.toggleSource(id, !target.isActive);
+      setFeeds((prev) => prev.map((f) => (f.id === id ? mapSourceToConfig(updated) : f)));
+    } catch (err: any) {
+      setConversionStatus(`स्थिति बदलने में त्रुटि: ${err.message || 'विफल'}`);
+    }
   };
 
-  const handleDeleteFeed = (id: string) => {
+  const handleDeleteFeed = async (id: string) => {
     if (!window.confirm('क्या आप इस RSS फ़ीड को हटाना चाहते हैं?')) return;
-    const next = feeds.filter((f) => f.id !== id);
-    saveFeeds(next);
+    try {
+      await apiClient.rss.deleteSource(id);
+      setFeeds((prev) => prev.filter((f) => f.id !== id));
+    } catch (err: any) {
+      setConversionStatus(`स्रोत हटाने में त्रुटि: ${err.message || 'विफल'}`);
+    }
   };
 
-  // Convert Feeds to BREAKING NEWS WALA articles and send directly to Review Queue
+  const handleSyncSingleFeed = async (feed: RssFeedConfig) => {
+    if (!feed.isActive) {
+      setConversionStatus(`फ़ीड "${feed.name}" निष्क्रिय है। सिंक करने के लिए पहले इसे सक्रिय करें।`);
+      return;
+    }
+    setSyncingFeedId(feed.id);
+    try {
+      const res = await apiClient.rss.syncSource(feed.id);
+      await loadBackendRssData();
+      setConversionStatus(
+        `"${feed.name}" लाइव सिंक संपन्न: ${res.importedCount || 0} नई ओरिजिनल खबरें प्राप्त (डुप्लिकेट छंटे: ${res.duplicateCount || 0})।`
+      );
+    } catch (err: any) {
+      setConversionStatus(`"${feed.name}" सिंक विफल: ${err.message || 'नेटवर्क त्रुटि'}`);
+    } finally {
+      setSyncingFeedId(null);
+    }
+  };
+
+  // Live Sync All Active Backend RSS Feeds
   const handleFetchAndConvertAll = async () => {
     setIsProcessing(true);
-    setConversionStatus('सक्रिय RSS फ़ीड्स से वायर समाचार निकाले जा रहे हैं...');
+    setConversionStatus('सक्रिय RSS स्रोतों से लाइव ओरिजिनल खबरें सिंक की जा रही हैं...');
 
     try {
-      await new Promise((r) => setTimeout(r, 1200));
-
       const activeFeeds = feeds.filter((f) => f.isActive);
       if (activeFeeds.length === 0) {
-        setConversionStatus('कृपया कम से कम एक RSS फ़ीड को सक्रिय (Active) करें।');
+        setConversionStatus('कृपया कम से कम एक RSS फ़ीड को सक्रिय (Active) करें या ऊपर URL कनवर्टर से नया स्रोत जोड़ें।');
         setIsProcessing(false);
         return;
       }
 
-      let added = 0;
-      const createdDrafts: ArticleDetail[] = [];
+      let totalImported = 0;
+      let totalDuplicates = 0;
+      const failedNames: string[] = [];
 
-      WIRE_FEED_ITEMS.forEach((wire, idx) => {
-        const matchingFeed = activeFeeds[idx % activeFeeds.length];
-        const assignedDistrict = matchingFeed.targetDistrict || 'भोपाल';
-        const assignedCategory = matchingFeed.targetCategory || 'विकास व इंफ्रा';
+      for (const feed of activeFeeds) {
+        try {
+          const res = await apiClient.rss.syncSource(feed.id);
+          totalImported += res.importedCount || 0;
+          totalDuplicates += res.duplicateCount || 0;
+        } catch {
+          failedNames.push(feed.name);
+        }
+      }
 
-        const article: ArticleDetail = {
-          id: `art-rss-${Date.now()}-${idx}`,
-          slug: `art-rss-${Date.now()}-${idx}`,
-          title: wire.rawTitle,
-          subheadline: wire.rawSummary,
-          summary: wire.rawSummary,
-          content: `${wire.rawContent}\n\n[INLINE_IMAGE:${wire.imageUrl}|${assignedDistrict} जमीनी हकीकत]\n\nप्रशासन ने स्पष्ट किया है कि कार्य योजना की मासिक समीक्षा की जाएगी और लापरवाही पर दंडात्मक कार्रवाई होगी।`,
-          authorName: `AI RSS फ़ीड (${matchingFeed.publisher})`,
-          authorRole: 'वायर संवाद एजेंसी',
-          districtId: `dist-${assignedDistrict.toLowerCase()}`,
-          districtName: assignedDistrict,
-          categoryId: `cat-${assignedCategory.toLowerCase()}`,
-          categoryName: assignedCategory,
-          imageUrl: wire.imageUrl,
-          imageCaption: `${assignedDistrict} में वायर फ़ीड से सत्यापित समाचार छायाचित्र`,
-          status: 'DRAFT',
-          priority: idx === 0 ? 'BREAKING' : 'NORMAL',
-          isBreaking: idx === 0,
-          publishedAt: new Date().toISOString(),
-          createdAt: new Date().toISOString(),
-          viewCount: 0,
-          shareCount: 0,
-          factChecked: true,
-          editorialNotes: `स्रोत: RSS फ़ीड [${matchingFeed.name}]। AI द्वारा देवनागरी मानकों व 5W1H संरचना में पुनर्गठित।`,
-          tags: [assignedDistrict, 'मध्य प्रदेश', assignedCategory, 'वायर फ़ीड', 'AI रूपांतरण'],
-        };
-
-        createdDrafts.push(article);
-        onAddPendingArticle(article);
-        added++;
-      });
-
-      // Update feed lastSync timestamps
-      const updatedFeeds = feeds.map((f) =>
-        f.isActive
-          ? {
-              ...f,
-              lastSyncAt: new Date().toLocaleTimeString('hi-IN', { hour: '2-digit', minute: '2-digit' }),
-              totalConverted: (f.totalConverted || 0) + 1,
-            }
-          : f
+      await loadBackendRssData();
+      const errSummary = failedNames.length > 0 ? ` | अनुपलब्ध स्रोत: ${failedNames.length}` : '';
+      setConversionStatus(
+        `लाइव RSS सिंक पूर्ण! ${totalImported} नई ओरिजिनल खबरें नीचे लोड की गईं (डुप्लिकेट छोड़े गए: ${totalDuplicates}${errSummary})। अब किसी भी खबर को समीक्षा कतार में भेजकर एडिट व प्रकाशित करें।`
       );
-      saveFeeds(updatedFeeds);
-      saveDrafts([...createdDrafts, ...draftArticles]);
-
-      setConvertedCount((prev) => prev + added);
-      setConversionStatus(`सफलतापूर्वक ${added} समाचार AI द्वारा वेबसाइट प्रारूप में तैयार कर नीचे ड्राफ्ट्स व समीक्षा कतार में जोड़ दिए गए!`);
     } catch (err: any) {
       setConversionStatus(`रूपांतरण में त्रुटि: ${err.message || 'फ़ीड सिंक विफल'}`);
     } finally {
@@ -673,11 +654,20 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <span className="px-2 py-0.5 bg-emerald-500 text-slate-950 font-black text-[10px] rounded-full uppercase tracking-wider inline-block">
-                  सफलतापूर्वक RSS एंडपॉइंट खोजा गया
+                  सफलतापूर्वक लाइव RSS / वेबसाइट डेटा प्राप्त ({convertedResult.articles.length} समाचार)
                 </span>
                 <h4 className="text-sm font-black text-white mt-1">{convertedResult.title}</h4>
-                <div className="text-[11px] font-mono text-emerald-300 break-all mt-0.5 flex items-center gap-1">
+                <div className="text-[11px] font-mono text-emerald-300 break-all mt-0.5 flex flex-wrap items-center gap-2">
                   <span>{convertedResult.feedUrl}</span>
+                  <a
+                    href={convertedResult.originalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 bg-white/10 hover:bg-white/20 text-white rounded text-[10px] font-sans font-bold"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    वेबसाइट पर जाएं
+                  </a>
                 </div>
               </div>
 
@@ -685,19 +675,20 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                 <button
                   type="button"
                   onClick={handleSaveConvertedFeed}
-                  className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-xs rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+                  disabled={isProcessing}
+                  className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-xs rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Check className="w-4 h-4 text-slate-950" />
-                  <span>RSS फ़ीड्स में सुरक्षित करें</span>
+                  <span>RSS फ़ीड में जोड़ें व सिंक करें</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={handleCreateDraftFromConverted}
+                  onClick={handleLoadConvertedArticlesToList}
                   className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   <FileText className="w-4 h-4 text-slate-950" />
-                  <span>सीधे आलेख ड्राफ्ट बनाएं</span>
+                  <span>नीचे समाचार सूची में लोड करें ({convertedResult.articles.length})</span>
                 </button>
               </div>
             </div>
@@ -713,7 +704,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             <p className="text-xs text-slate-500">प्रत्येक फ़ीड का जिला व श्रेणी मैपिंग</p>
           </div>
           <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">
-            {feeds.length} फ़ीड्स
+            {isLoadingFeeds ? 'लोड हो रहा है...' : `${feeds.length} फ़ीड्स`}
           </span>
         </div>
 
@@ -783,6 +774,17 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                   <td className="py-3 px-4 text-right">
                     <div className="flex items-center justify-end gap-1.5">
                       <button
+                        type="button"
+                        onClick={() => handleSyncSingleFeed(feed)}
+                        disabled={syncingFeedId === feed.id || !feed.isActive}
+                        title="इस स्रोत से ताजा खबरें सिंक करें"
+                        className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[11px] rounded-lg flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-40"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${syncingFeedId === feed.id ? 'animate-spin' : ''}`} />
+                        <span>सिंक</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => handleDeleteFeed(feed.id)}
                         title="हटाएं"
                         className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
@@ -817,8 +819,8 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-500 font-medium">
-              1-क्लिक में लाइव प्रकाशित करें अथवा समीक्षा कतार में भेजें
+            <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg font-bold">
+              सीधा प्रकाशन बंद — हर खबर पहले संपादकीय समीक्षा कतार में एडिट व क्रॉस-चेक होगी
             </span>
           </div>
         </div>
@@ -931,17 +933,30 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                     )}
                   </div>
 
-                  {/* 7. Action Controls */}
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                  {/* 7. Action Controls (Mandatory Review Queue Gate — No Direct Blind Live Publish) */}
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
+                      {art.sourceUrl && (
+                        <a
+                          href={art.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs rounded-lg flex items-center gap-1 transition-colors"
+                          title="मूल समाचार वेबसाइट खोलें"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>वेबसाइट पर जाएं</span>
+                        </a>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => setEditingArticle(art)}
                         className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
-                        title="संपादित करें"
+                        title="समीक्षा कतार में भेजने से पहले संपादित करें"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
-                        <span>संपादित</span>
+                        <span>संपादित करें</span>
                       </button>
 
                       <button
@@ -958,27 +973,18 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSendDraftToReview(art)}
-                        className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl transition-all flex items-center gap-1 cursor-pointer"
-                      >
-                        <Clock className="w-3.5 h-3.5 text-slate-600" />
-                        <span>समीक्षा कतार</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handlePublishDraftLive(art)}
-                        disabled={publishingId === art.id}
+                        disabled={sendingId === art.id}
                         className="px-3.5 py-1.5 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-700 hover:to-amber-700 text-white font-black text-xs rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
-                        {publishingId === art.id ? (
+                        {sendingId === art.id ? (
                           <>
                             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            <span>प्रकाशन...</span>
+                            <span>भेजा जा रहा है...</span>
                           </>
                         ) : (
                           <>
                             <Send className="w-3.5 h-3.5" />
-                            <span>लाइव प्रकाशित करें</span>
+                            <span>समीक्षा कतार में भेजें (एडिट व प्रकाशित हेतु)</span>
                           </>
                         )}
                       </button>
@@ -1070,16 +1076,29 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const next = draftArticles.map((d) =>
-                      d.id === editingArticle.id ? editingArticle : d
+                    setDraftArticles((prev) =>
+                      prev.map((d) => (d.id === editingArticle.id ? editingArticle : d))
                     );
-                    saveDrafts(next);
                     setEditingArticle(null);
-                    setConversionStatus('ड्राफ्ट सफलतापूर्वक अपडेट किया गया!');
+                    setConversionStatus('ड्राफ्ट परिवर्तन सुरक्षित किए गए! अब इसे समीक्षा कतार में भेजें।');
+                  }}
+                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg shadow-sm cursor-pointer"
+                >
+                  परिवर्तन सुरक्षित करें
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const updated = editingArticle;
+                    setDraftArticles((prev) =>
+                      prev.map((d) => (d.id === updated.id ? updated : d))
+                    );
+                    setEditingArticle(null);
+                    await handleSendDraftToReview(updated);
                   }}
                   className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg shadow-sm cursor-pointer"
                 >
-                  परिवर्तन सुरक्षित करें
+                  सुरक्षित करें व समीक्षा कतार में भेजें →
                 </button>
               </div>
             </div>

@@ -620,17 +620,25 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
           ))}
         </div>
 
-        {/* Tags */}
-        {article.tags && article.tags.length > 0 && (
+        {/* Tags & Hashtags */}
+        {((article.tags && article.tags.length > 0) || (article.hashtags && article.hashtags.length > 0)) && (
           <div className="mt-6 pt-4 border-t border-slate-200">
-            <p className="text-xs font-bold text-slate-500 mb-2 uppercase">संबंधित विषय व टैग्स:</p>
+            <p className="text-xs font-bold text-slate-500 mb-2 uppercase">संबंधित विषय, टैग्स व #हैशटैग:</p>
             <div className="flex flex-wrap gap-1.5">
-              {article.tags.map((tag) => (
+              {(article.tags || []).map((tag) => (
                 <span
                   key={tag}
                   className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors"
                 >
-                  #{tag}
+                  {tag.startsWith('#') ? tag : `#${tag}`}
+                </span>
+              ))}
+              {(article.hashtags || []).map((hash) => (
+                <span
+                  key={hash}
+                  className="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs px-2.5 py-1 rounded-md font-bold cursor-pointer transition-colors"
+                >
+                  {hash.startsWith('#') ? hash : `#${hash}`}
                 </span>
               ))}
             </div>

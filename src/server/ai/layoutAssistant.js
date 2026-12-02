@@ -35,7 +35,7 @@ export function checkAABBCollision(box1, box2, tolerance = 0.5) {
  * Calculates column grid metrics for a given number of columns
  */
 export function calculateColumnGrid(columns = 8) {
-  const safeCols = Math.max(3, Math.min(8, Math.round(columns)));
+  const safeCols = Math.max(1, Math.min(8, Math.round(columns)));
   const { PRINTABLE_WIDTH_PT, GUTTER_PT, MARGIN_LEFT_PT } = BROADSHEET_LAYOUT_CONSTANTS;
   const totalGutters = (safeCols - 1) * GUTTER_PT;
   const colWidth = (PRINTABLE_WIDTH_PT - totalGutters) / safeCols;
@@ -87,13 +87,16 @@ export class LayoutAssistantEngine {
     pageType = 'FRONT_PAGE',
     hasMasthead = false,
     reservedAdSlots = [],
+    topHeaderBand = false,
   } = {}) {
-    const safeGridColumns = [3, 4, 5, 6, 8].includes(gridColumns) ? gridColumns : 8;
+    const safeGridColumns = [1, 2, 3, 4, 5, 6, 8].includes(Number(gridColumns)) ? Number(gridColumns) : 8;
     const grid = calculateColumnGrid(safeGridColumns);
     const { MARGIN_TOP_PT, MARGIN_BOTTOM_PT, PAGE_HEIGHT_PT, PRINTABLE_WIDTH_PT, MARGIN_LEFT_PT } =
       BROADSHEET_LAYOUT_CONSTANTS;
 
     const printableBottomY = PAGE_HEIGHT_PT - MARGIN_BOTTOM_PT;
+    const topBannerY = topHeaderBand ? 16 : MARGIN_TOP_PT;
+    const topBannerHeight = topHeaderBand ? 88 : 110;
 
     if (!Array.isArray(elements) || elements.length === 0) {
       const defaultElements = [
@@ -104,9 +107,9 @@ export class LayoutAssistantEngine {
           customHeadline: 'ब्रेकिंग न्यूज़ वाला',
           bounds: {
             x: MARGIN_LEFT_PT,
-            y: MARGIN_TOP_PT,
+            y: topBannerY,
             width: PRINTABLE_WIDTH_PT,
-            height: 110,
+            height: topBannerHeight,
           },
         },
         {
@@ -180,9 +183,9 @@ export class LayoutAssistantEngine {
       bounds: el.bounds ? { ...el.bounds } : { x: 0, y: 0, width: 200, height: 150 },
     }));
 
-    // 1. Check for Masthead (or if pageType is FRONT_PAGE with hasMasthead)
+    // 1. Check for Masthead / Header
     const mastheadIdx = elementsToPlace.findIndex(
-      (el) => el.elementType === 'MASTHEAD' || el.type === 'MASTHEAD'
+      (el) => ['MASTHEAD', 'HEADER'].includes(el.elementType || el.type)
     );
     const needsMasthead = hasMasthead || pageType === 'FRONT_PAGE' || mastheadIdx !== -1;
 
@@ -199,20 +202,42 @@ export class LayoutAssistantEngine {
     }
 
     if (mastheadEl) {
-      const mastheadH = 110;
+      const mastheadH = topHeaderBand
+        ? Math.min(94, Math.max(44, Number(mastheadEl.bounds?.height) || 88))
+        : 110;
       mastheadEl.bounds = {
         x: Math.round(MARGIN_LEFT_PT * 100) / 100,
-        y: Math.round(MARGIN_TOP_PT * 100) / 100,
+        y: Math.round((topHeaderBand ? 16 : MARGIN_TOP_PT) * 100) / 100,
         width: Math.round(PRINTABLE_WIDTH_PT * 100) / 100,
         height: mastheadH,
       };
       mastheadEl.colSpan = safeGridColumns;
       placedElements.push(mastheadEl);
 
-      const nextY = MARGIN_TOP_PT + mastheadH + grid.gutter;
+      const nextY = topHeaderBand
+        ? Math.max(MARGIN_TOP_PT, 16 + mastheadH + 8)
+        : MARGIN_TOP_PT + mastheadH + grid.gutter;
       for (let c = 0; c < safeGridColumns; c++) {
         colY[c] = nextY;
       }
+    }
+
+    // 1b. Check for Page Footer Element (place in bottom band cleanly)
+    const footerElIdx = elementsToPlace.findIndex(
+      (el) => (el.elementType || el.type) === 'FOOTER'
+    );
+    let pageFooterEl = null;
+    if (footerElIdx !== -1) {
+      pageFooterEl = elementsToPlace.splice(footerElIdx, 1)[0];
+      const ftrH = Math.min(80, Math.max(40, Number(pageFooterEl.bounds?.height) || 52));
+      const ftrY = Math.round((PAGE_HEIGHT_PT - ftrH - 16) * 100) / 100;
+      pageFooterEl.bounds = {
+        x: Math.round(MARGIN_LEFT_PT * 100) / 100,
+        y: ftrY,
+        width: Math.round(PRINTABLE_WIDTH_PT * 100) / 100,
+        height: ftrH,
+      };
+      pageFooterEl.colSpan = safeGridColumns;
     }
 
     // 2. Identify and place Bottom/Footer Ads if present
@@ -402,9 +427,12 @@ export class LayoutAssistantEngine {
       }
     }
 
-    // 5. Append footer ad if placed earlier
+    // 5. Append footer ad and page footer if placed earlier
     if (footerAdEl) {
       placedElements.push(footerAdEl);
+    }
+    if (pageFooterEl) {
+      placedElements.push(pageFooterEl);
     }
 
     // 6. Verify collision-free guarantee

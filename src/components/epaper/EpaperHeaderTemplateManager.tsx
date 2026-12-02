@@ -39,6 +39,11 @@ import {
 export interface EpaperHeaderTemplateManagerProps {
   currentRole?: AppRole | string;
   onSelectHeaderForPage?: (template: EpaperHeaderTemplateDoc) => void;
+  onApplyToRole?: (
+    template: EpaperHeaderTemplateDoc,
+    scope: 'CURRENT_PAGE' | 'FIRST_PAGE' | 'INNER_PAGES' | 'LAST_PAGE' | 'ALL_PAGES'
+  ) => void;
+  initialKind?: 'all' | 'HEADER' | 'FOOTER';
   isModal?: boolean;
   onClose?: () => void;
 }
@@ -46,6 +51,8 @@ export interface EpaperHeaderTemplateManagerProps {
 export const EpaperHeaderTemplateManager: React.FC<EpaperHeaderTemplateManagerProps> = ({
   currentRole = 'MASTER_ADMIN',
   onSelectHeaderForPage,
+  onApplyToRole,
+  initialKind = 'all',
   isModal = false,
   onClose,
 }) => {
@@ -56,6 +63,8 @@ export const EpaperHeaderTemplateManager: React.FC<EpaperHeaderTemplateManagerPr
   const [templates, setTemplates] = useState<EpaperHeaderTemplateDoc[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [kindFilter, setKindFilter] = useState<'all' | 'HEADER' | 'FOOTER'>(initialKind);
+  const [roleFilter, setRoleFilter] = useState<'all' | 'FIRST_PAGE' | 'INNER_PAGES' | 'LAST_PAGE'>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
@@ -134,6 +143,10 @@ export const EpaperHeaderTemplateManager: React.FC<EpaperHeaderTemplateManagerPr
   // Filtered Templates
   const filteredTemplates = useMemo(() => {
     return templates.filter((tpl) => {
+      const tplKind = tpl.templateKind || (tpl.id.startsWith('ftr-') ? 'FOOTER' : 'HEADER');
+      const tplRole = tpl.targetPageRole || 'ALL';
+      const matchKind = kindFilter === 'all' || tplKind === kindFilter;
+      const matchRole = roleFilter === 'all' || tplRole === roleFilter || tplRole === 'ALL';
       const matchType = typeFilter === 'all' || tpl.type === typeFilter;
       const q = searchQuery.toLowerCase().trim();
       const matchQuery =
@@ -141,109 +154,176 @@ export const EpaperHeaderTemplateManager: React.FC<EpaperHeaderTemplateManagerPr
         tpl.name.toLowerCase().includes(q) ||
         (tpl.nameHi && tpl.nameHi.toLowerCase().includes(q)) ||
         (tpl.description && tpl.description.toLowerCase().includes(q));
-      return matchType && matchQuery;
+      return matchKind && matchRole && matchType && matchQuery;
     });
-  }, [templates, typeFilter, searchQuery]);
+  }, [templates, kindFilter, roleFilter, typeFilter, searchQuery]);
 
-  // Open Designer for New Template
-  const handleCreateNew = () => {
-    const newId = `hdr-custom-${Date.now()}`;
-    const newTpl: EpaperHeaderTemplateDoc = {
-      id: newId,
-      name: 'Custom Newspaper Header',
-      nameHi: 'नया कस्टम अखबार मास्टहेड',
-      type: 'CUSTOM',
-      description: 'मास्टर एडमिन द्वारा निर्मित विशेष कस्टम मास्टहेड',
-      heightPt: 100,
-      backgroundColor: '#FFFFFF',
-      borderColor: '#0F172A',
-      hasTricolorRibbon: true,
-      isDefault: false,
-      isActive: true,
-      version: 1,
-      createdBy: 'master-admin',
-      createdByName: 'मास्टर एडमिन',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      elements: [
-        {
-          id: `el-logo-${Date.now()}`,
-          type: 'LOGO',
-          label: 'लोगो प्रतीक (ब)',
-          x: 16,
-          y: 12,
-          width: 52,
-          height: 52,
-          backgroundColor: '#ED1727',
-          color: '#FFFFFF',
-          text: 'ब',
-          fontSize: 32,
-          fontWeight: '900',
-          textAlign: 'center',
-          zIndex: 2,
-        },
-        {
-          id: `el-title-${Date.now()}`,
-          type: 'NEWSPAPER_NAME',
-          label: 'अखबार नाम',
-          text: 'ब्रेकिंग न्यूज़ वाला',
-          x: 76,
-          y: 12,
-          width: 480,
-          height: 44,
-          fontSize: 38,
-          fontFamily: '"Rozha One", "Noto Sans Devanagari", serif',
-          fontWeight: '900',
-          color: '#0F172A',
-          textAlign: 'left',
-          zIndex: 2,
-        },
-        {
-          id: `el-tagline-${Date.now()}`,
-          type: 'TAGLINE',
-          label: 'टैगलाइन',
-          text: 'मध्य प्रदेश का सबसे विश्वसनीय एवं निर्भीक डिजिटल दैनिक • 55 जिलों की धड़कन',
-          x: 78,
-          y: 56,
-          width: 580,
-          height: 18,
-          fontSize: 11,
-          fontFamily: '"Noto Sans Devanagari", sans-serif',
-          fontWeight: '700',
-          color: '#ED1727',
-          textAlign: 'left',
-          zIndex: 2,
-        },
-        {
-          id: `el-date-${Date.now()}`,
-          type: 'DATE',
-          label: 'दिनांक व मूल्य',
-          text: 'भोपाल | 22 नवम्बर 2026 | मूल्य: ₹4.00',
-          x: 520,
-          y: 16,
-          width: 315,
-          height: 22,
-          fontSize: 11,
-          fontWeight: '700',
-          color: '#1E293B',
-          textAlign: 'right',
-          zIndex: 2,
-        },
-        {
-          id: `el-div-${Date.now()}`,
-          type: 'DIVIDER',
-          label: 'विभाजक रेखा',
-          x: 0,
-          y: 96,
-          width: 848,
-          height: 2,
-          backgroundColor: '#0F172A',
-          zIndex: 1,
-        },
-      ],
-    };
+  // Open Designer for New Header or Footer Template
+  const handleCreateNew = (kind: 'HEADER' | 'FOOTER' = 'HEADER') => {
+    const isFooter = kind === 'FOOTER';
+    const newId = `${isFooter ? 'ftr' : 'hdr'}-custom-${Date.now()}`;
+    const newTpl: EpaperHeaderTemplateDoc = isFooter
+      ? {
+          id: newId,
+          name: 'Custom Newspaper Footer',
+          nameHi: 'नया कस्टम अखबार फुटर',
+          type: 'CUSTOM',
+          templateKind: 'FOOTER',
+          targetPageRole: roleFilter !== 'all' ? roleFilter : 'ALL',
+          description: 'मास्टर एडमिन द्वारा निर्मित कस्टम फुटर डिज़ाइन',
+          heightPt: 52,
+          backgroundColor: '#FFFFFF',
+          borderColor: '#0F172A',
+          hasTricolorRibbon: true,
+          isDefault: false,
+          isActive: true,
+          version: 1,
+          createdBy: 'master-admin',
+          createdByName: 'मास्टर एडमिन',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          elements: [
+            {
+              id: `el-ftr-div-${Date.now()}`,
+              type: 'DIVIDER',
+              label: 'शीर्ष रेखा',
+              x: 0,
+              y: 2,
+              width: 848,
+              height: 2,
+              backgroundColor: '#0F172A',
+              zIndex: 1,
+            },
+            {
+              id: `el-ftr-brand-${Date.now()}`,
+              type: 'CUSTOM_TEXT',
+              label: 'प्रकाशन व ब्रांड पाठ',
+              text: 'ब्रेकिंग न्यूज़ वाला • RNI: MPBIL/2026/89412 • www.breakingnewswala.in',
+              x: 16,
+              y: 16,
+              width: 580,
+              height: 20,
+              fontSize: 10.5,
+              fontWeight: '700',
+              color: '#0F172A',
+              textAlign: 'left',
+              zIndex: 2,
+            },
+            {
+              id: `el-ftr-pg-${Date.now()}`,
+              type: 'PAGE_NUMBER',
+              label: 'पृष्ठ संख्या',
+              text: 'पृष्ठ {PAGE_NUMBER} | {DATE}',
+              x: 610,
+              y: 16,
+              width: 220,
+              height: 20,
+              fontSize: 10.5,
+              fontWeight: '800',
+              color: '#ED1727',
+              textAlign: 'right',
+              zIndex: 2,
+            },
+          ],
+        }
+      : {
+          id: newId,
+          name: 'Custom Newspaper Header',
+          nameHi: 'नया कस्टम अखबार मास्टहेड',
+          type: 'CUSTOM',
+          templateKind: 'HEADER',
+          targetPageRole: roleFilter !== 'all' ? roleFilter : 'FIRST_PAGE',
+          description: 'मास्टर एडमिन द्वारा निर्मित विशेष कस्टम मास्टहेड',
+          heightPt: 88,
+          backgroundColor: '#FFFFFF',
+          borderColor: '#0F172A',
+          hasTricolorRibbon: true,
+          isDefault: false,
+          isActive: true,
+          version: 1,
+          createdBy: 'master-admin',
+          createdByName: 'मास्टर एडमिन',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          elements: [
+            {
+              id: `el-logo-${Date.now()}`,
+              type: 'LOGO',
+              label: 'लोगो प्रतीक (ब)',
+              x: 16,
+              y: 12,
+              width: 52,
+              height: 52,
+              backgroundColor: '#ED1727',
+              color: '#FFFFFF',
+              text: 'ब',
+              fontSize: 32,
+              fontWeight: '900',
+              textAlign: 'center',
+              zIndex: 2,
+            },
+            {
+              id: `el-title-${Date.now()}`,
+              type: 'NEWSPAPER_NAME',
+              label: 'अखबार नाम',
+              text: 'ब्रेकिंग न्यूज़ वाला',
+              x: 76,
+              y: 12,
+              width: 480,
+              height: 44,
+              fontSize: 38,
+              fontFamily: '"Rozha One", "Noto Sans Devanagari", serif',
+              fontWeight: '900',
+              color: '#0F172A',
+              textAlign: 'left',
+              zIndex: 2,
+            },
+            {
+              id: `el-tagline-${Date.now()}`,
+              type: 'TAGLINE',
+              label: 'टैगलाइन',
+              text: 'मध्य प्रदेश का सबसे विश्वसनीय एवं निर्भीक डिजिटल दैनिक • 55 जिलों की धड़कन',
+              x: 78,
+              y: 56,
+              width: 580,
+              height: 18,
+              fontSize: 11,
+              fontFamily: '"Noto Sans Devanagari", sans-serif',
+              fontWeight: '700',
+              color: '#ED1727',
+              textAlign: 'left',
+              zIndex: 2,
+            },
+            {
+              id: `el-date-${Date.now()}`,
+              type: 'DATE',
+              label: 'दिनांक व मूल्य',
+              text: 'भोपाल | {DATE} | पृष्ठ {PAGE_NUMBER}',
+              x: 520,
+              y: 16,
+              width: 315,
+              height: 22,
+              fontSize: 11,
+              fontWeight: '700',
+              color: '#1E293B',
+              textAlign: 'right',
+              zIndex: 2,
+            },
+            {
+              id: `el-div-${Date.now()}`,
+              type: 'DIVIDER',
+              label: 'विभाजक रेखा',
+              x: 0,
+              y: 84,
+              width: 848,
+              height: 2,
+              backgroundColor: '#0F172A',
+              zIndex: 1,
+            },
+          ],
+        };
     setActiveTemplate(newTpl);
-    setSelectedElementId(newTpl.elements[1].id);
+    setSelectedElementId(newTpl.elements[1]?.id || newTpl.elements[0]?.id || null);
     setIsEditorOpen(true);
   };
 
@@ -459,30 +539,30 @@ export const EpaperHeaderTemplateManager: React.FC<EpaperHeaderTemplateManagerPr
       )}
 
       {/* Header Bar */}
-      <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between shadow-2xs">
+      <div className="bg-white border-b border-slate-200 px-4 md:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
         <div>
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-red-600 text-white shadow-xs">
               <Newspaper className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg font-black text-slate-900 tracking-tight">
-                  मास्टर एडमिन हेडर टेम्पलेट प्रबंधक (Header Template Manager)
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base md:text-lg font-black text-slate-900 tracking-tight">
+                  ई-पेपर हेडर एवं फुटर डिज़ाइन स्टूडियो (Header & Footer Studio)
                 </h2>
                 <span className="px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 text-[11px] font-bold border border-purple-200 flex items-center gap-1">
                   <Shield className="w-3 h-3" />
-                  <span>Master Admin Protected</span>
+                  <span>Master Admin Studio</span>
                 </span>
               </div>
               <p className="text-xs text-slate-500 font-medium mt-0.5">
-                ई-पेपर के प्रथम पृष्ठ एवं अंदरूनी पेजों हेतु बहु-शैली मास्टहेड डिज़ाइन, स्थायी डेटाबेस संधारण व संस्करण विन्यास।
+                प्रथम पृष्ठ, आंतरिक पृष्ठों (Remaining Pages) एवं अंतिम पृष्ठ के लिए अलग-अलग हेडर और फुटर डिज़ाइन बनाएं, सेव करें और चुनें।
               </p>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={loadTemplates}
             disabled={loading}
@@ -493,19 +573,28 @@ export const EpaperHeaderTemplateManager: React.FC<EpaperHeaderTemplateManagerPr
           </button>
 
           {isMasterOrAdmin && (
-            <button
-              onClick={handleCreateNew}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-1.5 cursor-pointer ring-2 ring-red-500/20 active:scale-98"
-            >
-              <Plus className="w-4 h-4" />
-              <span>नया हेडर टेम्पलेट बनाएं</span>
-            </button>
+            <>
+              <button
+                onClick={() => handleCreateNew('HEADER')}
+                className="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>नया हेडर बनाएं</span>
+              </button>
+              <button
+                onClick={() => handleCreateNew('FOOTER')}
+                className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>नया फुटर बनाएं</span>
+              </button>
+            </>
           )}
 
           {isModal && onClose && (
             <button
               onClick={onClose}
-              className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -520,47 +609,94 @@ export const EpaperHeaderTemplateManager: React.FC<EpaperHeaderTemplateManagerPr
           <div className="text-xs">
             <span className="font-bold block text-sm">केवल पठन अधिकार (Read-Only Mode)</span>
             <span>
-              हेडर टेम्पलेट निर्माण एवं वैश्विक सेटिंग्स संशोधन का अधिकार केवल मास्टर एडमिन (Master Admin) को प्राप्त है। आप मौजूदा स्वीकृत टेम्पलेट्स का पूर्वावलोकन एवं अपने पृष्ठ पर चयन कर सकते हैं।
+              हेडर एवं फुटर टेम्पलेट निर्माण का अधिकार केवल मास्टर एडमिन को प्राप्त है। आप मौजूदा डिज़ाइन्स को पृष्ठों पर चुनकर लागू कर सकते हैं।
             </span>
           </div>
         </div>
       )}
 
-      {/* Filter & Search Bar */}
-      <div className="px-6 py-3 bg-white border-b border-slate-200 flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
-          {[
-            { id: 'all', label: 'सभी हेडर (All)' },
-            { id: 'CLASSIC', label: 'पारंपरिक (Classic)' },
-            { id: 'MODERN', label: 'आधुनिक (Modern)' },
-            { id: 'MINIMAL', label: 'न्यूनतम (Minimal)' },
-            { id: 'BOLD', label: 'बोल्ड न्यूज़ (Bold)' },
-            { id: 'SPECIAL', label: 'विशेषांक (Special)' },
-            { id: 'CUSTOM', label: 'कस्टम (Custom)' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setTypeFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
-                typeFilter === tab.id
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+      {/* Kind Switch + Page Role Filter + Type Filter + Search Bar */}
+      <div className="px-4 md:px-6 py-3 bg-white border-b border-slate-200 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Kind Tabs (Header vs Footer) */}
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+            {[
+              { id: 'all', label: 'सभी (Headers & Footers)' },
+              { id: 'HEADER', label: 'हेडर डिज़ाइन (Headers)' },
+              { id: 'FOOTER', label: 'फुटर डिज़ाइन (Footers)' },
+            ].map((k) => (
+              <button
+                key={k.id}
+                onClick={() => setKindFilter(k.id as any)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
+                  kindFilter === k.id
+                    ? 'bg-red-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {k.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Page Role Filter */}
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl">
+            {[
+              { id: 'all', label: 'सभी पृष्ठ' },
+              { id: 'FIRST_PAGE', label: 'प्रथम पृष्ठ (First Page)' },
+              { id: 'INNER_PAGES', label: 'बाकी पृष्ठ (Inner Pages)' },
+              { id: 'LAST_PAGE', label: 'अंतिम पृष्ठ (Last Page)' },
+            ].map((r) => (
+              <button
+                key={r.id}
+                onClick={() => setRoleFilter(r.id as any)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                  roleFilter === r.id
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="relative min-w-[260px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            placeholder="हेडर टेम्पलेट खोजें..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-red-500"
-          />
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
+            {[
+              { id: 'all', label: 'सभी शैलियां' },
+              { id: 'CLASSIC', label: 'पारंपरिक (Classic)' },
+              { id: 'MODERN', label: 'आधुनिक (Modern)' },
+              { id: 'MINIMAL', label: 'कॉमन/न्यूनतम (Minimal)' },
+              { id: 'BOLD', label: 'बोल्ड (Bold)' },
+              { id: 'SPECIAL', label: 'विशेष/समापन (Special)' },
+              { id: 'CUSTOM', label: 'कस्टम (Custom)' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setTypeFilter(tab.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
+                  typeFilter === tab.id
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative min-w-[240px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2" />
+            <input
+              type="text"
+              placeholder="हेडर / फुटर खोजें..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-red-500"
+            />
+          </div>
         </div>
       </div>
 
@@ -672,17 +808,37 @@ export const EpaperHeaderTemplateManager: React.FC<EpaperHeaderTemplateManagerPr
                 {/* Card Info & Details */}
                 <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
                   <div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <h3 className="text-sm font-bold text-slate-900 group-hover:text-red-600 transition-colors">
                         {tpl.nameHi || tpl.name}
                       </h3>
-                      <span className="text-[10px] font-mono px-2 py-0.5 bg-slate-100 rounded text-slate-500 font-bold">
-                        {tpl.type}
-                      </span>
+                      <div className="flex items-center gap-1">
+                        <span
+                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded ${
+                            (tpl.templateKind || (tpl.id.startsWith('ftr-') ? 'FOOTER' : 'HEADER')) === 'FOOTER'
+                              ? 'bg-indigo-100 text-indigo-800'
+                              : 'bg-rose-100 text-rose-800'
+                          }`}
+                        >
+                          {(tpl.templateKind || (tpl.id.startsWith('ftr-') ? 'FOOTER' : 'HEADER')) === 'FOOTER' ? 'फुटर' : 'हेडर'}
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded">
+                          {tpl.targetPageRole === 'FIRST_PAGE'
+                            ? 'प्रथम पृष्ठ'
+                            : tpl.targetPageRole === 'INNER_PAGES'
+                            ? 'बाकी पृष्ठ'
+                            : tpl.targetPageRole === 'LAST_PAGE'
+                            ? 'अंतिम पृष्ठ'
+                            : 'सभी पृष्ठ'}
+                        </span>
+                        <span className="text-[10px] font-mono px-2 py-0.5 bg-slate-100 rounded text-slate-500 font-bold">
+                          {tpl.type}
+                        </span>
+                      </div>
                     </div>
 
                     <p className="text-xs text-slate-500 line-clamp-2 mt-1 leading-relaxed">
-                      {tpl.description || 'विशेष ब्रॉडशीट मास्टहेड टेम्पलेट'}
+                      {tpl.description || 'विशेष ब्रॉडशीट हेडर/फुटर टेम्पलेट'}
                     </p>
 
                     <div className="flex items-center gap-3 text-[11px] text-slate-400 mt-2 font-mono">
@@ -696,15 +852,39 @@ export const EpaperHeaderTemplateManager: React.FC<EpaperHeaderTemplateManagerPr
 
                   {/* Actions Footer */}
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
-                    <div className="flex items-center gap-1.5">
-                      {onSelectHeaderForPage && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(onSelectHeaderForPage || onApplyToRole) && (
                         <button
-                          onClick={() => onSelectHeaderForPage(tpl)}
+                          onClick={() =>
+                            onApplyToRole
+                              ? onApplyToRole(tpl, 'CURRENT_PAGE')
+                              : onSelectHeaderForPage?.(tpl)
+                          }
                           className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-xs flex items-center gap-1 cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
-                          <span>पेज पर लागू करें</span>
+                          <span>वर्तमान पृष्ठ पर लागू करें</span>
                         </button>
+                      )}
+
+                      {onApplyToRole && (
+                        <select
+                          defaultValue=""
+                          onChange={(e) => {
+                            const val = e.target.value as any;
+                            if (!val) return;
+                            onApplyToRole(tpl, val);
+                            e.target.value = '';
+                          }}
+                          className="px-2 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-lg text-[11px] font-bold cursor-pointer outline-none"
+                          title="भूमिका के अनुसार पृष्ठों पर लागू करें"
+                        >
+                          <option value="">भूमिका पर सेट करें ▾</option>
+                          <option value="FIRST_PAGE">केवल प्रथम पृष्ठ (Page 1)</option>
+                          <option value="INNER_PAGES">बाकी सभी पृष्ठ (Inner Pages)</option>
+                          <option value="LAST_PAGE">केवल अंतिम पृष्ठ (Last Page)</option>
+                          <option value="ALL_PAGES">सभी 12 / संपूर्ण पृष्ठ</option>
+                        </select>
                       )}
 
                       {!tpl.isDefault && isMasterOrAdmin && (
@@ -835,9 +1015,39 @@ export const EpaperHeaderTemplateManager: React.FC<EpaperHeaderTemplateManagerPr
             </div>
 
             {/* Global Settings in Top Bar */}
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-1.5 bg-slate-800 px-2.5 py-1.5 rounded-xl border border-slate-700 text-xs">
+                <span className="text-slate-400 font-bold">प्रकार:</span>
+                <select
+                  value={activeTemplate.templateKind || 'HEADER'}
+                  onChange={(e) =>
+                    setActiveTemplate({ ...activeTemplate, templateKind: e.target.value as 'HEADER' | 'FOOTER' })
+                  }
+                  className="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-xs font-bold text-white outline-none cursor-pointer"
+                >
+                  <option value="HEADER">हेडर (Header)</option>
+                  <option value="FOOTER">फुटर (Footer)</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5 bg-slate-800 px-2.5 py-1.5 rounded-xl border border-slate-700 text-xs">
+                <span className="text-slate-400 font-bold">पृष्ठ भूमिका:</span>
+                <select
+                  value={activeTemplate.targetPageRole || 'ALL'}
+                  onChange={(e) =>
+                    setActiveTemplate({ ...activeTemplate, targetPageRole: e.target.value as any })
+                  }
+                  className="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-xs font-bold text-amber-300 outline-none cursor-pointer"
+                >
+                  <option value="FIRST_PAGE">प्रथम पृष्ठ (First Page)</option>
+                  <option value="INNER_PAGES">बाकी पृष्ठ (Inner Pages)</option>
+                  <option value="LAST_PAGE">अंतिम पृष्ठ (Last Page)</option>
+                  <option value="ALL">सभी पृष्ठ (All Pages)</option>
+                </select>
+              </div>
+
               <div className="flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
-                <span className="text-slate-400 font-bold">हेडर ऊंचाई:</span>
+                <span className="text-slate-400 font-bold">ऊंचाई:</span>
                 <input
                   type="number"
                   min="40"
@@ -846,7 +1056,7 @@ export const EpaperHeaderTemplateManager: React.FC<EpaperHeaderTemplateManagerPr
                   onChange={(e) =>
                     setActiveTemplate({
                       ...activeTemplate,
-                      heightPt: Math.max(40, Math.min(160, parseInt(e.target.value, 10) || 100)),
+                      heightPt: Math.max(40, Math.min(160, parseInt(e.target.value, 10) || 88)),
                     })
                   }
                   className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-center font-bold text-white"

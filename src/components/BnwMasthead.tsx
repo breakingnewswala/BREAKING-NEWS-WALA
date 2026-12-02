@@ -12,6 +12,7 @@ import {
   Bell,
   ChevronUp,
   ChevronDown,
+  Newspaper,
 } from 'lucide-react';
 import { AppRole } from '../types';
 import { NavTab } from './BottomNav';
@@ -195,6 +196,18 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
           >
             <Video className="w-3.5 h-3.5 text-red-600 shrink-0" />
             <span>वीडियो (VIDEO)</span>
+          </button>
+
+          <button
+            onClick={() => onTabChange('epaper')}
+            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'epaper'
+                ? 'bg-red-50 text-[#ED1727]'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Newspaper className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+            <span>ई-पेपर</span>
           </button>
 
           <button
