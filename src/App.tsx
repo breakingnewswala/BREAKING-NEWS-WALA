@@ -1178,7 +1178,11 @@ export const App: React.FC = () => {
   };
 
   const handleProfileClick = () => {
-    if (currentRole === 'MASTER_ADMIN' || accountRole === 'MASTER_ADMIN') {
+    if (currentRole === 'REPORTER') {
+      navigateToTab('reporter');
+    } else if (currentRole === 'EDITOR') {
+      navigateToTab('newsroom');
+    } else if (currentRole === 'MASTER_ADMIN' || currentRole === 'ADMIN') {
       navigateToTab('admin');
     } else {
       navigateToTab('profile');

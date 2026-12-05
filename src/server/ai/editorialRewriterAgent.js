@@ -30,7 +30,10 @@ function extractFirstJsonObject(rawText = '') {
     const start = cleaned.indexOf('{');
     const end = cleaned.lastIndexOf('}');
     if (start !== -1 && end > start) {
-      return JSON.parse(cleaned.slice(start, end + 1));
+      const slice = cleaned
+        .slice(start, end + 1)
+        .replace(/,\s*([}\]])/g, '$1');
+      return JSON.parse(slice);
     }
     throw new Error('Invalid JSON response from AI');
   }

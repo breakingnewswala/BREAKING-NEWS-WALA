@@ -667,7 +667,7 @@ export class ProviderPoolManager {
   async _callGemini({ apiKey, baseUrl = 'https://generativelanguage.googleapis.com/v1beta', systemPrompt, userPrompt, model, timeoutMs = 24000, temperature = 0.2, maxTokens = 3500, responseMimeType = null }) {
     const keyToUse = apiKey || this.geminiKey;
     const cleanBase = String(baseUrl || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
-    const candidateModels = [...new Set([model || AI_MODELS.GEMINI_FLASH, AI_MODELS.GEMINI_FLASH_LATEST])];
+    const candidateModels = [...new Set([model || AI_MODELS.GEMINI_FLASH, AI_MODELS.GEMINI_FLASH_LATEST, AI_MODELS.GEMINI_FLASH])];
     let lastErr = null;
 
     for (const targetModel of candidateModels) {

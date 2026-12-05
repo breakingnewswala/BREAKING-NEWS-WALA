@@ -941,7 +941,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
         sourceUrl: selectedArticle?.sourceUrl || selectedArticle?.sourceFeedUrl || newSourceUrl || '',
         stateName: editedStateName || 'मध्य प्रदेश',
         districtName: editedDistrict === 'NONE' ? '' : editedDistrict,
-        districtId: editedDistrict === 'NONE' ? 'NONE' : selectedArticle?.districtId,
+        districtId: editedDistrict === 'NONE' ? 'AUTO' : selectedArticle?.districtId,
         categoryName: editedCategory,
       });
 
@@ -961,10 +961,17 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
         setEditedDistrict(res.districtName);
       }
 
-      setDeskNotice({
-        type: 'success',
-        text: `✨ ${res.isAiAssisted ? `AI (${res.provider}/${res.model})` : 'BNW न्यूज़ एडिटर'} द्वारा पूरी खबर रीराइट होकर सभी कॉलम (शीर्षक, उप-शीर्षक, विवरण, टैग्स, हैशटैग्स व SEO) में भर दी गई है!`,
-      });
+      if (res.isAiAssisted) {
+        setDeskNotice({
+          type: 'success',
+          text: `✨ AI (${res.provider}/${res.model}) द्वारा पूरी खबर रीराइट होकर सभी कॉलम में भर दी गई है!`,
+        });
+      } else {
+        setDeskNotice({
+          type: 'error',
+          text: `⚠️ लाइव AI सक्रिय नहीं हो सका (${res.aiFallbackReason || 'AI API Pool में सक्रिय Gemini/AI कुंजी जांचें'}) — केवल टेक्स्ट सफ़ाई की गई है।`,
+        });
+      }
     } catch (err: any) {
       setDeskNotice({
         type: 'error',
@@ -1404,9 +1411,9 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
             })}
           </div>
 
-          {/* Source Origin Channel Separation Tabs (Strictly Single-Line Horizontal Strip) */}
+          {/* Source Origin Channel Separation Tabs + Live Category Breakdown Pills */}
           <div className="flex items-center gap-1.5 py-2 border-t border-slate-100 overflow-x-auto no-scrollbar whitespace-nowrap text-[11px] font-bold">
-            <span className="text-slate-500 mr-1 shrink-0">स्रोत चैनल:</span>
+            <span className="text-slate-500 mr-1 shrink-0">स्रोत / चैनल:</span>
             {(
               [
                 { key: 'ALL', label: '🌐 सभी स्रोत' },
@@ -1441,6 +1448,56 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                 </button>
               );
             })}
+          </div>
+
+          <div className="flex items-center gap-1.5 py-1.5 border-t border-slate-100 overflow-x-auto no-scrollbar whitespace-nowrap text-[11px] font-bold">
+            <span className="text-slate-500 mr-1 shrink-0">श्रेणी अनुसार:</span>
+            <button
+              type="button"
+              onClick={() => setFilterCategory('ALL')}
+              className={`px-2.5 py-0.5 rounded-full border transition-all cursor-pointer ${
+                filterCategory === 'ALL'
+                  ? 'bg-slate-900 border-slate-900 text-white'
+                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              सभी ({combinedArticles.filter((a) => activeQueueTab === 'ALL' || (activeQueueTab === 'UNDER_REVIEW' ? (a.status === 'UNDER_REVIEW' || (a.status as string) === 'IN_REVIEW') : a.status === activeQueueTab)).length})
+            </button>
+            {normalizedCategories
+              .map((cat) => ({
+                cat,
+                count: combinedArticles.filter(
+                  (a) =>
+                    (activeQueueTab === 'ALL' ||
+                      (activeQueueTab === 'UNDER_REVIEW'
+                        ? a.status === 'UNDER_REVIEW' || (a.status as string) === 'IN_REVIEW'
+                        : a.status === activeQueueTab)) &&
+                    (filterChannel === 'ALL' || getArticleSourceChannel(a) === filterChannel) &&
+                    a.categoryName === cat
+                ).length,
+              }))
+              .filter((x) => x.count > 0)
+              .map(({ cat, count }) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setFilterCategory(filterCategory === cat ? 'ALL' : cat)}
+                  className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full border transition-all cursor-pointer ${
+                    filterCategory === cat
+                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <span>{cat}</span>
+                  <span
+                    className={`text-[10px] px-1 rounded-full font-black ${
+                      filterCategory === cat ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              ))}
           </div>
         </div>
       </div>
@@ -1755,7 +1812,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                             <span>रीअसाइन</span>
                           </button>
 
-                          {/* AI Rewrite Full Story Button */}
+                          {/* AI Rewrite Full Story Button (Single Clean Primary Trigger) */}
                           <button
                             type="button"
                             onClick={handleAiRewriteStory}
@@ -1763,7 +1820,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                             className="flex items-center gap-1 px-2.5 py-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded text-xs font-black transition-all shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                           >
                             <Sparkles className={`w-3.5 h-3.5 ${isAiRewriting ? 'animate-spin' : ''}`} />
-                            <span>{isAiRewriting ? 'AI रीराइट जारी...' : '✨ AI रीराइट'}</span>
+                            <span>{isAiRewriting ? 'AI से रीराइट हो रहा है...' : '✨ AI से पूरी खबर रीराइट करें'}</span>
                           </button>
 
                           {/* Sub-editing / Re-edit Toggle */}
@@ -1891,16 +1948,6 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           <Globe className="w-3.5 h-3.5" />
                           <span>वेबसाइट पर जाएं ↗</span>
                         </a>
-
-                        <button
-                          type="button"
-                          onClick={handleAiRewriteStory}
-                          disabled={isAiRewriting}
-                          className="px-3.5 py-1.5 bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          <Sparkles className={`w-3.5 h-3.5 ${isAiRewriting ? 'animate-spin' : ''}`} />
-                          <span>{isAiRewriting ? 'AI से रीराइट हो रहा है...' : '✨ AI से पूरी खबर रीराइट करें'}</span>
-                        </button>
                       </div>
                     </div>
                   )}
@@ -2617,16 +2664,6 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           >
                             <ImageIcon className="w-3 h-3" />
                             <span>+ इनलाइन फ़ोटो डालें</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleAiRewriteStory}
-                            disabled={isAiRewriting}
-                            className="ml-auto px-2.5 py-0.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded font-black text-[11px] shadow-2xs flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                            title="AI से पूरी खबर रीराइट कर सभी कॉलम भरें"
-                          >
-                            <Sparkles className={`w-3 h-3 ${isAiRewriting ? 'animate-spin' : ''}`} />
-                            <span>{isAiRewriting ? 'AI रीराइट जारी...' : 'AI से न्यूज़ रीराइट करें'}</span>
                           </button>
                         </div>
 

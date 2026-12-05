@@ -1486,6 +1486,8 @@ export const apiClient = {
       districtName: string;
       categoryName: string;
       isAiAssisted: boolean;
+      aiRewriteStatus?: string;
+      aiFallbackReason?: string;
       isExclusive: boolean;
       exclusiveNote?: string;
       isInsufficientInfo: boolean;

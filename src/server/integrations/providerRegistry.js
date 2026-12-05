@@ -136,8 +136,10 @@ export class ProviderRegistry {
   }
 
   async syncFromPersistence() {
-    if (process.env.NODE_ENV === 'test' || this._hydratedFromAdapter || !this.adapter?.getApiProviders) return;
-    this._hydratedFromAdapter = true;
+    if (process.env.NODE_ENV === 'test' || !this.adapter?.getApiProviders) return;
+    const now = Date.now();
+    if (this._lastSyncAt && now - this._lastSyncAt < 10000) return;
+    this._lastSyncAt = now;
     try {
       const stored = await this.adapter.getApiProviders();
       if (!Array.isArray(stored)) return;

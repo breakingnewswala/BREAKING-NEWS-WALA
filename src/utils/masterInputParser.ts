@@ -79,7 +79,9 @@ function deriveSeoAndTagsIfMissing(result: {
     (cleanHead ? `${cleanHead.slice(0, 58)} | Breaking News Wala`.slice(0, 68) : '');
 
   const firstBodyLine = cleanBody
+    .replace(/\[INLINE_IMAGE:[^\]]+\]/g, ' ')
     .replace(/[#>*_`]/g, ' ')
+    .replace(/^\s*[\u0900-\u097F\s/()-]{2,45}\([^)]+\)\s*[।.]?\s*/u, '')
     .split(/\n+/)
     .map((s) => s.trim())
     .find((s) => s.length >= 20) || '';
@@ -169,7 +171,7 @@ function matchLabelLine(line: string): { key: SectionKey; inlineValue: string } 
     .replace(/^#{1,4}\s+/, '')
     .replace(/^\*\*|\*\*$/g, '')
     .replace(/\*\*/g, '')
-    .replace(/^[\p{Extended_Pictographic}\s•\-–—]+/u, '')
+    .replace(/^[\p{Extended_Pictographic}\s•\-–—\d.)]+/u, '')
     .trim();
 
   for (const { key, regex, standaloneRegex } of LABEL_PATTERNS) {
@@ -286,7 +288,10 @@ function parseUnlabeledBlocks(rawText: string): {
   const remainingBody: string[] = [];
 
   if (bodyBlocks.length >= 1) {
-    const first = bodyBlocks[0].replace(/^#{1,3}\s+/, '').trim();
+    const first = bodyBlocks[0]
+      .replace(/^#{1,3}\s+/, '')
+      .replace(/^[A-Za-z0-9\s\-]{5,60}:\s*(?=[\u0900-\u097F])/u, '')
+      .trim();
     const firstLines = first.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     headline = cleanFieldText(firstLines[0] || '');
 
@@ -308,7 +313,12 @@ function parseUnlabeledBlocks(rawText: string): {
 
   const content = remainingBody.join('\n\n').trim() || (bodyBlocks.length > 1 ? bodyBlocks.slice(1).join('\n\n').trim() : '');
   if (!subheadline && content) {
-    subheadline = content.replace(/[#>*_`]/g, ' ').split(/[।?!]\s+/)[0]?.slice(0, 165).trim() || '';
+    const contentWithoutDateline = content
+      .replace(/\[INLINE_IMAGE:[^\]]+\]/g, ' ')
+      .replace(/[#>*_`]/g, ' ')
+      .replace(/^\s*[\u0900-\u097F\s/()-]{2,45}\([^)]+\)\s*[।.]?\s*/u, '')
+      .trim();
+    subheadline = contentWithoutDateline.split(/[।?!]\s+/)[0]?.slice(0, 165).trim() || '';
   }
 
   return {

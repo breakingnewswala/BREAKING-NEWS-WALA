@@ -307,7 +307,9 @@ test('5. UI Audit: Newsroom AI Rewrite button, removed source-photo bar button, 
   assert.equal(admin.includes('एकीकृत स्टूडियो:'), false, 'Admin nav must remove prefix एकीकृत स्टूडियो heading');
   assert.ok(admin.includes('lg:justify-center'), 'Admin nav rows must be centered on desktop');
   assert.equal(masthead.includes('<span>खोजें</span>'), false, 'Masthead must remove desktop search tab text');
-  assert.ok(newsroom.includes('AI से न्यूज़ रीराइट करें'), 'Editor toolbar must include inline AI rewrite button');
+  assert.ok(newsroom.includes('AI से पूरी खबर रीराइट करें'), 'Newsroom must include single primary AI rewrite button');
+  assert.equal(newsroom.includes('AI से न्यूज़ रीराइट करें'), false, 'Newsroom must remove duplicate toolbar AI button');
+  assert.ok(newsroom.includes('श्रेणी अनुसार:'), 'Newsroom must show category-wise breakdown pills');
 
   const videoFeed = fs.readFileSync(path.join(ROOT_DIR, 'src/components/video/PublicVideoFeedScreen.tsx'), 'utf8');
   assert.equal(videoFeed.includes('ब्रेकिंग न्यूज़ वाला • वीडियो व रील्स'), false, 'Video feed must remove duplicate masthead banner');
@@ -557,4 +559,24 @@ test('10. HTML Ad/URL Stripping & Auto Location/Category Detection for RSS/Web E
   assert.equal(autoRewritten.districtName, 'डिंडोरी');
   assert.equal(autoRewritten.districtId, 'dist-dindori');
   assert.equal(autoRewritten.category, 'अपराध एवं कानून');
+});
+
+test('11. Reporter Profile Nav, 2-Line Tabs, Compact RSS Desk, and Unlabeled Dateline Subheadline Fix', () => {
+  const appTsx = fs.readFileSync(path.join(ROOT_DIR, 'src/App.tsx'), 'utf8');
+  const reporterScreen = fs.readFileSync(path.join(ROOT_DIR, 'src/screens/ReporterDeskScreen.tsx'), 'utf8');
+  const rssDesk = fs.readFileSync(path.join(ROOT_DIR, 'src/components/admin/RssManagementDesk.tsx'), 'utf8');
+
+  assert.ok(appTsx.includes("if (currentRole === 'REPORTER') {\n      navigateToTab('reporter');") || appTsx.includes("if (currentRole === 'REPORTER')"), 'Clicking profile in REPORTER mode must open reporter desk');
+  assert.ok(reporterScreen.includes('flex-wrap') && reporterScreen.includes('<span>मेरी प्रोफ़ाइल</span>'), 'Reporter tabs must wrap to 2 lines and simplify profile label');
+  assert.equal(reporterScreen.includes('मेरी प्रोफ़ाइल व कॉइन'), false, 'Reporter profile tab must remove coin count');
+  assert.ok(rssDesk.includes('स्पॉट सिंक (सभी फ़ीड्स)') && rssDesk.includes('वायर व आरएसएस समाचार हेडलाइंस'), 'RSS desk must move sync into mode bar and show compact headline list');
+
+  const unlabeledWithDateline = `## CM Mohan Yadav Gujarat Visit: मुख्यमंत्री डॉ. मोहन यादव ने गुजरात का किया दौरा
+
+**भोपाल (बीएनडब्ल्यू न्यूज़ डेस्क)।** डिजिटल डेस्क, भोपाल। मुख्यमंत्री डॉ. मोहन यादव ने 5 दिसंबर को गुजरात के बनासकांठा जिले के प्रवास के दौरान भारत बोवाइन ब्रीडिंग एंड रिसर्च सेंटर का भ्रमण किया।
+
+उन्होंने कहा कि पशुपालन में आधुनिक तकनीक से किसानों की आय बढ़ेगी।`;
+  const parsed = parseMasterNewsScript(unlabeledWithDateline);
+  assert.equal(parsed.headline.startsWith('CM Mohan Yadav'), false, 'English slug prefix must be stripped from Devanagari headline');
+  assert.ok(parsed.subheadline.length > 18 && !parsed.subheadline.endsWith('बीएनडब्ल्यू न्यूज़ डेस्क)'), 'Subheadline must skip dateline prefix');
 });

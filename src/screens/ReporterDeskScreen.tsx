@@ -14,6 +14,7 @@ import {
   Send,
   ShieldCheck,
   Check,
+  User,
   UserCheck,
   Layers,
   Award,
@@ -1018,9 +1019,9 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
         </div>
       </div>
 
-      {/* 2. Navigation Tabs */}
+      {/* 2. Clean 2-Line Wrapped Navigation Tabs (Zero Horizontal Clipping) */}
       <div className="bg-white border-b border-slate-200 sticky top-[56px] z-30 shadow-2xs">
-        <div className="max-w-6xl mx-auto px-4 flex items-center gap-2 overflow-x-auto no-scrollbar text-xs font-bold">
+        <div className="max-w-6xl mx-auto px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs font-bold">
           <button
             onClick={() => setActiveTab('create')}
             className={`py-2.5 px-3 border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
@@ -1059,14 +1060,14 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
 
           <button
             onClick={() => setActiveTab('profile')}
-            className={`py-2.5 px-3 border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+            className={`py-2 px-3 border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
               activeTab === 'profile'
                 ? 'border-red-600 text-red-600'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Coins className="w-3.5 h-3.5 text-amber-500" />
-            <span>मेरी प्रोफ़ाइल व कॉइन ({reporterCoins} सिक्के)</span>
+            <User className="w-3.5 h-3.5 text-blue-600" />
+            <span>मेरी प्रोफ़ाइल</span>
           </button>
 
           <button
@@ -1074,14 +1075,14 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
               setActiveTab('classified_ads');
               loadMyClassifiedAds();
             }}
-            className={`py-2.5 px-3 border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+            className={`py-2 px-3 border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
               activeTab === 'classified_ads'
                 ? 'border-red-600 text-red-600'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Megaphone className="w-3.5 h-3.5" />
-            <span>स्थानीय विज्ञापन / क्लासिफाइड</span>
+            <Megaphone className="w-3.5 h-3.5 text-amber-600" />
+            <span>स्थानीय विज्ञापन</span>
           </button>
 
           <button
@@ -1096,10 +1097,10 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
             <span>ई-पेपर कार्यक्षेत्र</span>
           </button>
 
-          <div className="ml-auto flex items-center gap-2 shrink-0 py-1">
+          <div className="flex items-center gap-2 shrink-0 py-1">
             <button
               onClick={handleOpenGraphicCardGenerator}
-              className="py-1 px-3 rounded-lg bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-700 hover:to-amber-700 text-white flex items-center gap-1.5 whitespace-nowrap shadow-xs text-xs font-black transition-all cursor-pointer"
+              className="py-1.5 px-3 rounded-lg bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-700 hover:to-amber-700 text-white flex items-center gap-1.5 whitespace-nowrap shadow-xs text-xs font-black transition-all cursor-pointer"
               title="सोशल मीडिया ब्रेकिंग न्यूज़ ग्राफिक कार्ड बनाएं"
             >
               <Sparkles className="w-3.5 h-3.5 text-yellow-200" />

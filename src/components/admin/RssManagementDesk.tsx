@@ -737,22 +737,14 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={() => setShowAddFeedModal(true)}
-              className="flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-slate-100 text-slate-900 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+              type="button"
+              onClick={onNavigateToReviewQueue}
+              className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
             >
-              <Plus className="w-4 h-4 text-red-600" />
-              <span>नया RSS फ़ीड जोड़ें</span>
-            </button>
-
-            <button
-              onClick={handleFetchAndConvertAll}
-              disabled={isProcessing}
-              className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-700 hover:to-amber-700 text-white rounded-xl text-xs font-extrabold transition-all shadow-md cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-4 h-4 ${isProcessing ? 'animate-spin' : ''}`} />
-              <span>{isProcessing ? 'एआई रूपांतरण जारी है...' : 'सभी फ़ीड्स सिंक करें व एआई आलेख बनाएं'}</span>
+              <span>समीक्षा कतार खोलें</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -824,7 +816,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center bg-slate-950/70 p-1 rounded-xl border border-indigo-700/40 text-xs font-bold shrink-0">
+          <div className="flex flex-wrap items-center bg-slate-950/70 p-1 rounded-xl border border-indigo-700/40 text-xs font-bold gap-1 shrink-0">
             <button
               type="button"
               onClick={() => setUrlToolMode('quick_link')}
@@ -846,6 +838,15 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
               }`}
             >
               📡 RSS फ़ीड सेट करें
+            </button>
+            <button
+              type="button"
+              onClick={handleFetchAndConvertAll}
+              disabled={isProcessing}
+              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isProcessing ? 'animate-spin' : ''}`} />
+              <span>{isProcessing ? 'सिंक जारी...' : 'स्पॉट सिंक (सभी फ़ीड्स)'}</span>
             </button>
           </div>
         </div>
@@ -1251,13 +1252,13 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
               <span className="p-1.5 bg-red-600 text-white rounded-lg">
                 <FileText className="w-4 h-4" />
               </span>
-              <span>वायर व आरएसएस समाचार ड्राफ्ट्स (वेबसाइट लेआउट)</span>
+              <span>वायर व आरएसएस समाचार हेडलाइंस</span>
               <span className="text-xs bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full font-bold">
-                {draftArticles.length} ड्राफ्ट्स
+                {draftArticles.length} खबरें
               </span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              प्रत्येक समाचार में हेडर, हेडलाइन, सब-हेडलाइन, इनलाइन इमेजेस युक्त विस्तृत विवरण और टैग्स शामिल हैं
+              केवल मुख्य शीर्षक और स्रोत सूची — संपादन व प्रकाशन के लिए सभी खबरें सीधे समीक्षा कतार में उपलब्ध रहती हैं
             </p>
           </div>
 
@@ -1288,207 +1289,83 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {draftArticles.map((art) => (
+          <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 shadow-xs overflow-hidden">
+            {draftArticles.map((art, idx) => (
               <div
                 key={art.id}
-                className={`bg-white rounded-2xl border shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col ${
-                  art.isInsufficientInfo
-                    ? 'border-rose-300 ring-1 ring-rose-200'
-                    : art.isExclusive
-                    ? 'border-amber-400 ring-1 ring-amber-200'
-                    : 'border-slate-200'
-                }`}
+                className="px-4 py-3 hover:bg-slate-50/90 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
               >
-                {/* 1. Article Header Bar */}
-                <div className="bg-slate-50 border-b border-slate-100 p-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="px-2 py-0.5 bg-red-600 text-white text-[10px] font-black rounded-md uppercase">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-black text-slate-400 font-mono">#{idx + 1}</span>
+                    <span className="px-2 py-0.5 bg-red-600 text-white text-[10px] font-black rounded">
                       {art.categoryName || 'मध्य प्रदेश'}
                     </span>
-                    <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-bold rounded-md flex items-center gap-1 border border-blue-200">
+                    <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-bold rounded border border-blue-200 flex items-center gap-1">
                       <MapPin className="w-2.5 h-2.5" />
                       {formatGeoCoverageLabel(art.stateName, art.districtName)}
                     </span>
-                    {art.isParaphrased && (
-                      <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold rounded-md">
-                        ✨ BNW पैराफ्रेज़
-                      </span>
-                    )}
                     {art.isExclusive && (
-                      <span className="px-2 py-0.5 bg-amber-400 text-slate-950 text-[10px] font-black rounded-md">
-                        ⭐ एक्सक्लूसिव (विशेष ध्यान)
+                      <span className="px-2 py-0.5 bg-amber-400 text-slate-950 text-[10px] font-black rounded">
+                        ⭐ एक्सक्लूसिव
                       </span>
                     )}
                     {art.isInsufficientInfo && (
-                      <span className="px-2 py-0.5 bg-rose-600 text-white text-[10px] font-black rounded-md">
-                        ⚠️ अपर्याप्त जानकारी / डमी संदेह
+                      <span className="px-2 py-0.5 bg-rose-600 text-white text-[10px] font-black rounded">
+                        ⚠️ अपर्याप्त
                       </span>
                     )}
-                    {art.isBreaking && (
-                      <span className="px-2 py-0.5 bg-amber-500 text-slate-950 text-[10px] font-black rounded-md flex items-center gap-1">
-                        <Radio className="w-2.5 h-2.5 text-slate-950 animate-pulse" />
-                        ब्रेकिंग
-                      </span>
-                    )}
+                    <span className="text-[10px] text-slate-500 font-medium">
+                      • {art.authorName || 'बीएनडब्ल्यू न्यूज़ डेस्क'}
+                    </span>
                   </div>
-                  <span className="text-[10px] text-slate-500 font-semibold shrink-0">
-                    {art.authorName || 'बीएनडब्ल्यू न्यूज़ डेस्क'}
-                  </span>
+                  <h4 className="text-sm font-bold text-slate-900 leading-snug line-clamp-2">
+                    {art.title}
+                  </h4>
                 </div>
 
-                {/* Editorial Alerts Strip if Exclusive or Insufficient Info */}
-                {(art.isExclusive || art.isInsufficientInfo) && (
-                  <div className="px-4 pt-3 space-y-1.5">
-                    {art.isExclusive && (
-                      <div className="p-2 bg-amber-50 border border-amber-300 rounded-lg text-[11px] font-bold text-amber-900">
-                        ⭐ एक्सक्लूसिव खबर: {art.exclusiveNote || 'प्रकाशन से पहले विशेष तथ्य-जांच व स्रोत सत्यापन आवश्यक है।'}
-                      </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {art.sourceUrl && (
+                    <a
+                      href={art.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg transition-colors"
+                      title="मूल समाचार वेबसाइट खोलें"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setEditingArticle(art)}
+                    className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                    title="संपादित करें"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>एडिट</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteDraft(art.id)}
+                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                    title="ड्राफ्ट हटाएं"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSendDraftToReview(art)}
+                    disabled={sendingId === art.id}
+                    className="px-3 py-1.5 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-700 hover:to-amber-700 text-white font-black text-xs rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {sendingId === art.id ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
                     )}
-                    {art.isInsufficientInfo && (
-                      <div className="p-2 bg-rose-50 border border-rose-300 rounded-lg text-[11px] font-bold text-rose-900">
-                        ⚠️ {art.insufficientInfoReason || 'अपर्याप्त जानकारी है — डमी या अधूरी खबर हो सकती है, लाइव न करें।'}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
-                  <div>
-                    {/* 2. Main Headline */}
-                    <h4 className="text-base font-black text-slate-900 leading-snug font-news-hero">
-                      {art.title}
-                    </h4>
-
-                    {/* 3. Subheadline */}
-                    {art.subheadline && (
-                      <p className="text-xs font-semibold text-slate-600 mt-1.5 leading-relaxed bg-slate-50 p-2 rounded-lg border-l-2 border-red-500">
-                        {art.subheadline}
-                      </p>
-                    )}
-
-                    {/* 4. Cover Feature Image */}
-                    {art.imageUrl && (
-                      <div className="mt-3 rounded-xl overflow-hidden relative border border-slate-200">
-                        <img
-                          src={art.imageUrl}
-                          alt={art.title}
-                          className="w-full h-44 object-cover hover:scale-102 transition-transform duration-300"
-                        />
-                        {art.imageCaption && (
-                          <div className="bg-slate-950/80 backdrop-blur-xs text-[10px] text-slate-300 px-2 py-1 flex items-center justify-between">
-                            <span className="truncate">{art.imageCaption}</span>
-                            <span className="text-slate-400 font-mono text-[9px] shrink-0">छायाचित्र</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* 5. Article Description / Inverted Pyramid Body */}
-                    <div className="mt-3 text-xs text-slate-700 leading-relaxed space-y-2">
-                      {art.content.split('\n\n').map((paragraph, pIdx) => {
-                        if (paragraph.startsWith('[INLINE_IMAGE:')) {
-                          const parts = paragraph.replace('[INLINE_IMAGE:', '').replace(']', '').split('|');
-                          const imgUrl = parts[0];
-                          const imgCap = parts[1] || 'संबंधित समाचार दृश्य';
-                          return (
-                            <div key={pIdx} className="my-2.5 rounded-lg overflow-hidden border border-slate-200 bg-slate-50">
-                              <img src={imgUrl} alt={imgCap} className="w-full h-32 object-cover" />
-                              <div className="p-1.5 text-[10px] text-slate-600 font-medium italic text-center">
-                                {imgCap}
-                              </div>
-                            </div>
-                          );
-                        }
-                        if (paragraph.startsWith('## ')) {
-                          return (
-                            <h5 key={pIdx} className="font-black text-slate-900 text-xs pt-1">
-                              {paragraph.replace(/^##+\s+/, '').replace(/\*\*/g, '')}
-                            </h5>
-                          );
-                        }
-                        const cleanPara = paragraph.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/^\*\*\s*/, '').replace(/^>\s*/, '');
-                        return (
-                          <p key={pIdx} className="line-clamp-3">
-                            {cleanPara}
-                          </p>
-                        );
-                      })}
-                    </div>
-
-                    {/* 6. Tags */}
-                    {art.tags && art.tags.length > 0 && (
-                      <div className="mt-3 pt-2 border-t border-slate-100 flex flex-wrap gap-1">
-                        {art.tags.map((tag, tIdx) => (
-                          <span
-                            key={tIdx}
-                            className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded-md flex items-center gap-1"
-                          >
-                            <Tag className="w-2.5 h-2.5 text-slate-400" />
-                            #{tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 7. Action Controls (Mandatory Review Queue Gate — No Direct Blind Live Publish) */}
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      {art.sourceUrl && (
-                        <a
-                          href={art.sourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs rounded-lg flex items-center gap-1 transition-colors"
-                          title="मूल समाचार वेबसाइट खोलें"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          <span>वेबसाइट पर जाएं</span>
-                        </a>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => setEditingArticle(art)}
-                        className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
-                        title="समीक्षा कतार में भेजने से पहले संपादित करें"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>संपादित करें</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteDraft(art.id)}
-                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                        title="ड्राफ्ट हटाएं"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleSendDraftToReview(art)}
-                        disabled={sendingId === art.id}
-                        className="px-3.5 py-1.5 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-700 hover:to-amber-700 text-white font-black text-xs rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        {sendingId === art.id ? (
-                          <>
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            <span>भेजा जा रहा है...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Send className="w-3.5 h-3.5" />
-                            <span>समीक्षा कतार में भेजें (एडिट व प्रकाशित हेतु)</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
+                    <span>{sendingId === art.id ? 'जारी...' : 'समीक्षा कतार'}</span>
+                  </button>
                 </div>
               </div>
             ))}
