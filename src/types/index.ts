@@ -1365,6 +1365,7 @@ export interface VideoPost {
   title: string;
   caption?: string;
   platform: VideoPostPlatform;
+  aspectRatio?: '4:5' | '16:9' | '9:16';
   url: string;
   embedUrl?: string;
   thumbnailUrl?: string;

@@ -60,6 +60,7 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
 
   // App Role Persona: Default MUST strictly be 'READER' for all visitors
   // accountRole preserves the verified Firebase/backend privilege (e.g. MASTER_ADMIN) while switching personas
@@ -490,11 +491,12 @@ export const App: React.FC = () => {
     async function syncSharedBackend() {
       try {
         // 1. Public Feeds for all visitors
-        const [pubArticlesRes, tickersRes, adsRes, mandiRes] = await Promise.all([
+        const [pubArticlesRes, tickersRes, adsRes, mandiRes, videosRes] = await Promise.all([
           apiClient.publicNews.fetchArticles({ status: 'PUBLISHED', limit: 200 }),
           apiClient.publicNews.fetchBreakingTickers(),
           apiClient.publicNews.fetchAds(),
           apiClient.publicNews.fetchMandiRates().catch(() => []),
+          apiClient.videoFeed.list().catch(() => []),
         ]);
 
         if (!isMounted) return;
@@ -502,25 +504,35 @@ export const App: React.FC = () => {
         setTickers(Array.isArray(tickersRes) ? tickersRes : []);
         setAds(Array.isArray(adsRes) ? adsRes : []);
         setMandiRates(Array.isArray(mandiRes) ? mandiRes : []);
+        if (Array.isArray(videosRes) && videosRes.length > 0) {
+          setVideoPosts(videosRes);
+        }
 
         // 2. Privileged Feeds only for authenticated Staff / Admins
         if (['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'REPORTER'].includes(currentRole)) {
-          const [queueRes, reportersRes, logsRes] = await Promise.allSettled([
+          const [queueRes, reportersRes, logsRes, adminVideosRes] = await Promise.allSettled([
             apiClient.newsroom.fetchIncomingQueue(),
             apiClient.admin.fetchReporters(),
             apiClient.admin.fetchAuditLogs(),
+            apiClient.videoFeed.list({ status: 'all' }),
           ]);
 
           if (!isMounted) return;
           if (queueRes.status === 'fulfilled' && Array.isArray(queueRes.value)) {
-            setPendingStories(queueRes.value);
-            setReporterDrafts(queueRes.value);
+            const normalizedQueue = queueRes.value.map((item) =>
+              item.status === ('IN_REVIEW' as any) ? { ...item, status: 'UNDER_REVIEW' as const } : item
+            );
+            setPendingStories(normalizedQueue.filter((item) => item.status !== 'PUBLISHED'));
+            setReporterDrafts(normalizedQueue);
           }
           if (reportersRes.status === 'fulfilled' && Array.isArray(reportersRes.value)) {
             setReporters(reportersRes.value);
           }
           if (logsRes.status === 'fulfilled' && Array.isArray(logsRes.value)) {
             setAuditLogs(logsRes.value);
+          }
+          if (adminVideosRes.status === 'fulfilled' && Array.isArray(adminVideosRes.value)) {
+            setVideoPosts(adminVideosRes.value);
           }
         }
       } catch (err) {
@@ -563,8 +575,8 @@ export const App: React.FC = () => {
     }
   };
 
-  // Video Management Handlers
-  const handleSaveVideoPost = (newPost: VideoPost) => {
+  // Video Management Handlers (Persisted via Backend API + Firestore)
+  const handleSaveVideoPost = async (newPost: VideoPost) => {
     setVideoPosts((prev) => {
       const idx = prev.findIndex((p) => p.id === newPost.id);
       if (idx >= 0) {
@@ -574,10 +586,24 @@ export const App: React.FC = () => {
       }
       return [newPost, ...prev];
     });
+    try {
+      const saved = await apiClient.videoFeed.save(newPost);
+      setVideoPosts((prev) => {
+        const filtered = prev.filter((p) => p.id !== newPost.id && p.id !== saved.id);
+        return [saved, ...filtered];
+      });
+    } catch (err: any) {
+      console.warn('[VideoFeed] Server save fallback:', err?.message);
+    }
   };
 
-  const handleDeleteVideoPost = (postId: string) => {
+  const handleDeleteVideoPost = async (postId: string) => {
     setVideoPosts((prev) => prev.filter((p) => p.id !== postId));
+    try {
+      await apiClient.videoFeed.remove(postId);
+    } catch (err: any) {
+      console.warn('[VideoFeed] Server delete fallback:', err?.message);
+    }
   };
 
   // Coin earning helper
@@ -1485,7 +1511,7 @@ export const App: React.FC = () => {
         onOpenMenu={() => setIsMenuOpen(true)}
         activeTab={activeTab}
         onTabChange={navigateToTab}
-        onSearchClick={() => navigateToTab('search')}
+        onSearchClick={() => setIsSearchModalOpen(true)}
         onProfileClick={handleProfileClick}
         currentRole={currentRole}
         accountRole={accountRole}
@@ -2032,6 +2058,55 @@ export const App: React.FC = () => {
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Search Pop-up Modal (Triggered cleanly from Masthead Search Icon) */}
+      {isSearchModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-start justify-center p-2.5 sm:p-6 pt-12 sm:pt-16 overflow-y-auto"
+          onClick={() => setIsSearchModalOpen(false)}
+        >
+          <div
+            className="bg-slate-50 w-full max-w-4xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between border-b border-slate-800">
+              <span className="text-sm font-black tracking-tight flex items-center gap-2">
+                <span>🔍 समाचार, जिला व विषय खोजें</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsSearchModalOpen(false)}
+                aria-label="खोज विंडो बंद करें"
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-red-600 text-white transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="max-h-[80vh] overflow-y-auto">
+              <React.Suspense
+                fallback={
+                  <div className="py-12 text-center text-xs font-bold text-slate-500">
+                    खोज पैनल लोड हो रहा है...
+                  </div>
+                }
+              >
+                <SearchScreen
+                  articles={articles}
+                  categories={CATEGORIES}
+                  districts={DISTRICTS}
+                  bookmarkedIds={bookmarkedIds}
+                  onArticleClick={(id) => {
+                    setIsSearchModalOpen(false);
+                    handleArticleClick(id);
+                  }}
+                  onBookmarkToggle={handleBookmarkToggle}
+                  onShareArticle={handleShareArticle}
+                />
+              </React.Suspense>
             </div>
           </div>
         </div>

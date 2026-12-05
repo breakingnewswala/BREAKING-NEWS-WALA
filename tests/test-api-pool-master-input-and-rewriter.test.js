@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 import { ProviderPoolManager } from '../src/server/ai/providerPool.js';
 import { rewriteExtractedNewsItem } from '../src/server/ai/editorialRewriterAgent.js';
+import { FirestoreAdapter } from '../src/server/persistence/firestoreAdapter.js';
+import { SafeXmlParser } from '../src/server/integrations/xmlParser.js';
 import { handleApiRequest, setApiEngineAdapter, signToken } from '../src/server/apiEngine.js';
 import { setupIsolatedTestPersistence } from './testIsolationHelper.js';
 import { parseMasterNewsScript, buildChatGptPromptForArticle } from '../src/utils/masterInputParser.ts';
@@ -301,9 +303,20 @@ test('5. UI Audit: Newsroom AI Rewrite button, removed source-photo bar button, 
   assert.ok(admin.includes('AUTO-SWITCH ACTIVE'), 'Admin API Pool must show Auto-Switch pool status');
   assert.ok(admin.includes('प्रकाशित खबरें'), 'Admin nav must include Published News tab');
 
+  assert.equal(admin.includes('कोर संचालन:'), false, 'Admin nav must remove prefix कोर संचालन heading');
+  assert.equal(admin.includes('एकीकृत स्टूडियो:'), false, 'Admin nav must remove prefix एकीकृत स्टूडियो heading');
+  assert.ok(admin.includes('lg:justify-center'), 'Admin nav rows must be centered on desktop');
+  assert.equal(masthead.includes('<span>खोजें</span>'), false, 'Masthead must remove desktop search tab text');
+  assert.ok(newsroom.includes('AI से न्यूज़ रीराइट करें'), 'Editor toolbar must include inline AI rewrite button');
+
   const videoFeed = fs.readFileSync(path.join(ROOT_DIR, 'src/components/video/PublicVideoFeedScreen.tsx'), 'utf8');
-  assert.equal(videoFeed.includes('बीएनडब्ल्यू वीडियो डेस्क'), false, 'Video feed must replace old title with Breaking News Wala logo');
-  assert.ok(videoFeed.includes('/brand/logo.png') && videoFeed.includes('aspect-[9/16]'), 'Video feed must use brand logo and Reels collage grid');
+  assert.equal(videoFeed.includes('ब्रेकिंग न्यूज़ वाला • वीडियो व रील्स'), false, 'Video feed must remove duplicate masthead banner');
+  assert.ok(videoFeed.includes('aspect-[9/16]') && videoFeed.includes('aspect-video') && videoFeed.includes('aspect-[4/5]'), 'Video feed must support 4:5, 16:9, and 9:16 cards');
+
+  const footer = fs.readFileSync(path.join(ROOT_DIR, 'src/components/Footer.tsx'), 'utf8');
+  const drawer = fs.readFileSync(path.join(ROOT_DIR, 'src/components/NavDrawer.tsx'), 'utf8');
+  assert.ok(footer.includes('96698-02408') && footer.includes('0755-4141402'), 'Footer must list official updated phone numbers');
+  assert.ok(drawer.includes('96698-02408') && drawer.includes('0755-4141402'), 'Menu drawer must list official updated phone numbers');
 
   const tazaFeed = fs.readFileSync(path.join(ROOT_DIR, 'src/components/taza/TazaFeedScreen.tsx'), 'utf8');
   assert.ok(tazaFeed.includes('डाउनलोड') && tazaFeed.includes('ई-पेपर'), 'Taza feed must showcase News Graphics downloads and E-Paper');
@@ -414,4 +427,134 @@ test('7. Published Article Lifecycle E2E & Reporter Fallback: Re-edit Live, Move
   const repRes = await harness.request('GET', '/api/v1/epaper/reporter/workspace?reporterId=rep-active', null, headers);
   assert.equal(repRes.status, 200);
   assert.equal(repRes.body.data.profile.id, 'rep-active');
+});
+
+test('8. Master Input Trailing Unlabeled SEO Title & Meta Description After Hashtags (Ater Fort Format)', () => {
+  const aterScript = `# करोड़ों खर्च होने के बाद भी नहीं बदली अटेर किले की तस्वीर, 90 प्रतिशत हिस्सा अब भी जर्जर
+
+भदावर राजवंश की ऐतिहासिक धरोहर सरकारी उपेक्षा का शिकार, ढाई करोड़ रुपये के संरक्षण कार्य के बावजूद रनवास चौक तक सीमित रही मरम्मत; घटती पर्यटक संख्या ने बढ़ाई चिंता
+
+भिंड। भदावर राजवंश की ऐतिहासिक विरासत अटेर किला सरकारी उपेक्षा और रखरखाव के अभाव में धीरे-धीरे खंडहर में तब्दील होता जा रहा है।
+
+**पांच करोड़ रुपये का बजट भी नहीं बदल सका तस्वीर**
+
+अटेर किले के संरक्षण के लिए वर्ष 2018 में भी करीब पांच करोड़ रुपये का बजट स्वीकृत किया गया था।
+
+#AterFort #Bhind #MadhyaPradesh #HistoricalHeritage #ASI #FortConservation #Tourism
+
+अटेर किला बदहाल: ढाई करोड़ खर्च के बाद भी 90 प्रतिशत हिस्सा जर्जर, संरक्षण पर उठे सवाल
+
+भिंड का ऐतिहासिक अटेर किला सरकारी उपेक्षा और रखरखाव के अभाव में जर्जर हो रहा है। ढाई करोड़ रुपये के मरम्मत कार्य के बावजूद अधिकांश हिस्सा बदहाल है।`;
+
+  const parsed = parseMasterNewsScript(aterScript);
+  assert.equal(parsed.headline, 'करोड़ों खर्च होने के बाद भी नहीं बदली अटेर किले की तस्वीर, 90 प्रतिशत हिस्सा अब भी जर्जर');
+  assert.ok(parsed.subheadline.includes('भदावर राजवंश की ऐतिहासिक धरोहर'));
+  assert.ok(parsed.hashtags.includes('#AterFort') && parsed.hashtags.includes('#Bhind'));
+  assert.equal(parsed.seoTitle, 'अटेर किला बदहाल: ढाई करोड़ खर्च के बाद भी 90 प्रतिशत हिस्सा जर्जर, संरक्षण पर उठे सवाल');
+  assert.equal(parsed.seoDescription, 'भिंड का ऐतिहासिक अटेर किला सरकारी उपेक्षा और रखरखाव के अभाव में जर्जर हो रहा है। ढाई करोड़ रुपये के मरम्मत कार्य के बावजूद अधिकांश हिस्सा बदहाल है।');
+  assert.equal(parsed.content.includes('संरक्षण पर उठे सवाल'), false, 'Trailing SEO title must not remain inside body content');
+});
+
+test('9. FirestoreAdapter E2E Parity: getArticles returns items+articles, supports status=all, sanitizes undefined, and persists VideoPosts', async () => {
+  const writtenDocs = new Map();
+  const mockFirestore = {
+    collection(name) {
+      if (!writtenDocs.has(name)) writtenDocs.set(name, new Map());
+      const colMap = writtenDocs.get(name);
+      return {
+        doc(id) {
+          return {
+            async set(data) {
+              // Enforce strict Firestore rule: fail if ANY undefined property exists!
+              const scan = (val) => {
+                if (val === undefined) throw new Error('Cannot use "undefined" as a Firestore value');
+                if (Array.isArray(val)) val.forEach(scan);
+                else if (val && typeof val === 'object') Object.values(val).forEach(scan);
+              };
+              scan(data);
+              colMap.set(id, data);
+            },
+            async delete() {
+              colMap.delete(id);
+            },
+          };
+        },
+        async get() {
+          return {
+            docs: Array.from(colMap.entries()).map(([id, data]) => ({
+              id,
+              data: () => data,
+            })),
+          };
+        },
+      };
+    },
+  };
+
+  const fsAdapter = new FirestoreAdapter({ firestore: mockFirestore });
+  await fsAdapter.init();
+
+  const draft = await fsAdapter.createDraft({
+    title: 'भिंड समाचार: लाइव होम फीड सिंक टेस्ट',
+    content: 'भिंड जिले में विकास कार्यों की समीक्षा बैठक आयोजित की गई।'.repeat(2),
+    districtId: undefined,
+    extraUndefinedField: undefined,
+  });
+  await fsAdapter.submitArticle(draft.id);
+  const pub = await fsAdapter.reviewArticle(draft.id, 'approve', { updatedTitle: 'भिंड समाचार लाइव' }, { id: 'usr-1' });
+  assert.equal(pub.status, 'PUBLISHED');
+
+  // Rehydrate in fresh FirestoreAdapter instance simulating Ctrl+Shift+R hitting another Cloud Run container!
+  const freshAdapter = new FirestoreAdapter({ customClient: mockFirestore });
+  await freshAdapter.init();
+  const pubRes = await freshAdapter.getArticles({ status: 'PUBLISHED', limit: 50 });
+  assert.ok(Array.isArray(pubRes.items) && pubRes.items.some((a) => a.id === draft.id), 'getArticles must return items array');
+  assert.ok(Array.isArray(pubRes.articles) && pubRes.articles.some((a) => a.id === draft.id), 'getArticles must preserve articles array');
+
+  const allRes = await freshAdapter.getArticles({ status: 'all', limit: 50 });
+  assert.ok(allRes.items.some((a) => a.id === draft.id), 'getArticles status=all must return all articles');
+
+  // Video Posts persistence with aspectRatio & platform
+  const savedVideo = await fsAdapter.saveVideoPost({
+    title: 'इंदौर स्मार्ट सिटी रील',
+    platform: 'INSTAGRAM',
+    aspectRatio: '4:5',
+    url: 'https://www.instagram.com/reel/TEST123/',
+  });
+  const freshVideos = await freshAdapter.getVideoPosts({ status: 'PUBLISHED' });
+  assert.ok(freshVideos.some((v) => v.id === savedVideo.id && v.aspectRatio === '4:5' && v.platform === 'INSTAGRAM'));
+});
+
+test('10. HTML Ad/URL Stripping & Auto Location/Category Detection for RSS/Web Extraction', async () => {
+  const dirtyHtml = `
+    <html><body><article>
+      <h1>डिंडौरी में पीएम आवास घोटाले में एफआईआर दर्ज</h1>
+      <div class="advertisement-box"><p>Advertisement Buy Best Deals at https://ads.example.com/promo?utm_source=test</p></div>
+      <ins class="adsbygoogle"><p>Sponsored Ad block here</p></ins>
+      <p>डिंडौरी। नगर परिषद डिंडौरी में प्रधानमंत्री आवास योजना के तहत 37 लाख 80 हजार रुपये की वित्तीय अनियमितता के मामले में दो आरोपियों पर पुलिस ने एफआईआर दर्ज कर जांच शुरू कर दी है।</p>
+      <p>यह भी पढ़ें: https://example.com/other-story.html पूरा पढ़ें</p>
+    </article></body></html>`;
+  const cleanBody = SafeXmlParser.extractCleanArticleBodyFromHtml(dirtyHtml);
+  assert.equal(cleanBody.includes('Advertisement'), false);
+  assert.equal(cleanBody.includes('ads.example.com'), false);
+  assert.equal(cleanBody.includes('https://'), false);
+  assert.ok(cleanBody.includes('डिंडौरी'));
+
+  const autoRewritten = await rewriteExtractedNewsItem(
+    {
+      title: 'डिंडौरी: पीएम आवास घोटाले में पुलिस एफआईआर',
+      content: cleanBody,
+      sourceUrl: 'https://example.com/dindori-news',
+    },
+    {
+      stateName: 'मध्य प्रदेश',
+      districtId: 'AUTO',
+      districtName: 'AUTO',
+      categoryName: 'AUTO',
+      useAi: false,
+    }
+  );
+  assert.equal(autoRewritten.districtName, 'डिंडोरी');
+  assert.equal(autoRewritten.districtId, 'dist-dindori');
+  assert.equal(autoRewritten.category, 'अपराध एवं कानून');
 });

@@ -166,18 +166,6 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
             <Newspaper className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
             <span>ई-पेपर</span>
           </button>
-
-          <button
-            onClick={() => onTabChange('search')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'search'
-                ? 'bg-red-50 text-[#ED1727]'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <Search className="w-3.5 h-3.5 shrink-0" />
-            <span>खोजें</span>
-          </button>
         </nav>
 
         {/* Right Header Controls */}
@@ -195,9 +183,14 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
           <button
             onClick={onSearchClick}
             aria-label="खोजें"
-            className="lg:hidden p-2 text-slate-700 hover:text-red-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+            title="खबरें व जिले खोजें"
+            className={`p-1.5 sm:p-2 rounded-full transition-colors cursor-pointer ${
+              activeTab === 'search'
+                ? 'bg-red-50 text-[#ED1727] ring-1 ring-red-200'
+                : 'text-slate-700 hover:text-red-600 hover:bg-slate-100'
+            }`}
           >
-            <Search className="w-4 h-4" />
+            <Search className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
 
           {/* Notification Alert Bell (Authenticated Staff Only) */}

@@ -378,8 +378,13 @@ export class RssManager {
         mediaUrls: blockImages.slice(0, 6),
         sourceUrl: itemUrl,
         publisher,
-        district: sanitizePlaceLabel(defaults.district) || 'भोपाल',
-        category: defaults.category || 'मध्य प्रदेश',
+        district:
+          defaults.district === 'NONE'
+            ? ''
+            : defaults.district === 'AUTO'
+            ? ''
+            : sanitizePlaceLabel(defaults.district),
+        category: defaults.category || 'AUTO',
       });
     }
 
@@ -434,10 +439,13 @@ export class RssManager {
 
     const isExplicitStateOnly =
       defaults.districtId === 'NONE' ||
-      defaults.districtId === '' ||
       defaults.district === 'NONE' ||
       defaults.district === 'कोई नहीं';
-    const resolvedDistrict = isExplicitStateOnly ? '' : (defaults.district || 'भोपाल');
+    const isAutoMode =
+      defaults.districtId === 'AUTO' ||
+      defaults.district === 'AUTO' ||
+      (!isExplicitStateOnly && !defaults.district && !defaults.districtId);
+    const resolvedDistrict = isExplicitStateOnly ? '' : (isAutoMode ? '' : sanitizePlaceLabel(defaults.district));
     const resolvedState = defaults.stateName || 'मध्य प्रदेश';
 
     // Fallback: single-article detail page extraction ONLY if no multi-article items found
@@ -463,9 +471,9 @@ export class RssManager {
         sourceUrl: baseUrl,
         publisher,
         stateName: resolvedState,
-        districtId: isExplicitStateOnly ? null : defaults.districtId,
+        districtId: isExplicitStateOnly ? 'NONE' : (isAutoMode ? 'AUTO' : defaults.districtId),
         district: resolvedDistrict,
-        category: defaults.category || 'मध्य प्रदेश',
+        category: defaults.category || 'AUTO',
       });
     }
 
@@ -476,7 +484,7 @@ export class RssManager {
       articles: articles.map((a) => ({
         ...a,
         stateName: a.stateName || resolvedState,
-        districtId: isExplicitStateOnly ? null : a.districtId ?? defaults.districtId,
+        districtId: isExplicitStateOnly ? 'NONE' : a.districtId ?? (isAutoMode ? 'AUTO' : defaults.districtId),
         district: isExplicitStateOnly ? '' : (a.district || resolvedDistrict),
       })),
       extractedImages,
@@ -623,13 +631,13 @@ export class RssManager {
         mediaUrls: mergedImgs,
         imageUrl: mergedImgs[0] || '',
         sourceUrl: finalUrl,
-        category: options.categoryName || ldPrimary?.category || 'मध्य प्रदेश',
+        category: options.categoryName && options.categoryName !== 'AUTO' ? options.categoryName : (ldPrimary?.category || 'AUTO'),
       },
       {
         stateName: options.stateName || 'मध्य प्रदेश',
-        districtId: options.districtId,
-        districtName: options.districtName,
-        categoryName: options.categoryName || ldPrimary?.category || 'मध्य प्रदेश',
+        districtId: options.districtId || 'AUTO',
+        districtName: options.districtName === 'AUTO' ? '' : options.districtName,
+        categoryName: options.categoryName || ldPrimary?.category || 'AUTO',
         userId: options.userId,
         userRole: options.userRole,
       }
@@ -854,14 +862,16 @@ export class RssManager {
     }
 
     const sourceStateName = source.stateName || 'मध्य प्रदेश';
+    const sourceIsAuto = source.districtId === 'AUTO' || source.districtName === 'AUTO';
     const sourceIsStateOnly =
-      source.districtId === 'NONE' ||
-      source.districtId === null ||
-      source.districtId === '' ||
-      source.districtName === 'NONE' ||
-      source.districtName === '';
-    const sourceDistrictId = sourceIsStateOnly ? null : source.districtId;
-    const sourceDistrictName = sourceIsStateOnly ? '' : (source.districtName || source.geographicCoverage || '');
+      !sourceIsAuto &&
+      (source.districtId === 'NONE' ||
+        source.districtId === null ||
+        source.districtId === '' ||
+        source.districtName === 'NONE' ||
+        source.districtName === '');
+    const sourceDistrictId = sourceIsStateOnly ? null : sourceIsAuto ? 'AUTO' : source.districtId;
+    const sourceDistrictName = sourceIsStateOnly || sourceIsAuto ? '' : (source.districtName || source.geographicCoverage || '');
 
     // Fetch live XML or HTML (preserving deterministic mockFeedFixtures for tests)
     let rawXml = this.mockFeedFixtures.get(source.feedUrl.toLowerCase().trim());
@@ -1057,12 +1067,14 @@ export class RssManager {
             },
             {
               stateName: sourceStateName,
-              districtId: sourceDistrictId === null ? 'NONE' : sourceDistrictId,
+              districtId: sourceIsStateOnly ? 'NONE' : (sourceIsAuto ? 'AUTO' : sourceDistrictId),
               districtName: sourceDistrictName,
-              categoryName: rawItem.categories?.[0] || source.sourceCategory,
+              categoryName: rawItem.categories?.[0] || source.sourceCategory || 'AUTO',
             }
           );
 
+      const resolvedItemDistId = sourceIsStateOnly ? null : (rewritten.districtId ?? (sourceIsAuto ? null : sourceDistrictId));
+      const resolvedItemDistName = sourceIsStateOnly ? '' : (rewritten.districtName || sourceDistrictName || '');
       const importedItem = {
         id: `rss-item-${Date.now()}-${Math.random().toString(36).substring(7)}`,
         rssSourceId: source.id,
@@ -1090,11 +1102,11 @@ export class RssManager {
         author: 'बीएनडब्ल्यू न्यूज़ डेस्क',
         publishedAt: rawItem.publishedAt,
         importedAt: new Date().toISOString(),
-        categories: rawItem.categories?.length > 0 ? rawItem.categories : [source.sourceCategory],
+        categories: [rewritten.category || rawItem.categories?.[0] || source.sourceCategory],
         stateName: sourceStateName,
-        districtId: sourceDistrictId,
-        districtName: sourceDistrictName,
-        geographicCoverage: sourceDistrictName ? `${sourceStateName} • ${sourceDistrictName}` : `${sourceStateName} (केवल राज्य)`,
+        districtId: resolvedItemDistId,
+        districtName: resolvedItemDistName,
+        geographicCoverage: resolvedItemDistName ? `${sourceStateName} • ${resolvedItemDistName}` : `${sourceStateName} (केवल राज्य)`,
         status: 'PENDING_REVIEW',
         sourceAttribution: 'बीएनडब्ल्यू वायर फ़ीड',
         mediaUrls: rewritten.mediaUrls || rawItem.mediaUrls || [],
@@ -1121,8 +1133,9 @@ export class RssManager {
             targetStatus: 'PENDING_REVIEW',
             sendToReviewQueue: true,
             stateName: sourceStateName,
-            districtId: sourceDistrictId === null ? 'NONE' : sourceDistrictId,
-            districtName: sourceDistrictName,
+            districtId: resolvedItemDistId === null ? 'NONE' : resolvedItemDistId,
+            districtName: resolvedItemDistName,
+            categoryName: importedItem.categories?.[0],
           });
           if (converted?.article) queuedArticles.push(converted.article);
         } catch {

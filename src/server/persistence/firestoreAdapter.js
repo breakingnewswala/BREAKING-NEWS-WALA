@@ -237,7 +237,7 @@ export class FirestoreAdapter {
     this.projectId = options.projectId || process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT || firebaseConfig.projectId || 'breaking-news-wala';
     this.databaseId = options.databaseId || process.env.FIRESTORE_DATABASE_ID || CANONICAL_FIRESTORE_DB_ID;
     this.isEmulator = Boolean(options.isEmulator || process.env.FIRESTORE_EMULATOR_HOST);
-    this.customClient = options.client || options.firestore || null;
+    this.customClient = options.client || options.firestore || options.customClient || null;
     this.sharedDatabase = options.sharedDatabase || null;
     this.firestore = this.customClient;
 
@@ -291,6 +291,7 @@ export class FirestoreAdapter {
       ['videoTemplates', new Map()],
       ['videoProjects', new Map()],
       ['videoRenderJobs', new Map()],
+      ['videoPosts', new Map()],
       ['aiPrompts', new Map()],
       ['aiUsage', new Map()],
       ['aiHistory', new Map()],
@@ -342,7 +343,30 @@ export class FirestoreAdapter {
     this._seedBaselineCollections();
   }
 
-  async _hydrateFromFirestore(collectionName, ttlMs = 15000) {
+  _sanitizeForFirestore(value) {
+    if (value === undefined) return undefined;
+    if (value === null) return null;
+    if (value instanceof Date) return value.toISOString();
+    if (Array.isArray(value)) {
+      return value
+        .map((item) => this._sanitizeForFirestore(item))
+        .filter((item) => item !== undefined);
+    }
+    if (typeof value === 'object') {
+      const clean = {};
+      for (const [k, v] of Object.entries(value)) {
+        if (v === undefined) continue;
+        const sanitizedVal = this._sanitizeForFirestore(v);
+        if (sanitizedVal !== undefined) {
+          clean[k] = sanitizedVal;
+        }
+      }
+      return clean;
+    }
+    return value;
+  }
+
+  async _hydrateFromFirestore(collectionName, ttlMs = 1500) {
     if (!this.firestore || typeof this.firestore.collection !== 'function') return;
     const now = Date.now();
     const lastHydrated = this._hydratedCollections.get(collectionName) || 0;
@@ -372,8 +396,10 @@ export class FirestoreAdapter {
         }
       }
       this._hydratedCollections.set(collectionName, now);
-    } catch {
-      // Safe fallback to in-memory mirror when running against a lightweight mock client
+    } catch (err) {
+      if (process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+        console.error(`[FirestoreAdapter] Failed hydrating ${collectionName}:`, err?.message || err);
+      }
     }
   }
 
@@ -384,11 +410,14 @@ export class FirestoreAdapter {
       if (colRef && typeof colRef.doc === 'function') {
         const docRef = colRef.doc(docId);
         if (docRef && typeof docRef.set === 'function') {
-          await docRef.set(record, { merge: true });
+          const cleanRecord = this._sanitizeForFirestore(record);
+          await docRef.set(cleanRecord, { merge: true });
         }
       }
-    } catch {
-      // Non-fatal in test/mock environments where firestore client is absent
+    } catch (err) {
+      if (process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+        console.error(`[FirestoreAdapter] Failed persisting ${collectionName}/${docId}:`, err?.message || err);
+      }
     }
   }
 
@@ -402,8 +431,10 @@ export class FirestoreAdapter {
           await docRef.delete();
         }
       }
-    } catch {
-      // Non-fatal in test/mock environments
+    } catch (err) {
+      if (process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+        console.error(`[FirestoreAdapter] Failed deleting ${collectionName}/${docId}:`, err?.message || err);
+      }
     }
   }
 
@@ -673,9 +704,12 @@ export class FirestoreAdapter {
     const artMap = this._collections.get('newsArticles');
     let list = Array.from(artMap.values());
 
-    if (query.status) {
-      const statuses = query.status.split(',').map((s) => s.trim().toUpperCase());
-      list = list.filter((a) => statuses.includes(String(a.status).toUpperCase()));
+    if (query.status && String(query.status).toLowerCase() !== 'all') {
+      const rawStatuses = query.status.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+      const expandedStatuses = new Set(rawStatuses);
+      if (expandedStatuses.has('UNDER_REVIEW')) expandedStatuses.add('IN_REVIEW');
+      if (expandedStatuses.has('IN_REVIEW')) expandedStatuses.add('UNDER_REVIEW');
+      list = list.filter((a) => expandedStatuses.has(String(a.status).toUpperCase()));
     }
 
     if (query.categoryId) {
@@ -732,6 +766,7 @@ export class FirestoreAdapter {
     const paginated = list.slice(startIndex, startIndex + limit);
 
     return {
+      items: paginated,
       articles: paginated,
       pagination: {
         page,
@@ -857,6 +892,7 @@ export class FirestoreAdapter {
   }
 
   async updateDraft(id, payload, expectedVersion = null) {
+    await this._hydrateFromFirestore('newsArticles');
     const artMap = this._collections.get('newsArticles');
     const article = artMap.get(id);
     if (!article) {
@@ -890,6 +926,7 @@ export class FirestoreAdapter {
   }
 
   async submitArticle(id, authorId) {
+    await this._hydrateFromFirestore('newsArticles');
     const artMap = this._collections.get('newsArticles');
     const article = artMap.get(id);
     if (!article) {
@@ -927,6 +964,7 @@ export class FirestoreAdapter {
    * Supports both (id, action, params, user) and (id, editorId, action, reason, expectedVersion) signatures.
    */
   async reviewArticle(id, reviewerOrAction, actionOrParams, paramsOrUser = null, expectedVersionArg = null) {
+    await this._hydrateFromFirestore('newsArticles');
     const artMap = this._collections.get('newsArticles');
     const article = artMap.get(id);
     if (!article) {
@@ -1302,6 +1340,7 @@ export class FirestoreAdapter {
   }
 
   async createTicker(payload) {
+    await this._hydrateFromFirestore('tickers');
     const tickMap = this._collections.get('tickers');
     const newTicker = {
       id: `tick-${Date.now()}`,
@@ -1312,35 +1351,43 @@ export class FirestoreAdapter {
       createdAt: this.serverTimestamp(),
     };
     tickMap.set(newTicker.id, newTicker);
+    await this._persistDocToFirestore('tickers', newTicker.id, newTicker);
     return { ...newTicker };
   }
 
   async toggleTicker(id) {
+    await this._hydrateFromFirestore('tickers');
     const tickMap = this._collections.get('tickers');
     const ticker = tickMap.get(id);
     if (!ticker) return null;
     ticker.isActive = !ticker.isActive;
     tickMap.set(id, ticker);
+    await this._persistDocToFirestore('tickers', id, ticker);
     return { ...ticker };
   }
 
   async deleteTicker(id) {
+    await this._hydrateFromFirestore('tickers');
     const tickMap = this._collections.get('tickers');
     const existed = tickMap.has(id);
     tickMap.delete(id);
+    if (existed) await this._deleteDocFromFirestore('tickers', id);
     return existed;
   }
 
   async toggleAd(id) {
+    await this._hydrateFromFirestore('advertisements');
     const adMap = this._collections.get('advertisements');
     const ad = adMap.get(id);
     if (!ad) return null;
     ad.isActive = !ad.isActive;
     adMap.set(id, ad);
+    await this._persistDocToFirestore('advertisements', id, ad);
     return { ...ad };
   }
 
   async createAd(payload) {
+    await this._hydrateFromFirestore('advertisements');
     const adMap = this._collections.get('advertisements');
     const newAd = {
       id: `ad-${Date.now()}`,
@@ -1352,13 +1399,16 @@ export class FirestoreAdapter {
       createdAt: this.serverTimestamp(),
     };
     adMap.set(newAd.id, newAd);
+    await this._persistDocToFirestore('advertisements', newAd.id, newAd);
     return { ...newAd };
   }
 
   async deleteAd(id) {
+    await this._hydrateFromFirestore('advertisements');
     const adMap = this._collections.get('advertisements');
     const existed = adMap.has(id);
     adMap.delete(id);
+    if (existed) await this._deleteDocFromFirestore('advertisements', id);
     return existed;
   }
 
@@ -1455,18 +1505,23 @@ export class FirestoreAdapter {
   }
 
   async getTickers() {
+    await this._hydrateFromFirestore('tickers');
     const tickMap = this._collections.get('tickers');
     return Array.from(tickMap.values());
   }
 
   async getAds() {
+    await this._hydrateFromFirestore('advertisements');
     const adMap = this._collections.get('advertisements');
     return Array.from(adMap.values());
   }
 
   async getAuditLogs() {
+    await this._hydrateFromFirestore('auditLogs');
     const auditMap = this._collections.get('auditLogs');
-    return Array.from(auditMap.values());
+    return Array.from(auditMap.values()).sort(
+      (a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime()
+    );
   }
 
   async addAuditLog(entry) {
@@ -1478,7 +1533,60 @@ export class FirestoreAdapter {
       timestamp: entry.timestamp || this.serverTimestamp(),
     };
     auditMap.set(id, logItem);
+    this._persistDocToFirestore('auditLogs', id, logItem).catch(() => {});
     return logItem;
+  }
+
+  async getVideoPosts(query = {}) {
+    await this._hydrateFromFirestore('videoPosts');
+    const vidMap = this._collections.get('videoPosts');
+    let list = Array.from(vidMap.values());
+    if (query.status && String(query.status).toLowerCase() !== 'all') {
+      const targetStatus = String(query.status).toUpperCase();
+      list = list.filter((v) => String(v.status || 'PUBLISHED').toUpperCase() === targetStatus);
+    }
+    if (query.platform && String(query.platform).toUpperCase() !== 'ALL') {
+      const targetPlat = String(query.platform).toUpperCase();
+      list = list.filter((v) => String(v.platform || '').toUpperCase() === targetPlat);
+    }
+    list.sort((a, b) => {
+      const oa = a.displayOrder ?? 999;
+      const ob = b.displayOrder ?? 999;
+      if (oa !== ob) return oa - ob;
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+    });
+    return list;
+  }
+
+  async saveVideoPost(postData, user = null) {
+    await this._hydrateFromFirestore('videoPosts');
+    const vidMap = this._collections.get('videoPosts');
+    const id = postData.id || `vid-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    const existing = vidMap.get(id);
+    const now = this.serverTimestamp();
+    const record = {
+      ...(existing || {}),
+      ...postData,
+      id,
+      aspectRatio: postData.aspectRatio || existing?.aspectRatio || '16:9',
+      platform: postData.platform || existing?.platform || 'YOUTUBE',
+      status: postData.status || existing?.status || 'PUBLISHED',
+      authorName: postData.authorName || existing?.authorName || user?.fullName || 'संपादकीय टीम',
+      updatedAt: now,
+      createdAt: existing?.createdAt || postData.createdAt || now,
+    };
+    vidMap.set(id, record);
+    await this._persistDocToFirestore('videoPosts', id, record);
+    return { ...record };
+  }
+
+  async deleteVideoPost(id) {
+    await this._hydrateFromFirestore('videoPosts');
+    const vidMap = this._collections.get('videoPosts');
+    if (!vidMap || !vidMap.has(id)) return false;
+    vidMap.delete(id);
+    await this._deleteDocFromFirestore('videoPosts', id);
+    return true;
   }
 
   async getActiveAlert() {
@@ -2246,6 +2354,7 @@ export class FirestoreAdapter {
   }
 
   async saveApiProvider(providerData, user = null) {
+    await this._hydrateFromFirestore('apiProviders');
     const provMap = this._collections.get('apiProviders');
     const id = providerData.id || `prov-${providerData.providerId}-${Date.now()}`;
     const existing = provMap.get(id) || (!providerData.id ? Array.from(provMap.values()).find((p) => p.providerId === providerData.providerId) : null);
@@ -2264,6 +2373,7 @@ export class FirestoreAdapter {
   }
 
   async deleteApiProvider(id, user = null) {
+    await this._hydrateFromFirestore('apiProviders');
     const provMap = this._collections.get('apiProviders');
     const existing = provMap.get(id) || Array.from(provMap.values()).find((p) => p.providerId === id);
     if (!existing) return false;
@@ -2300,6 +2410,7 @@ export class FirestoreAdapter {
   }
 
   async saveRssSource(sourceData, user = null) {
+    await this._hydrateFromFirestore('newsSources');
     const srcMap = this._collections.get('newsSources');
     const id = sourceData.id || `src-rss-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
     const existing = srcMap.get(id);
@@ -2318,6 +2429,7 @@ export class FirestoreAdapter {
   }
 
   async deleteRssSource(id, user = null) {
+    await this._hydrateFromFirestore('newsSources');
     const srcMap = this._collections.get('newsSources');
     if (!srcMap.has(id)) return false;
     srcMap.delete(id);
@@ -2368,6 +2480,7 @@ export class FirestoreAdapter {
   }
 
   async saveRssItem(itemData, user = null) {
+    await this._hydrateFromFirestore('rssImportedItems');
     const itemMap = this._collections.get('rssImportedItems');
     const id = itemData.id || `rss-item-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
     const record = {
@@ -2380,6 +2493,7 @@ export class FirestoreAdapter {
   }
 
   async updateRssItemStatus(id, status, generatedNewsId = null, user = null) {
+    await this._hydrateFromFirestore('rssImportedItems');
     const itemMap = this._collections.get('rssImportedItems');
     const item = itemMap.get(id);
     if (!item) return null;

@@ -904,7 +904,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </p>
                 <p className="flex items-center gap-1 text-[11px]">
                   <Phone className="w-3.5 h-3.5 text-blue-600" />
-                  हेल्पलाइन: +91 755 4920000 (भोपाल ब्यूरो)
+                  हेल्पलाइन: 96698-02408 / 0755-4141402 (भोपाल ब्यूरो)
                 </p>
               </div>
             </div>

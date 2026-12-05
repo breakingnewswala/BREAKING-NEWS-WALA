@@ -4262,7 +4262,7 @@ export async function handleApiRequest(req, res) {
       return sendError(res, result.statusCode || 503, result.code, result.message);
     }
 
-    return sendSuccess(res, result.items, { pagination: result.pagination });
+    return sendSuccess(res, result.items || result.articles || [], { pagination: result.pagination });
   }
 
   // 6. Media Ingestion Domain (/api/v1/media/upload)
@@ -4574,6 +4574,55 @@ export async function handleApiRequest(req, res) {
       return sendError(res, rates.statusCode || 503, rates.code, rates.message);
     }
     return sendSuccess(res, Array.isArray(rates) ? rates : []);
+  }
+
+  // Public & Editorial Video Feed (/api/v1/video-posts)
+  if (pathname === '/api/v1/video-posts' && req.method === 'GET') {
+    const requestedStatus = query.get('status') || (user && (isEditorUser(user) || isAdminUser(user)) ? 'all' : 'PUBLISHED');
+    const platformFilter = query.get('platform') || 'ALL';
+    const items = typeof adapter.getVideoPosts === 'function'
+      ? await adapter.getVideoPosts({ status: requestedStatus, platform: platformFilter })
+      : [];
+    return sendSuccess(res, Array.isArray(items) ? items : []);
+  }
+
+  if (pathname === '/api/v1/video-posts' && req.method === 'POST') {
+    if (!user) {
+      return sendError(res, 401, 'ERR_UNAUTHORIZED', 'वीडियो पोस्ट सहेजने हेतु प्रमाणीकरण आवश्यक है।');
+    }
+    if (!isEditorUser(user) && !isAdminUser(user)) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'वीडियो प्रबंधन हेतु संपादकीय या एडमिन अधिकार आवश्यक हैं।');
+    }
+    const body = await parseRequestBody(req);
+    if (!body?.url || !body?.title) {
+      return sendError(res, 400, 'ERR_VALIDATION', 'वीडियो का शीर्षक और URL अनिवार्य हैं।');
+    }
+    if (typeof adapter.saveVideoPost !== 'function') {
+      return sendError(res, 501, 'ERR_NOT_SUPPORTED', 'इस एडॉप्टर में वीडियो स्टोरेज उपलब्ध नहीं है।');
+    }
+    const saved = await adapter.saveVideoPost(body, user);
+    adapter.addAuditLog(user?.fullName || 'एडमिन', user?.roles?.[0] || 'ADMIN', 'VIDEO_POST_SAVED', `वीडियो पोस्ट सहेजी गई: "${saved.title.slice(0, 50)}" (${saved.platform} | ${saved.aspectRatio})`, req);
+    return sendSuccess(res, saved);
+  }
+
+  const videoPostMatch = pathname.match(/^\/api\/v1\/video-posts\/([^/]+)$/);
+  if (videoPostMatch && req.method === 'DELETE') {
+    if (!user) {
+      return sendError(res, 401, 'ERR_UNAUTHORIZED', 'वीडियो पोस्ट हटाने हेतु प्रमाणीकरण आवश्यक है।');
+    }
+    if (!isEditorUser(user) && !isAdminUser(user)) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'वीडियो पोस्ट हटाने हेतु एडमिन अधिकार आवश्यक हैं।');
+    }
+    const postId = decodeURIComponent(videoPostMatch[1]);
+    if (typeof adapter.deleteVideoPost !== 'function') {
+      return sendError(res, 501, 'ERR_NOT_SUPPORTED', 'इस एडॉप्टर में वीडियो हटाने की सुविधा उपलब्ध नहीं है।');
+    }
+    const deleted = await adapter.deleteVideoPost(postId);
+    if (!deleted) {
+      return sendError(res, 404, 'ERR_NOT_FOUND', 'वीडियो पोस्ट नहीं मिली।');
+    }
+    adapter.addAuditLog(user?.fullName || 'एडमिन', user?.roles?.[0] || 'ADMIN', 'VIDEO_POST_DELETED', `वीडियो पोस्ट हटाई गई [${postId}]`, req);
+    return sendSuccess(res, { deleted: true, id: postId });
   }
 
   // Public Digital Press ID Badge Verification

@@ -27,6 +27,7 @@ import {
   VideoTemplate,
   VideoProject,
   VideoRenderJob,
+  VideoPost,
   NewsToVideoRequest,
   AiNewsFormat,
   AiLanguage,
@@ -602,6 +603,34 @@ export const apiClient = {
     },
   },
 
+  // 3b. Video Feed & Reels Domain
+  videoFeed: {
+    async list(params?: { status?: string; platform?: string }): Promise<VideoPost[]> {
+      const q = new URLSearchParams();
+      if (params?.status) q.set('status', params.status);
+      if (params?.platform) q.set('platform', params.platform);
+      const suffix = q.toString() ? `?${q.toString()}` : '';
+      const res = await request<VideoPost[]>(`/video-posts${suffix}`);
+      return res.success && Array.isArray(res.data) ? res.data : [];
+    },
+    async save(post: Partial<VideoPost> & { title: string; url: string }): Promise<VideoPost> {
+      const res = await request<VideoPost>('/video-posts', {
+        method: 'POST',
+        body: JSON.stringify(post),
+      });
+      if (res.success && res.data) {
+        return res.data;
+      }
+      throw new Error(res.error?.message || 'वीडियो पोस्ट सहेजने में त्रुटि हुई।');
+    },
+    async remove(postId: string): Promise<boolean> {
+      const res = await request<{ deleted: boolean }>(`/video-posts/${encodeURIComponent(postId)}`, {
+        method: 'DELETE',
+      });
+      return Boolean(res.success);
+    },
+  },
+
   // 4. Reporter Domain (Section 7, STEP A & Section 8)
   reporter: {
     async createDraft(payload: CreateDraftRequest, author?: { id: string; name: string; role: string }): Promise<ArticleDetail> {
@@ -690,7 +719,9 @@ export const apiClient = {
   // 5. Newsroom Editorial Domain (Section 7, STEP B & C, Section 9)
   newsroom: {
     async fetchIncomingQueue(): Promise<ArticleDetail[]> {
-      const res = await request<ArticleDetail[]>('/articles?status=PENDING_REVIEW');
+      const res = await request<ArticleDetail[]>(
+        '/articles?status=PENDING_REVIEW,UNDER_REVIEW,IN_REVIEW,ASSIGNED,REVISION_REQUESTED,APPROVED,REJECTED,DRAFT&limit=200'
+      );
       return res.success && Array.isArray(res.data) ? res.data : [];
     },
 

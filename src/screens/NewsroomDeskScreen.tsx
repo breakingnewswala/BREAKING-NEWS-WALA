@@ -350,7 +350,13 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       // Tab filter
       if (activeQueueTab === 'PENDING_REVIEW' && art.status !== 'PENDING_REVIEW') return false;
       if (activeQueueTab === 'ASSIGNED' && art.status !== 'ASSIGNED') return false;
-      if (activeQueueTab === 'UNDER_REVIEW' && art.status !== 'UNDER_REVIEW') return false;
+      if (
+        activeQueueTab === 'UNDER_REVIEW' &&
+        art.status !== 'UNDER_REVIEW' &&
+        (art.status as string) !== 'IN_REVIEW'
+      ) {
+        return false;
+      }
       if (activeQueueTab === 'REVISION_REQUESTED' && art.status !== 'REVISION_REQUESTED') return false;
       if (activeQueueTab === 'APPROVED' && art.status !== 'APPROVED') return false;
       if (activeQueueTab === 'PUBLISHED' && art.status !== 'PUBLISHED') return false;
@@ -404,8 +410,9 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       REJECTED: 0,
     };
     combinedArticles.forEach((a) => {
-      if (a.status in counts) {
-        counts[a.status as QueueTab] = (counts[a.status as QueueTab] || 0) + 1;
+      const st = (a.status as string) === 'IN_REVIEW' ? 'UNDER_REVIEW' : a.status;
+      if (st in counts) {
+        counts[st as QueueTab] = (counts[st as QueueTab] || 0) + 1;
       }
     });
     return counts;
@@ -950,7 +957,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       if (res.categoryName && normalizedCategories.includes(res.categoryName)) {
         setEditedCategory(res.categoryName);
       }
-      if (res.districtName && editedDistrict === 'NONE' && normalizedDistricts.includes(res.districtName)) {
+      if (res.districtName && (editedDistrict === 'NONE' || !editedDistrict) && normalizedDistricts.includes(res.districtName)) {
         setEditedDistrict(res.districtName);
       }
 
@@ -1253,6 +1260,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       case 'ASSIGNED':
         return <span className="bg-blue-100 text-blue-800 border border-blue-300 text-[10px] font-bold px-2 py-0.5 rounded">असाइंड</span>;
       case 'UNDER_REVIEW':
+      case 'IN_REVIEW' as any:
         return <span className="bg-purple-100 text-purple-800 border border-purple-300 text-[10px] font-bold px-2 py-0.5 rounded">जांच प्रक्रिया</span>;
       case 'REVISION_REQUESTED':
         return <span className="bg-yellow-100 text-yellow-800 border border-yellow-300 text-[10px] font-bold px-2 py-0.5 rounded">संशोधन अपेक्षित</span>;
@@ -2609,6 +2617,16 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           >
                             <ImageIcon className="w-3 h-3" />
                             <span>+ इनलाइन फ़ोटो डालें</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleAiRewriteStory}
+                            disabled={isAiRewriting}
+                            className="ml-auto px-2.5 py-0.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded font-black text-[11px] shadow-2xs flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            title="AI से पूरी खबर रीराइट कर सभी कॉलम भरें"
+                          >
+                            <Sparkles className={`w-3 h-3 ${isAiRewriting ? 'animate-spin' : ''}`} />
+                            <span>{isAiRewriting ? 'AI रीराइट जारी...' : 'AI से न्यूज़ रीराइट करें'}</span>
                           </button>
                         </div>
 

@@ -667,9 +667,9 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
                     <Mail className="w-3 h-3 text-red-600" />
                     grievance@breakingnewswala.com
                   </p>
-                  <p className="flex items-center gap-1">
-                    <Phone className="w-3 h-3 text-blue-600" />
-                    +91 755 4920000 (भोपाल ब्यूरो)
+                  <p className="flex items-center gap-1 font-semibold">
+                    <Phone className="w-3 h-3 text-blue-600 shrink-0" />
+                    96698-02408 &amp; 0755-4141402
                   </p>
                 </div>
               </div>

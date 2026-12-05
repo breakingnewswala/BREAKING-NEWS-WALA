@@ -33,6 +33,8 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
 
   // Form states
   const [urlInput, setUrlInput] = useState<string>('');
+  const [platform, setPlatform] = useState<'FACEBOOK' | 'INSTAGRAM' | 'YOUTUBE'>('YOUTUBE');
+  const [aspectRatio, setAspectRatio] = useState<'4:5' | '16:9' | '9:16'>('9:16');
   const [title, setTitle] = useState<string>('');
   const [caption, setCaption] = useState<string>('');
   const [category, setCategory] = useState<string>('मध्य प्रदेश');
@@ -53,6 +55,14 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
 
   const handleValidateUrl = () => {
     const parsed = parseVideoUrl(urlInput);
+    if (parsed.isValid && ['FACEBOOK', 'INSTAGRAM', 'YOUTUBE'].includes(parsed.platform)) {
+      setPlatform(parsed.platform as 'FACEBOOK' | 'INSTAGRAM' | 'YOUTUBE');
+      if (parsed.platform === 'YOUTUBE' && !urlInput.toLowerCase().includes('/shorts/')) {
+        setAspectRatio('16:9');
+      } else if (parsed.platform === 'INSTAGRAM' || urlInput.toLowerCase().includes('/reel')) {
+        setAspectRatio('9:16');
+      }
+    }
     setValidationResult({
       tested: true,
       isValid: parsed.isValid,
@@ -85,7 +95,8 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
       id: `vid-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       title: title.trim(),
       caption: caption.trim() || undefined,
-      platform: parsed.platform,
+      platform: platform || (parsed.platform as any),
+      aspectRatio,
       url: urlInput.trim(),
       embedUrl: parsed.embedUrl,
       thumbnailUrl: thumbnailUrl.trim() || undefined,
@@ -124,7 +135,7 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
                 वीडियो URL प्रबंधन (Video Management)
               </h2>
               <p className="text-[11px] text-slate-400">
-                Facebook एवं Instagram वीडियो लिंक जोड़ें व संपादित करें
+                Facebook, Instagram एवं YouTube वीडियो लिंक और कार्ड अनुपात (4:5, 16:9, 9:16) जोड़ें
               </p>
             </div>
           </div>
@@ -167,17 +178,26 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
               {/* 1. URL Input & Test Button */}
               <div>
                 <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                  Facebook / Instagram वीडियो लिंक (URL) *
+                  Facebook / Instagram / YouTube वीडियो लिंक (URL) *
                 </label>
                 <div className="flex gap-2">
                   <input
                     type="url"
                     required
-                    placeholder="https://www.facebook.com/... अथवा https://www.instagram.com/reel/..."
+                    placeholder="https://www.youtube.com/..., https://www.facebook.com/... अथवा https://www.instagram.com/reel/..."
                     value={urlInput}
                     onChange={(e) => {
-                      setUrlInput(e.target.value);
+                      const nextUrl = e.target.value;
+                      setUrlInput(nextUrl);
                       setValidationResult(null);
+                      const lower = nextUrl.toLowerCase();
+                      if (lower.includes('facebook.com') || lower.includes('fb.watch')) {
+                        setPlatform('FACEBOOK');
+                      } else if (lower.includes('instagram.com') || lower.includes('instagr.am')) {
+                        setPlatform('INSTAGRAM');
+                      } else if (lower.includes('youtube.com') || lower.includes('youtu.be')) {
+                        setPlatform('YOUTUBE');
+                      }
                     }}
                     className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-hidden focus:border-red-500"
                   />
@@ -214,6 +234,39 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
                     )}
                   </div>
                 )}
+              </div>
+
+              {/* 1b. Platform Category & Card Aspect Ratio */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                    वीडियो प्लेटफॉर्म चुनें (Platform) *
+                  </label>
+                  <select
+                    value={platform}
+                    onChange={(e) => setPlatform(e.target.value as 'FACEBOOK' | 'INSTAGRAM' | 'YOUTUBE')}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-hidden focus:border-red-500"
+                  >
+                    <option value="YOUTUBE">YouTube (यूट्यूब वीडियो / शॉर्ट्स)</option>
+                    <option value="INSTAGRAM">Instagram (इंस्टाग्राम रील्स / पोस्ट)</option>
+                    <option value="FACEBOOK">Facebook (फेसबुक वीडियो / रील्स)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                    कार्ड फ्रेम अनुपात (Aspect Ratio) *
+                  </label>
+                  <select
+                    value={aspectRatio}
+                    onChange={(e) => setAspectRatio(e.target.value as '4:5' | '16:9' | '9:16')}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-hidden focus:border-red-500"
+                  >
+                    <option value="9:16">9:16 (रील्स / शॉर्ट्स - वर्टिकल)</option>
+                    <option value="16:9">16:9 (वाइडस्क्रीन वीडियो - लैंडस्केप)</option>
+                    <option value="4:5">4:5 (पोर्ट्रेट सोशल कार्ड)</option>
+                  </select>
+                </div>
               </div>
 
               {/* 2. Video Title */}
@@ -359,6 +412,9 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
                       <div className="flex items-center gap-1.5 mb-1">
                         <span className="text-[10px] font-black px-1.5 py-0.2 rounded bg-slate-800 text-slate-300">
                           {post.platform}
+                        </span>
+                        <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 border border-indigo-800">
+                          {post.aspectRatio || '9:16'}
                         </span>
                         <span
                           className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${

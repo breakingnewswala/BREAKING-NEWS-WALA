@@ -15,7 +15,7 @@ const COMPETITOR_NAMES_REGEX =
 export function sanitizePlaceLabel(val = '') {
   const s = String(val || '').trim();
   if (!s) return '';
-  if (/^(?:none|null|undefined|n\/a|कोई\s*नहीं(?:\s*[—\-–].*)?)$/iu.test(s)) return '';
+  if (/^(?:none|auto|null|undefined|n\/a|कोई\s*नहीं(?:\s*[—\-–].*)?)$/iu.test(s)) return '';
   return s;
 }
 
@@ -42,16 +42,66 @@ export function stripLeadingNonePrefix(text = '') {
     .trim();
 }
 
+function normalizeHindiSpelling(str = '') {
+  return String(str || '')
+    .replace(/ौ/g, 'ो')
+    .replace(/ै/g, 'े')
+    .replace(/आली/g, 'अली')
+    .replace(/डी/g, 'ड़ी')
+    .toLowerCase();
+}
+
+export function resolveDistrictObjFromText(text = '') {
+  if (!text) return null;
+  const hay = String(text);
+  const normHay = normalizeHindiSpelling(hay);
+  for (const d of MP_55_DISTRICTS) {
+    if (
+      hay.includes(d.nameHi) ||
+      hay.toLowerCase().includes(d.nameEn.toLowerCase()) ||
+      normHay.includes(normalizeHindiSpelling(d.nameHi))
+    ) {
+      return d;
+    }
+  }
+  return null;
+}
+
 export function detectLocationFromText(text = '', fallback = '') {
   const safeFallback = sanitizePlaceLabel(fallback);
   if (!text) return safeFallback;
+  const found = resolveDistrictObjFromText(text);
+  return found ? found.nameHi : safeFallback;
+}
+
+export function detectCategoryFromText(text = '', fallback = 'मध्य प्रदेश') {
+  if (!text) return fallback;
   const hay = String(text);
-  for (const d of MP_55_DISTRICTS) {
-    if (hay.includes(d.nameHi) || hay.toLowerCase().includes(d.nameEn.toLowerCase())) {
-      return d.nameHi;
-    }
+  if (/दुर्घटना|हादसा|मौत|घायल|पलट|टक्कर|ट्रैक्टर|मृतक|हत्या|चोरी|डकैती|पुलिस|गिरफ्तार|एफआईआर|थाना|क्राइम|दुष्कर्म|पॉक्सो|घोटाला|फर्जीवाड़ा|crash|accident|crime|arrest|police|fraud/i.test(hay)) {
+    return 'अपराध एवं कानून';
   }
-  return safeFallback;
+  if (/किसान|मंडी|भाव|सोयाबीन|गेहूं|फसल|खाद|कृषि|पशुपालन|दुग्ध|गोवंश|डेयरी|farmer|crop|mandi/i.test(hay)) {
+    return 'कृषि एवं मंडी भाव';
+  }
+  if (/चुनाव|मंत्री|मुख्यमंत्री|विधायक|सांसद|कांग्रेस|भाजपा|विधानसभा|राजनीति|कैबिनेट|election|minister|bjp|congress/i.test(hay)) {
+    return 'राजनीति';
+  }
+  if (/सड़क|फ्लाईओवर|परियोजना|विकास|शिलान्यास|लोकार्पण|मेट्रो|इंफ्रा|infrastructure|project|development/i.test(hay)) {
+    return 'विकास व इंफ्रा';
+  }
+  if (/मौसम|बारिश|ओलावृष्टि|ठंड|तापमान|गर्मी|कोहरा|weather|rain|temperature/i.test(hay)) {
+    return 'मौसम व पर्यावरण';
+  }
+  if (/क्रिकेट|मैच|टूर्नामेंट|खिलाड़ी|गोल्ड|मेडल|खेल|sports|cricket/i.test(hay)) {
+    return 'खेल';
+  }
+  if (/स्कूल|छात्र|परीक्षा|कॉलेज|विश्वविद्यालय|भर्ती|शिक्षा|रोजगार|school|exam|student|university/i.test(hay)) {
+    return 'शिक्षा व रोजगार';
+  }
+  if (/व्यापार|बाजार|कारोबार|उद्योग|निवेश|जीएसटी|बैंक|अर्थव्यवस्था|business|trade|economy/i.test(hay)) {
+    return 'व्यापार व अर्थव्यवस्था';
+  }
+  return fallback;
 }
 
 /**
@@ -86,6 +136,10 @@ export function stripCompetitorAndNoise(rawText = '', fallbackPlace = '') {
     .replace(/को\s*पसंदीदा\s*स्रोत\s*बनाएं/gi, ' ')
     .replace(/Move\s+to\s+Naidunia\s+APP/gi, ' ')
     .replace(/\(सांकेतिक\s*तस्वीर\)/gi, '')
+    .replace(/https?:\/\/[^\s"'<>]+/gi, ' ')
+    .replace(/\b(?:Advertisement|Sponsored\s*Content|विज्ञापन|प्रायोजित)\b\s*[:：\-–—]?\s*/gi, ' ')
+    .replace(/\bडिजिटल\s*डेस्क[,।\s]+/gi, '')
+    .replace(/^[A-Za-z0-9\s\-]{6,60}:\s*(?=[\u0900-\u097F])/gm, '')
     .replace(/Skip\s*Ad|Subscribe/gi, ' ')
     .replace(COMPETITOR_NAMES_REGEX, '')
     .replace(/\s*[-–—|•:]\s*(?:MP News in Hindi|Latest Hindi News|मध्य प्रदेश समाचार).*$/gim, '')
@@ -496,24 +550,41 @@ ${sourceBodyForPrompt}
     options.districtId === 'NONE' ||
     options.districtId === '' ||
     options.districtId === null ||
-    sanitizePlaceLabel(options.districtName) === '' && options.districtId === 'NONE';
-  const normalizedDistrictId = isExplicitStateOnly ? null : (options.districtId || undefined);
+    (sanitizePlaceLabel(options.districtName) === '' && options.districtId === 'NONE');
+  const isAutoDetectMode =
+    options.districtId === 'AUTO' ||
+    options.districtName === 'AUTO' ||
+    (options.districtId === undefined && !safeOptDistrict);
+
+  const detectedDistObj = resolveDistrictObjFromText(
+    `${rewrittenTitle} ${rewrittenSubheadline} ${cleanRawBody}`
+  );
+  const resolvedCategory =
+    !options.categoryName || options.categoryName === 'AUTO' || options.categoryName === 'मध्य प्रदेश'
+      ? aiCategory || detectCategoryFromText(`${rewrittenTitle} ${cleanRawBody}`, item.category || 'मध्य प्रदेश')
+      : aiCategory || item.category || options.categoryName;
+
+  const normalizedDistrictId = isExplicitStateOnly
+    ? null
+    : isAutoDetectMode
+    ? (detectedDistObj?.id || null)
+    : (options.districtId || detectedDistObj?.id || null);
   const resolvedDistrictName = isExplicitStateOnly
     ? ''
-    : (safeOptDistrict || aiDistrict || '');
+    : (safeOptDistrict || aiDistrict || detectedDistObj?.nameHi || '');
 
   const fallbackSeo = buildFallbackSeoAndHashtags({
     headline: rewrittenTitle,
     subheadline: rewrittenSubheadline,
     placeLabel: resolvedDistrictName || safeStateName,
-    category: aiCategory || item.category || options.categoryName || 'मध्य प्रदेश',
+    category: resolvedCategory,
   });
 
   const resolvedTags = (aiTags && aiTags.length > 0)
     ? aiTags
     : (Array.isArray(item.tags) && item.tags.length > 0
       ? item.tags.map((t) => stripLeadingNonePrefix(String(t))).filter(Boolean)
-      : [resolvedDistrictName || safeStateName, aiCategory || item.category || options.categoryName || 'ताज़ा खबर']);
+      : [resolvedDistrictName || safeStateName, resolvedCategory || 'ताज़ा खबर']);
 
   return {
     ...item,
@@ -529,7 +600,7 @@ ${sourceBodyForPrompt}
     stateName: safeStateName,
     districtId: normalizedDistrictId,
     districtName: resolvedDistrictName,
-    category: aiCategory || item.category || options.categoryName || 'मध्य प्रदेश',
+    category: resolvedCategory,
     featuredImage,
     featuredImagePlacement: 'AFTER_HEADLINE',
     imageUrl: featuredImage,

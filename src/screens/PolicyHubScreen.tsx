@@ -378,7 +378,7 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
               <div className="pt-2 border-t border-amber-200/60 text-xs space-y-1">
                 <p className="text-slate-900 font-bold">अधिवक्ता राजेश सक्सेना</p>
                 <p className="text-slate-600 text-[11px]">grievance@breakingnewswala.com</p>
-                <p className="text-slate-600 text-[11px]">+91 755 4920000</p>
+                <p className="text-slate-600 text-[11px]">96698-02408 / 0755-4141402</p>
               </div>
             </div>
           </aside>
@@ -677,7 +677,7 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
 
                 <div className="p-4 rounded-xl bg-slate-100 border border-slate-300 text-xs space-y-2">
                   <strong className="text-slate-900 block font-bold">बिलिंग व रिफंड हेल्पडेस्क:</strong>
-                  <p>ईमेल: billing@breakingnewswala.com | हेल्पलाइन: +91 755 4920000</p>
+                  <p>ईमेल: billing@breakingnewswala.com | हेल्पलाइन: 96698-02408 / 0755-4141402</p>
                   <p className="text-slate-500">कार्यालय समय: सोमवार से शनिवार, प्रातः 10:00 से सायं 6:00 बजे तक</p>
                 </div>
               </article>
@@ -716,7 +716,7 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
                     <div>
                       <p className="text-slate-500">आधिकारिक संपर्क ईमेल:</p>
                       <p className="text-red-700 font-bold text-sm">grievance@breakingnewswala.com</p>
-                      <p className="text-slate-600">हेल्पलाइन: +91 755 4920000</p>
+                      <p className="text-slate-600">हेल्पलाइन: 96698-02408 / 0755-4141402</p>
                     </div>
                     <div className="md:col-span-2">
                       <p className="text-slate-500">पत्राचार का पता:</p>
@@ -1070,7 +1070,7 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
                     </div>
                     <div>
                       <span className="text-slate-400 block text-[11px]">न्यूज़रूम हेल्पलाइन:</span>
-                      <strong className="text-white">+91 755 4920000</strong>
+                      <strong className="text-white">96698-02408 / 0755-4141402</strong>
                     </div>
                   </div>
                 </div>
@@ -1083,7 +1083,7 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     {[
-                      { div: 'भोपाल संभाग', city: 'भोपाल', addr: 'एमपी नगर जोन-1', phone: '+91 755 4920001' },
+                      { div: 'भोपाल संभाग', city: 'भोपाल', addr: 'एमपी नगर जोन-1', phone: '96698-02408 / 0755-4141402' },
                       { div: 'इंदौर संभाग', city: 'इंदौर', addr: 'प्रेस क्लब मार्ग, एमजी रोड', phone: '+91 731 4920002' },
                       { div: 'ग्वालियर संभाग', city: 'ग्वालियर', addr: 'सिटी सेंटर, महाराज बाड़ा', phone: '+91 751 4920003' },
                       { div: 'जबलपुर संभाग', city: 'जबलपुर', addr: 'मालवीय चौक, गोलबाजार', phone: '+91 761 4920004' },
@@ -1334,7 +1334,7 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
                   </p>
                   <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
                     <p className="font-bold text-slate-900">विज्ञापन एवं ब्रांड समाधान डेस्क:</p>
-                    <p className="text-slate-700">ईमेल: ads@breakingnewswala.com | फोन: +91 755 4920000</p>
+                    <p className="text-slate-700">ईमेल: ads@breakingnewswala.com | फोन: 96698-02408 / 0755-4141402</p>
                     <p className="text-slate-500">कार्यालय: प्रेस परिसर, एमपी नगर जोन-1, भोपाल (मप्र)</p>
                   </div>
                 </section>

@@ -100,7 +100,7 @@ export const Footer: React.FC<FooterProps> = ({
 
               <div className="flex items-center gap-2">
                 <Phone className="w-4 h-4 text-blue-400 shrink-0" />
-                <span>हेल्पलाइन / समाचार कक्ष: +91 755 4920000 / +91 755 4920001</span>
+                <span>हेल्पलाइन / समाचार कक्ष: 96698-02408 / 0755-4141402</span>
               </div>
             </div>
           </div>

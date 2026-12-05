@@ -1010,11 +1010,8 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
       {/* 3. Reorganized 2-Row Admin Navigation Bar (Single-Line Scrollable Rows, Zero Overlap) */}
       <div className="bg-white border-b border-slate-200 sticky top-[56px] z-30 shadow-2xs">
         <div className="max-w-7xl mx-auto px-4 py-1.5 space-y-1.5">
-          {/* ROW 1: Core Operations */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap text-xs font-bold pb-0.5">
-            <span className="text-[10px] font-extrabold text-slate-400 tracking-wider shrink-0 mr-1">
-              कोर संचालन:
-            </span>
+          {/* ROW 1: Core Operations (Centered, Clean Single-Line Scrollable Row) */}
+          <div className="flex items-center lg:justify-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap text-xs font-bold pb-0.5">
 
             <button
               onClick={() => setActiveTab('overview')}
@@ -1142,11 +1139,8 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
             </button>
           </div>
 
-          {/* ROW 2: Embedded Desks & Studios (Single-Line Scrollable Strip) */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap text-[11px] font-bold border-t border-slate-100 pt-1.5 pb-0.5">
-            <span className="text-[10px] font-extrabold text-slate-400 tracking-wider shrink-0 mr-1">
-              एकीकृत स्टूडियो:
-            </span>
+          {/* ROW 2: Embedded Desks & Studios (Centered Single-Line Scrollable Strip) */}
+          <div className="flex items-center lg:justify-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap text-[11px] font-bold border-t border-slate-100 pt-1.5 pb-0.5">
 
             <button
               onClick={() => setActiveTab('reporter_studio')}

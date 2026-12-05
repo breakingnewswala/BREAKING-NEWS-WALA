@@ -166,6 +166,7 @@ export class SafeXmlParser {
         const code = parseInt(num, 10);
         return Number.isFinite(code) ? String.fromCharCode(code) : ' ';
       })
+      .replace(/https?:\/\/[^\s"'<>]+/gi, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -183,11 +184,13 @@ export class SafeXmlParser {
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
       .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, ' ')
       .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, ' ')
+      .replace(/<ins\b[^>]*>[\s\S]*?<\/ins>/gi, ' ')
       .replace(/<header\b[^>]*>[\s\S]*?<\/header>/gi, ' ')
       .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, ' ')
       .replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, ' ')
       .replace(/<aside\b[^>]*>[\s\S]*?<\/aside>/gi, ' ')
-      .replace(/<form\b[^>]*>[\s\S]*?<\/form>/gi, ' ');
+      .replace(/<form\b[^>]*>[\s\S]*?<\/form>/gi, ' ')
+      .replace(/<(?:div|section)\b[^>]*(?:class|id)\s*=\s*["'][^"']*(?:\bad\b|\bads\b|advert|adsense|adsbygoogle|taboola|outbrain|sponsored|promo-box|related-news|also-read|more-news)[^"']*["'][^>]*>[\s\S]*?<\/(?:div|section)>/gi, ' ');
 
     // Prefer <article> or <main> container if large enough
     const articleContainer =
@@ -212,9 +215,14 @@ export class SafeXmlParser {
       .filter((b) => {
         const minLen = b.tag === 'h2' || b.tag === 'h3' ? 8 : 22;
         if (b.text.length < minLen || this.isCssOrBoilerplateLine(b.text)) return false;
-        // Skip related-article links & promo boxes embedded inside article body
-        if (/^(?:यह|ये)\s*भी\s*पढ़ें|^(?:Read|Also)\s*(?:Also|Read)|^(?:संबंधित|अन्य)\s*(?:खबरें|समाचार)|^(?:आज\s*का\s*ताजा\s*मंडी\s*भाव|ताजा\s*भाव)/i.test(b.text)) {
+        // Skip related-article links, ad disclosures & promo boxes embedded inside article body
+        if (/^(?:यह|ये)\s*भी\s*पढ़ें|^(?:Read|Also)\s*(?:Also|Read)|^(?:संबंधित|अन्य)\s*(?:खबरें|समाचार)|^(?:आज\s*का\s*ताजा\s*मंडी\s*भाव|ताजा\s*भाव)|^(?:Advertisement|Sponsored|विज्ञापन)\b|(?:Click\s*Here|Download\s*App|Follow\s*us\s*on)/i.test(b.text)) {
           return false;
+        }
+        // Skip headings that are pure English URL-slug prefixes like "CM Mohan Yadav Gujarat Visit:"
+        if ((b.tag === 'h2' || b.tag === 'h3') && /^[A-Za-z0-9\s\-]{6,60}:\s*/.test(b.text)) {
+          b.text = b.text.replace(/^[A-Za-z0-9\s\-]{6,60}:\s*/, '').trim();
+          if (b.text.length < 8) return false;
         }
         return true;
       });

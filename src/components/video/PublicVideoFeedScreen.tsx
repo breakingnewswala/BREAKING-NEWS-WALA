@@ -71,47 +71,64 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
     }
   };
 
-  return (
-    <div className="w-full min-h-[calc(100dvh-56px)] bg-slate-950 text-white pb-20">
-      {/* 1. Branded Header with Official Breaking News Wala Logo + Tri-Color Bar */}
-      <div className="sticky top-[56px] z-30 bg-slate-900/95 border-b border-slate-800 backdrop-blur-md">
-        <div className="w-full flex h-[3px]">
-          <div className="flex-1 bg-[#ED1727]" />
-          <div className="flex-1 bg-[#FDE900]" />
-          <div className="flex-1 bg-[#344FD6]" />
-        </div>
+  const getAspectClass = (ratio?: string) => {
+    switch (ratio) {
+      case '16:9':
+        return 'aspect-video';
+      case '4:5':
+        return 'aspect-[4/5]';
+      case '9:16':
+      default:
+        return 'aspect-[9/16]';
+    }
+  };
 
+  return (
+    <div className="w-full min-h-[calc(100dvh-56px)] bg-slate-50 text-slate-900 pb-20">
+      {/* 1. Compact Light Theme Sticky Video Filter Bar (Zero Duplicate Logo / Title Banner) */}
+      <div className="sticky top-[56px] z-30 bg-white/95 border-b border-slate-200 backdrop-blur-md shadow-2xs">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src="/brand/logo.png"
-              alt="BREAKING NEWS WALA"
-              className="h-8 w-auto object-contain shrink-0 rounded bg-white/95 px-1.5 py-0.5"
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-sm sm:text-base font-black text-white font-news-hero tracking-tight truncate">
-                  ब्रेकिंग न्यूज़ वाला • वीडियो व रील्स
-                </h1>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-600/20 text-red-400 border border-red-500/30 rounded-full text-[10px] font-black shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                  LIVE
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400 truncate">
-                मध्य प्रदेश के 55 जिलों की सत्यापित वीडियो रिपोर्ट्स और शॉर्ट रील्स कोलाज
-              </p>
-            </div>
+          {/* Single-Line Scrollable Platform Filter Strip */}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar whitespace-nowrap flex-1">
+            {(
+              [
+                { key: 'ALL', label: `सभी वीडियो (${publishedPosts.length})`, activeClass: 'bg-slate-900 text-white' },
+                {
+                  key: 'INSTAGRAM',
+                  label: `Instagram रील्स (${publishedPosts.filter((p) => p.platform === 'INSTAGRAM').length})`,
+                  activeClass: 'bg-gradient-to-r from-purple-600 to-pink-600 text-white',
+                },
+                {
+                  key: 'FACEBOOK',
+                  label: `Facebook वीडियो (${publishedPosts.filter((p) => p.platform === 'FACEBOOK').length})`,
+                  activeClass: 'bg-blue-600 text-white',
+                },
+                {
+                  key: 'YOUTUBE',
+                  label: `YouTube वीडियो (${publishedPosts.filter((p) => p.platform === 'YOUTUBE').length})`,
+                  activeClass: 'bg-red-600 text-white',
+                },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.key}
+                onClick={() => setPlatformFilter(item.key)}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 whitespace-nowrap cursor-pointer ${
+                  platformFilter === item.key
+                    ? `${item.activeClass} shadow-xs`
+                    : 'text-slate-700 hover:text-slate-950 bg-slate-100 hover:bg-slate-200'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
 
           {/* Authenticated Admin / Master Admin only */}
           {canManageVideos && onOpenVideoManager && (
             <button
               onClick={onOpenVideoManager}
-              className="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs rounded-lg flex items-center gap-1.5 transition-colors shadow-sm shrink-0 whitespace-nowrap cursor-pointer"
+              className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs rounded-lg flex items-center gap-1.5 transition-colors shadow-xs shrink-0 whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 stroke-[3]" />
               <span className="hidden sm:inline">नया वीडियो लिंक जोड़ें</span>
@@ -119,52 +136,16 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
             </button>
           )}
         </div>
-
-        {/* Single-Line Scrollable Platform Filter Strip */}
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 pb-2.5 pt-1 border-t border-slate-800/70 flex items-center gap-2 overflow-x-auto no-scrollbar whitespace-nowrap">
-          {(
-            [
-              { key: 'ALL', label: `सभी रील्स (${publishedPosts.length})`, activeClass: 'bg-white text-slate-950' },
-              {
-                key: 'INSTAGRAM',
-                label: `Instagram रील्स (${publishedPosts.filter((p) => p.platform === 'INSTAGRAM').length})`,
-                activeClass: 'bg-gradient-to-r from-purple-600 to-pink-600 text-white',
-              },
-              {
-                key: 'FACEBOOK',
-                label: `Facebook रील्स (${publishedPosts.filter((p) => p.platform === 'FACEBOOK').length})`,
-                activeClass: 'bg-blue-600 text-white',
-              },
-              {
-                key: 'YOUTUBE',
-                label: `YouTube वीडियो (${publishedPosts.filter((p) => p.platform === 'YOUTUBE').length})`,
-                activeClass: 'bg-red-600 text-white',
-              },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.key}
-              onClick={() => setPlatformFilter(item.key)}
-              className={`px-3 py-1 rounded-full text-xs font-bold transition-all shrink-0 whitespace-nowrap cursor-pointer ${
-                platformFilter === item.key
-                  ? `${item.activeClass} shadow-xs`
-                  : 'text-slate-400 hover:text-white bg-slate-800/70 hover:bg-slate-800'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
       </div>
 
-      {/* 2. Responsive Multi-Video Reels Collage Grid */}
+      {/* 2. Responsive Mixed-Ratio Video Cards Feed Grid */}
       <div className="max-w-7xl mx-auto px-3 sm:px-4 py-5">
         {filteredPosts.length === 0 ? (
-          <div className="max-w-lg mx-auto text-center py-16 px-4 bg-slate-900/60 border border-slate-800 rounded-2xl">
-            <Film className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-white mb-1">कोई वीडियो रील उपलब्ध नहीं है</h3>
-            <p className="text-xs text-slate-400 max-w-sm mx-auto mb-4 leading-relaxed">
-              ब्रेकिंग न्यूज़ वाला की सत्यापित रील्स एवं ग्राउंड वीडियो रिपोर्ट्स प्रकाशित होते ही यहाँ कोलाज ग्रिड में दिखाई देंगी।
+          <div className="max-w-lg mx-auto text-center py-16 px-4 bg-white border border-slate-200 rounded-2xl shadow-xs">
+            <Film className="w-12 h-12 text-slate-400 mx-auto mb-3" />
+            <h3 className="text-base font-bold text-slate-900 mb-1">कोई वीडियो रील उपलब्ध नहीं है</h3>
+            <p className="text-xs text-slate-500 max-w-sm mx-auto mb-4 leading-relaxed">
+              ब्रेकिंग न्यूज़ वाला की सत्यापित रील्स एवं ग्राउंड वीडियो रिपोर्ट्स जुड़ते ही यहाँ वीडियो कार्ड ग्रिड में दिखाई देंगी।
             </p>
             {canManageVideos && onOpenVideoManager && (
               <button
@@ -176,66 +157,74 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4 space-y-4">
             {filteredPosts.map((post, idx) => {
               const badge = getPlatformBadge(post.platform);
+              const ratioClass = getAspectClass(post.aspectRatio);
               return (
                 <article
                   key={post.id}
                   onClick={() => setActiveReelIndex(idx)}
-                  className="group relative aspect-[9/16] rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 hover:border-red-500/70 shadow-lg cursor-pointer transition-all hover:-translate-y-0.5 flex flex-col justify-between"
+                  className="break-inside-avoid group rounded-2xl overflow-hidden bg-white border border-slate-200 hover:border-red-400 shadow-sm hover:shadow-lg cursor-pointer transition-all"
                 >
-                  {/* Thumbnail Backdrop */}
-                  {post.thumbnailUrl ? (
-                    <img
-                      src={post.thumbnailUrl}
-                      alt={post.title}
-                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                  ) : (
-                    <div className="absolute inset-0 bg-gradient-to-br from-slate-800 via-slate-900 to-red-950/60 flex items-center justify-center">
-                      <VideoIcon className="w-12 h-12 text-slate-600" />
-                    </div>
-                  )}
+                  {/* Video Frame Container honoring 4:5 / 16:9 / 9:16 ratio */}
+                  <div className={`relative w-full ${ratioClass} bg-slate-900 overflow-hidden flex flex-col justify-between`}>
+                    {post.thumbnailUrl ? (
+                      <img
+                        src={post.thumbnailUrl}
+                        alt={post.title}
+                        className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                    ) : (
+                      <div className="absolute inset-0 bg-gradient-to-br from-slate-800 via-slate-900 to-red-950/70 flex items-center justify-center">
+                        <VideoIcon className="w-12 h-12 text-slate-500" />
+                      </div>
+                    )}
 
-                  {/* Readability Gradient Overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-black/60" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/45" />
 
-                  {/* Top Badges */}
-                  <div className="relative z-10 p-2.5 flex items-center justify-between gap-1.5">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black truncate max-w-[75%] ${badge.bg}`}>
-                      {badge.label}
-                    </span>
-                    {post.viewsCount ? (
-                      <span className="px-1.5 py-0.5 bg-black/70 rounded-full text-[10px] text-slate-200 font-mono flex items-center gap-1 shrink-0">
-                        <Eye className="w-3 h-3" />
-                        {post.viewsCount.toLocaleString('hi-IN')}
+                    {/* Top Badges */}
+                    <div className="relative z-10 p-2.5 flex items-center justify-between gap-1.5">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black truncate max-w-[70%] ${badge.bg}`}>
+                        {badge.label}
                       </span>
+                      <span className="px-1.5 py-0.5 bg-black/70 rounded-full text-[10px] text-slate-200 font-mono shrink-0">
+                        {post.aspectRatio || '9:16'}
+                      </span>
+                    </div>
+
+                    {/* Center Play Button */}
+                    <div className="relative z-10 flex items-center justify-center my-auto">
+                      <div className="w-12 h-12 rounded-full bg-red-600/95 group-hover:bg-red-600 text-white flex items-center justify-center shadow-xl group-hover:scale-110 transition-all ring-4 ring-white/25">
+                        <Play className="w-5 h-5 fill-current ml-0.5" />
+                      </div>
+                    </div>
+
+                    {post.viewsCount ? (
+                      <div className="relative z-10 px-2.5 pb-2 flex justify-end">
+                        <span className="px-2 py-0.5 bg-black/70 rounded-full text-[10px] text-slate-100 font-mono flex items-center gap-1">
+                          <Eye className="w-3 h-3" />
+                          {post.viewsCount.toLocaleString('hi-IN')}
+                        </span>
+                      </div>
                     ) : null}
                   </div>
 
-                  {/* Center Play Button */}
-                  <div className="relative z-10 flex items-center justify-center my-auto">
-                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-red-600/90 group-hover:bg-red-600 text-white flex items-center justify-center shadow-xl group-hover:scale-110 transition-all ring-4 ring-white/15">
-                      <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-current ml-0.5" />
-                    </div>
-                  </div>
-
-                  {/* Bottom Title, District & Share */}
-                  <div className="relative z-10 p-3 space-y-1.5">
+                  {/* Clean Light Card Details Body */}
+                  <div className="p-3 space-y-1.5 bg-white">
                     {post.category && (
-                      <span className="inline-block px-2 py-0.5 bg-amber-400/90 text-slate-950 rounded text-[10px] font-black">
+                      <span className="inline-block px-2 py-0.5 bg-red-50 text-red-700 border border-red-200 rounded text-[10px] font-black">
                         {post.category}
                       </span>
                     )}
-                    <h2 className="text-xs sm:text-sm font-bold text-white leading-snug line-clamp-2 drop-shadow-sm">
+                    <h2 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2">
                       {post.title}
                     </h2>
-                    <div className="flex items-center justify-between text-[10px] text-slate-300 pt-1 border-t border-white/15">
+                    <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1.5 border-t border-slate-100">
                       <span className="truncate flex items-center gap-1">
                         {post.districtId ? (
                           <>
-                            <MapPin className="w-2.5 h-2.5 text-amber-400 shrink-0" />
+                            <MapPin className="w-2.5 h-2.5 text-red-600 shrink-0" />
                             <span>{post.districtId.replace('dist-', '')}</span>
                           </>
                         ) : (
@@ -245,7 +234,7 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
                       <button
                         type="button"
                         onClick={(e) => handleShare(post, e)}
-                        className="p-1 hover:bg-white/20 rounded-full text-white transition-colors shrink-0"
+                        className="p-1 hover:bg-slate-100 rounded-full text-slate-600 transition-colors shrink-0"
                         title="शेयर करें"
                       >
                         <Share2 className="w-3.5 h-3.5" />
@@ -259,10 +248,14 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
         )}
       </div>
 
-      {/* 3. Fullscreen Reel Player Modal (Swipe / Prev-Next Navigation) */}
+      {/* 3. Fullscreen Video Player Modal honoring Aspect Ratio */}
       {activePost && (
-        <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
-          <div className="relative w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[92vh]">
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
+          <div
+            className={`relative w-full ${
+              activePost.aspectRatio === '16:9' ? 'max-w-2xl' : 'max-w-md'
+            } bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[92vh]`}
+          >
             {/* Modal Header */}
             <div className="px-3.5 py-2.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -279,7 +272,7 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
             </div>
 
             {/* Embed Frame */}
-            <div className="relative aspect-[9/16] max-h-[65vh] w-full bg-black flex items-center justify-center">
+            <div className={`relative ${getAspectClass(activePost.aspectRatio)} max-h-[68vh] w-full bg-black flex items-center justify-center`}>
               {activePost.embedUrl ? (
                 <iframe
                   src={activePost.embedUrl}

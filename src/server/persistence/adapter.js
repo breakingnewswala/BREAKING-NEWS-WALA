@@ -1243,6 +1243,7 @@ export class LocalJsonAdapter {
       }
       this.data.videoProjects = this.data.videoProjects || [];
       this.data.videoRenderJobs = this.data.videoRenderJobs || [];
+      this.data.videoPosts = this.data.videoPosts || [];
       this.data.aiPrompts = this.data.aiPrompts && this.data.aiPrompts.length > 0
         ? this.data.aiPrompts
         : [...INITIAL_AI_PROMPTS];
@@ -1276,6 +1277,7 @@ export class LocalJsonAdapter {
       }
       this.data.videoProjects = this.data.videoProjects || [];
       this.data.videoRenderJobs = this.data.videoRenderJobs || [];
+      this.data.videoPosts = this.data.videoPosts || [];
 
       // Ensure built-in AI prompts exist
       for (const initP of INITIAL_AI_PROMPTS) {
@@ -1531,9 +1533,12 @@ export class LocalJsonAdapter {
   async getArticles(params = {}) {
     let list = [...this.data.articles];
 
-    if (params.status && params.status !== 'all') {
-      const norm = params.status.toUpperCase();
-      list = list.filter((a) => a.status === norm);
+    if (params.status && String(params.status).toLowerCase() !== 'all') {
+      const rawStatuses = params.status.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+      const expanded = new Set(rawStatuses);
+      if (expanded.has('UNDER_REVIEW')) expanded.add('IN_REVIEW');
+      if (expanded.has('IN_REVIEW')) expanded.add('UNDER_REVIEW');
+      list = list.filter((a) => expanded.has(String(a.status).toUpperCase()));
     } else if (!params.status) {
       list = list.filter((a) => a.status === 'PUBLISHED');
     }
@@ -1581,6 +1586,7 @@ export class LocalJsonAdapter {
 
     return {
       items: paginated,
+      articles: paginated,
       pagination: {
         page,
         limit,
@@ -2439,6 +2445,7 @@ export class LocalJsonAdapter {
     const paginated = list.slice(startIndex, startIndex + limit);
     return {
       items: paginated,
+      articles: paginated,
       pagination: {
         page,
         limit,
@@ -2608,6 +2615,7 @@ export class LocalJsonAdapter {
 
     return {
       items: paginated,
+      articles: paginated,
       pagination: {
         page,
         limit,
@@ -3390,6 +3398,7 @@ export class LocalJsonAdapter {
 
     return {
       items: paginated,
+      articles: paginated,
       pagination: {
         page,
         limit,
@@ -8876,6 +8885,61 @@ export class LocalJsonAdapter {
   }
 
 
+  async getVideoPosts(query = {}) {
+    if (!Array.isArray(this.data.videoPosts)) this.data.videoPosts = [];
+    let list = [...this.data.videoPosts];
+    if (query.status && String(query.status).toLowerCase() !== 'all') {
+      const targetStatus = String(query.status).toUpperCase();
+      list = list.filter((v) => String(v.status || 'PUBLISHED').toUpperCase() === targetStatus);
+    }
+    if (query.platform && String(query.platform).toUpperCase() !== 'ALL') {
+      const targetPlat = String(query.platform).toUpperCase();
+      list = list.filter((v) => String(v.platform || '').toUpperCase() === targetPlat);
+    }
+    list.sort((a, b) => {
+      const oa = a.displayOrder ?? 999;
+      const ob = b.displayOrder ?? 999;
+      if (oa !== ob) return oa - ob;
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+    });
+    return list;
+  }
+
+  async saveVideoPost(postData, user = null) {
+    if (!Array.isArray(this.data.videoPosts)) this.data.videoPosts = [];
+    const id = postData.id || `vid-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const idx = this.data.videoPosts.findIndex((v) => v.id === id);
+    const existing = idx >= 0 ? this.data.videoPosts[idx] : null;
+    const now = new Date().toISOString();
+    const record = {
+      ...(existing || {}),
+      ...postData,
+      id,
+      aspectRatio: postData.aspectRatio || existing?.aspectRatio || '16:9',
+      platform: postData.platform || existing?.platform || 'YOUTUBE',
+      status: postData.status || existing?.status || 'PUBLISHED',
+      authorName: postData.authorName || existing?.authorName || user?.fullName || 'संपादकीय टीम',
+      updatedAt: now,
+      createdAt: existing?.createdAt || postData.createdAt || now,
+    };
+    if (idx >= 0) {
+      this.data.videoPosts[idx] = record;
+    } else {
+      this.data.videoPosts.unshift(record);
+    }
+    this.save();
+    return record;
+  }
+
+  async deleteVideoPost(id) {
+    if (!Array.isArray(this.data.videoPosts)) return false;
+    const idx = this.data.videoPosts.findIndex((v) => v.id === id);
+    if (idx === -1) return false;
+    this.data.videoPosts.splice(idx, 1);
+    this.save();
+    return true;
+  }
+
   getHealth() {
     return {
       adapterType: 'local_json_atomic',
@@ -9320,6 +9384,10 @@ export class ProductionGuardAdapter {
   async getEpaperWhatsAppEditionPackages() { return []; }
   async getEpaperWhatsAppEditionPackageById() { return null; }
   async regenerateEpaperWhatsAppCard() { return this.failClosedError(); }
+
+  async getVideoPosts() { return []; }
+  async saveVideoPost() { return this.failClosedError(); }
+  async deleteVideoPost() { return this.failClosedError(); }
 
   getHealth() {
     return {
@@ -10174,6 +10242,10 @@ export class PrismaPostgresAdapter {
     }
     this.connected = false;
   }
+
+  async getVideoPosts() { return []; }
+  async saveVideoPost() { return this.failClosedError?.() || null; }
+  async deleteVideoPost() { return false; }
 
   getHealth() {
     return {

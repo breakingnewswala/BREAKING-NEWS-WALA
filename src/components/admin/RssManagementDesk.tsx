@@ -164,8 +164,8 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
   const [newFeedUrl, setNewFeedUrl] = useState('');
   const [newFeedPublisher, setNewFeedPublisher] = useState('');
   const [newFeedState, setNewFeedState] = useState('मध्य प्रदेश');
-  const [newFeedDistrict, setNewFeedDistrict] = useState('NONE');
-  const [newFeedCategory, setNewFeedCategory] = useState('मध्य प्रदेश');
+  const [newFeedDistrict, setNewFeedDistrict] = useState('AUTO');
+  const [newFeedCategory, setNewFeedCategory] = useState('AUTO');
   const [isProcessing, setIsProcessing] = useState(false);
   const [syncingFeedId, setSyncingFeedId] = useState<string | null>(null);
   const [conversionStatus, setConversionStatus] = useState<string | null>(null);
@@ -176,16 +176,16 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
   const [geminiActive, setGeminiActive] = useState<boolean | null>(null);
   const [quickLinkUrl, setQuickLinkUrl] = useState('');
   const [quickState, setQuickState] = useState('मध्य प्रदेश');
-  const [quickDistrict, setQuickDistrict] = useState('NONE');
-  const [quickCategory, setQuickCategory] = useState('मध्य प्रदेश');
+  const [quickDistrict, setQuickDistrict] = useState('AUTO');
+  const [quickCategory, setQuickCategory] = useState('AUTO');
   const [isQuickExtracting, setIsQuickExtracting] = useState(false);
   const [quickError, setQuickError] = useState<string | null>(null);
   const [quickExtractedPreview, setQuickExtractedPreview] = useState<any | null>(null);
 
   const [converterUrl, setConverterUrl] = useState('');
   const [converterState, setConverterState] = useState('मध्य प्रदेश');
-  const [converterDistrict, setConverterDistrict] = useState('NONE');
-  const [converterCategory, setConverterCategory] = useState('मध्य प्रदेश');
+  const [converterDistrict, setConverterDistrict] = useState('AUTO');
+  const [converterCategory, setConverterCategory] = useState('AUTO');
   const [autoSendConvertedToReview, setAutoSendConvertedToReview] = useState(true);
   const [isConverting, setIsConverting] = useState(false);
   const [converterError, setConverterError] = useState<string | null>(null);
@@ -280,8 +280,11 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
   ): WireDraftArticle => {
     const now = Date.now();
     const stateName = sample.stateName || converterState || 'मध्य प्रदेश';
-    const rawDistrict = sample.districtName || sample.district || (converterDistrict === 'NONE' ? '' : converterDistrict);
-    const isStateOnly = sample.districtId === 'NONE' || sample.districtId === null || isStateOnlyDistrictValue(rawDistrict);
+    const rawDistrict =
+      sample.districtName ||
+      sample.district ||
+      (converterDistrict === 'NONE' || converterDistrict === 'AUTO' ? '' : converterDistrict);
+    const isStateOnly = sample.districtId === 'NONE' || sample.districtId === null || (!rawDistrict && (sample.districtId === 'AUTO' || converterDistrict === 'NONE' || converterDistrict === 'AUTO'));
     const mediaUrls: string[] =
       Array.isArray(sample.mediaUrls) && sample.mediaUrls.length > 0
         ? sample.mediaUrls
@@ -291,6 +294,12 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
     const primaryImg = sample.featuredImage || sample.imageUrl || mediaUrls[0] || '';
     const cleanTitle = sample.title || meta.title;
     const areaLabel = isStateOnly ? stateName : rawDistrict;
+    const resolvedCategoryName =
+      sample.category && sample.category !== 'AUTO'
+        ? sample.category
+        : converterCategory !== 'AUTO'
+        ? converterCategory
+        : 'मध्य प्रदेश';
     return {
       id: `url-art-${now}-${idx}`,
       slug: `url-art-${now}-${idx}`,
@@ -303,8 +312,8 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
       stateName,
       districtId: isStateOnly ? null : (sample.districtId || `dist-${rawDistrict.toLowerCase()}`),
       districtName: isStateOnly ? '' : rawDistrict,
-      categoryId: `cat-${(sample.category || converterCategory).toLowerCase()}`,
-      categoryName: sample.category || converterCategory,
+      categoryId: `cat-${resolvedCategoryName.toLowerCase()}`,
+      categoryName: resolvedCategoryName,
       imageUrl: primaryImg,
       featuredImage: primaryImg,
       featuredImagePlacement: 'AFTER_HEADLINE',
@@ -366,7 +375,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
       const result = {
         originalUrl: res.originalUrl || converterUrl.trim(),
         feedUrl: res.feedUrl || res.convertedFeedUrl || converterUrl.trim(),
-        title: res.title || `${converterDistrict === 'NONE' ? converterState : converterDistrict} लाइव न्यूज़ फ़ीड`,
+        title: res.title || `${converterDistrict === 'NONE' || converterDistrict === 'AUTO' ? converterState : converterDistrict} लाइव न्यूज़ फ़ीड`,
         publisher: res.publisher || new URL(converterUrl.trim()).hostname,
         articles: resolvedArticles,
         extractedImages: Array.isArray(res.extractedImages) ? res.extractedImages : [],
@@ -430,11 +439,11 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
         feedUrl: convertedResult.feedUrl,
         publisherName: convertedResult.publisher,
         publisherWebsite: convertedResult.originalUrl,
-        sourceCategory: converterCategory,
+        sourceCategory: converterCategory === 'AUTO' ? 'madhya-pradesh' : converterCategory,
         stateName: converterState,
         districtId: targetGeo,
         districtName: targetGeo,
-        geographicCoverage: targetGeo === 'NONE' ? converterState : targetGeo,
+        geographicCoverage: targetGeo === 'NONE' || targetGeo === 'AUTO' ? converterState : targetGeo,
         language: 'hi',
       });
       try {
@@ -583,11 +592,11 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
         name: newFeedName.trim(),
         feedUrl: newFeedUrl.trim(),
         publisherName: newFeedPublisher.trim() || newFeedName.trim(),
-        sourceCategory: newFeedCategory,
+        sourceCategory: newFeedCategory === 'AUTO' ? 'madhya-pradesh' : newFeedCategory,
         stateName: newFeedState,
         districtId: targetGeo,
         districtName: targetGeo,
-        geographicCoverage: targetGeo === 'NONE' ? newFeedState : targetGeo,
+        geographicCoverage: targetGeo === 'NONE' || targetGeo === 'AUTO' ? newFeedState : targetGeo,
         language: 'hi',
       });
       setFeeds((prev) => [mapSourceToConfig(created), ...prev]);
@@ -881,7 +890,8 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                     onChange={(e) => setQuickDistrict(e.target.value)}
                     className="w-full bg-slate-800/90 border border-indigo-700/50 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
                   >
-                    <option value="NONE">स्वतः पहचान / केवल राज्य (Auto)</option>
+                    <option value="AUTO">स्वतः पहचान — खबर के अनुसार (Auto)</option>
+                    <option value="NONE">केवल राज्य स्तर — कोई जिला नहीं (None)</option>
                     {districts.map((d) => (
                       <option key={d.id} value={d.nameHi}>
                         {d.nameHi}
@@ -897,6 +907,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                     onChange={(e) => setQuickCategory(e.target.value)}
                     className="w-full bg-slate-800/90 border border-indigo-700/50 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
                   >
+                    <option value="AUTO">स्वतः पहचान (Auto)</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.nameHi}>
                         {c.nameHi}
@@ -1004,7 +1015,8 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                 onChange={(e) => setConverterDistrict(e.target.value)}
                 className="w-full bg-slate-800/90 border border-indigo-700/50 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-400"
               >
-                <option value="NONE">कोई नहीं — केवल राज्य स्तर (None)</option>
+                <option value="AUTO">स्वतः पहचान — खबर के अनुसार (Auto)</option>
+                <option value="NONE">केवल राज्य स्तर — कोई जिला नहीं (None)</option>
                 <option value="भोपाल">भोपाल</option>
                 <option value="इंदौर">इंदौर</option>
                 <option value="ग्वालियर">ग्वालियर</option>
@@ -1029,6 +1041,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                 onChange={(e) => setConverterCategory(e.target.value)}
                 className="w-full bg-slate-800/90 border border-indigo-700/50 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-400"
               >
+                <option value="AUTO">स्वतः पहचान (Auto)</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.nameHi}>
                     {c.nameHi}
@@ -1387,9 +1400,17 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                             </div>
                           );
                         }
+                        if (paragraph.startsWith('## ')) {
+                          return (
+                            <h5 key={pIdx} className="font-black text-slate-900 text-xs pt-1">
+                              {paragraph.replace(/^##+\s+/, '').replace(/\*\*/g, '')}
+                            </h5>
+                          );
+                        }
+                        const cleanPara = paragraph.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/^\*\*\s*/, '').replace(/^>\s*/, '');
                         return (
                           <p key={pIdx} className="line-clamp-3">
-                            {paragraph}
+                            {cleanPara}
                           </p>
                         );
                       })}
@@ -1663,7 +1684,8 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                     onChange={(e) => setNewFeedDistrict(e.target.value)}
                     className="w-full p-2.5 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white font-medium"
                   >
-                    <option value="NONE">कोई नहीं — केवल राज्य स्तर (None)</option>
+                    <option value="AUTO">स्वतः पहचान — खबर के अनुसार (Auto)</option>
+                    <option value="NONE">केवल राज्य स्तर — कोई जिला नहीं (None)</option>
                     {districts.map((d) => (
                       <option key={d.id} value={d.nameHi}>
                         {d.nameHi}
@@ -1679,6 +1701,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                     onChange={(e) => setNewFeedCategory(e.target.value)}
                     className="w-full p-2.5 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white font-medium"
                   >
+                    <option value="AUTO">स्वतः पहचान (Auto)</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.nameHi}>
                         {c.nameHi}

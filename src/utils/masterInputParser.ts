@@ -202,29 +202,85 @@ function parseUnlabeledBlocks(rawText: string): {
   subheadline: string;
   content: string;
   extractedHashtags: string[];
+  extractedSeoTitle: string;
+  extractedSeoDescription: string;
 } {
   const nonEmptyBlocks = rawText
     .split(/\n{2,}/)
     .map((b) => b.trim())
     .filter(Boolean);
 
-  const bodyBlocks: string[] = [];
   const extractedHashtags: string[] = [];
+  const processedBlocks: Array<{ text: string; isHashtagBlock: boolean }> = [];
+
   for (const block of nonEmptyBlocks) {
+    if (block === '[[BNW_HASHTAG_BOUNDARY]]') {
+      processedBlocks.push({ text: '', isHashtagBlock: true });
+      continue;
+    }
     const blockLines = block.split(/\r?\n/);
     const keptLines: string[] = [];
+    let hadHashes = false;
     for (const bl of blockLines) {
+      if (bl.trim() === '[[BNW_HASHTAG_BOUNDARY]]') {
+        hadHashes = true;
+        continue;
+      }
       const pureHashes = isPureHashtagLine(bl);
       if (pureHashes) {
+        hadHashes = true;
         extractedHashtags.push(...pureHashes);
       } else {
         keptLines.push(bl);
       }
     }
     const joined = keptLines.join('\n').trim();
-    if (joined) bodyBlocks.push(joined);
+    if (joined) {
+      processedBlocks.push({ text: joined, isHashtagBlock: false });
+      if (hadHashes) {
+        processedBlocks.push({ text: '', isHashtagBlock: true });
+      }
+    } else if (hadHashes) {
+      processedBlocks.push({ text: '', isHashtagBlock: true });
+    }
   }
 
+  let extractedSeoTitle = '';
+  let extractedSeoDescription = '';
+
+  // Detect unlabeled trailing SEO Title & Meta Description appearing right after trailing #hashtags
+  let lastHashIdx = -1;
+  for (let i = processedBlocks.length - 1; i >= 0; i--) {
+    if (processedBlocks[i].isHashtagBlock) {
+      lastHashIdx = i;
+      break;
+    }
+  }
+
+  let activeBlocks = processedBlocks.filter((b) => !b.isHashtagBlock).map((b) => b.text);
+  if (lastHashIdx > 0) {
+    const beforeBlocks = processedBlocks.slice(0, lastHashIdx).filter((b) => !b.isHashtagBlock).map((b) => b.text);
+    const afterBlocks = processedBlocks.slice(lastHashIdx + 1).filter((b) => !b.isHashtagBlock).map((b) => b.text);
+    if (beforeBlocks.length >= 2 && afterBlocks.length >= 1 && afterBlocks.length <= 2) {
+      const allShortSingleParas = afterBlocks.every((b) => b.length <= 360 && !b.includes('\n\n'));
+      if (allShortSingleParas) {
+        if (afterBlocks.length === 2) {
+          extractedSeoTitle = cleanFieldText(afterBlocks[0].replace(/^#{1,4}\s+/, ''));
+          extractedSeoDescription = cleanFieldText(afterBlocks[1].replace(/^#{1,4}\s+/, ''));
+        } else {
+          const single = cleanFieldText(afterBlocks[0].replace(/^#{1,4}\s+/, ''));
+          if (single.length <= 105) {
+            extractedSeoTitle = single;
+          } else {
+            extractedSeoDescription = single;
+          }
+        }
+        activeBlocks = beforeBlocks;
+      }
+    }
+  }
+
+  const bodyBlocks = activeBlocks;
   let headline = '';
   let subheadline = '';
   const remainingBody: string[] = [];
@@ -234,16 +290,16 @@ function parseUnlabeledBlocks(rawText: string): {
     const firstLines = first.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     headline = cleanFieldText(firstLines[0] || '');
 
-    if (firstLines.length >= 2 && firstLines[1].length <= 240) {
+    if (firstLines.length >= 2 && firstLines[1].length <= 260) {
       subheadline = cleanFieldText(firstLines[1].replace(/^#{1,4}\s+/, ''));
       if (firstLines.length > 2) {
         remainingBody.push(firstLines.slice(2).join('\n'));
       }
       remainingBody.push(...bodyBlocks.slice(1));
-    } else if (bodyBlocks.length >= 3 && bodyBlocks[1].length <= 240 && !bodyBlocks[1].startsWith('## ')) {
+    } else if (bodyBlocks.length >= 3 && bodyBlocks[1].length <= 260 && !bodyBlocks[1].startsWith('## ')) {
       subheadline = cleanFieldText(bodyBlocks[1].replace(/^#{1,4}\s+/, ''));
       remainingBody.push(...bodyBlocks.slice(2));
-    } else if (bodyBlocks.length === 2 && bodyBlocks[1].length <= 240 && !bodyBlocks[1].startsWith('## ')) {
+    } else if (bodyBlocks.length === 2 && bodyBlocks[1].length <= 260 && !bodyBlocks[1].startsWith('## ')) {
       subheadline = cleanFieldText(bodyBlocks[1].replace(/^#{1,4}\s+/, ''));
     } else {
       remainingBody.push(...bodyBlocks.slice(1));
@@ -255,7 +311,14 @@ function parseUnlabeledBlocks(rawText: string): {
     subheadline = content.replace(/[#>*_`]/g, ' ').split(/[।?!]\s+/)[0]?.slice(0, 165).trim() || '';
   }
 
-  return { headline, subheadline, content, extractedHashtags };
+  return {
+    headline,
+    subheadline,
+    content,
+    extractedHashtags,
+    extractedSeoTitle,
+    extractedSeoDescription,
+  };
 }
 
 /**
@@ -347,6 +410,9 @@ export function parseMasterNewsScript(rawScript: string): ParsedMasterInput {
     const pureHashes = isPureHashtagLine(line);
     if (pureHashes) {
       standaloneHashtags.push(...pureHashes);
+      if (!activeSection) {
+        unlabeledPrefixLines.push('', '[[BNW_HASHTAG_BOUNDARY]]', '');
+      }
       // Do not keep pure hashtag lines inside content / seoDescription
       continue;
     }
@@ -373,7 +439,14 @@ export function parseMasterNewsScript(rawScript: string): ParsedMasterInput {
       ? parseUnlabeledBlocks(unlabeledPrefixLines.join('\n'))
       : matchedLabelsCount === 0
       ? parseUnlabeledBlocks(raw)
-      : { headline: '', subheadline: '', content: '', extractedHashtags: [] };
+      : {
+          headline: '',
+          subheadline: '',
+          content: '',
+          extractedHashtags: [],
+          extractedSeoTitle: '',
+          extractedSeoDescription: '',
+        };
 
   const headline = cleanFieldText(buckets.headline.join(' ')) || fallbackParsed.headline;
   const subheadline = cleanFieldText(buckets.subheadline.join(' ')) || fallbackParsed.subheadline;
@@ -386,8 +459,8 @@ export function parseMasterNewsScript(rawScript: string): ParsedMasterInput {
     ...standaloneHashtags,
     ...fallbackParsed.extractedHashtags,
   ]);
-  const seoTitle = cleanFieldText(buckets.seoTitle.join(' '));
-  const seoDescription = cleanFieldText(buckets.seoDescription.join(' '));
+  const seoTitle = cleanFieldText(buckets.seoTitle.join(' ')) || fallbackParsed.extractedSeoTitle;
+  const seoDescription = cleanFieldText(buckets.seoDescription.join(' ')) || fallbackParsed.extractedSeoDescription;
 
   return deriveSeoAndTagsIfMissing({
     headline,

@@ -6,7 +6,7 @@
 
 import { SafeXmlParser } from '../integrations/xmlParser.js';
 import { RssManager } from '../integrations/rssManager.js';
-import { rewriteExtractedNewsItem } from './editorialRewriterAgent.js';
+import { rewriteExtractedNewsItem, resolveDistrictObjFromText } from './editorialRewriterAgent.js';
 import { SsrfValidator } from '../integrations/ssrfValidator.js';
 import { MP_55_DISTRICTS } from '../../shared/mpHyperlocalSeed.js';
 
@@ -129,14 +129,31 @@ export async function extractNewsFromUrl({
   const mergedImages = [...new Set([...(ldPrimary?.mediaUrls || []), ...articleScopedImages])].slice(0, 8);
 
   const combinedText = `${cleanTitle}\n${cleanSummary}\n${bestBody}`;
-  const isStateOnly =
+  const isExplicitNone =
     districtId === 'NONE' ||
-    districtId === '' ||
     districtId === null ||
     district === 'NONE' ||
     district === 'कोई नहीं';
-  const detectedDist = isStateOnly ? '' : detectDistrict(combinedText, district || '');
-  const detectedCat = category || detectCategory(combinedText, ldPrimary?.category || 'मध्य प्रदेश');
+  const isAutoDistrict =
+    !isExplicitNone &&
+    (districtId === 'AUTO' || district === 'AUTO' || (!district && !districtId));
+  const detectedDistObj =
+    MP_55_DISTRICTS.find(
+      (d) =>
+        !isExplicitNone &&
+        !isAutoDistrict &&
+        (d.nameHi === district || d.id === districtId)
+    ) || resolveDistrictObjFromText(combinedText);
+  const detectedDist = isExplicitNone
+    ? ''
+    : (isAutoDistrict ? (detectedDistObj?.nameHi || '') : (district || detectedDistObj?.nameHi || ''));
+  const resolvedDistId = isExplicitNone
+    ? 'NONE'
+    : (isAutoDistrict ? (detectedDistObj?.id || 'AUTO') : (districtId || detectedDistObj?.id || 'AUTO'));
+  const detectedCat =
+    !category || category === 'AUTO' || category === 'मध्य प्रदेश'
+      ? detectCategory(combinedText, ldPrimary?.category || 'मध्य प्रदेश')
+      : category;
 
   // 3. Run Senior News Editor AI + BNW Rewriter
   const rewritten = await rewriteExtractedNewsItem(
@@ -151,7 +168,7 @@ export async function extractNewsFromUrl({
     },
     {
       stateName: stateName || 'मध्य प्रदेश',
-      districtId: isStateOnly ? 'NONE' : (districtId || (detectedDist ? `dist-${detectedDist.toLowerCase()}` : undefined)),
+      districtId: resolvedDistId,
       districtName: detectedDist,
       categoryName: detectedCat,
       userId,
