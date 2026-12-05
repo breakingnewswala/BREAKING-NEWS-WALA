@@ -713,7 +713,19 @@ export const apiClient = {
     async reviewStory(
       articleId: string,
       payload: {
-        action: 'approve' | 'request_changes' | 'reject' | 'claim' | 'reassign' | 'priority' | 'breaking' | 'schedule' | 'editorial_notes';
+        action:
+          | 'approve'
+          | 'request_changes'
+          | 'reject'
+          | 'claim'
+          | 'reassign'
+          | 'priority'
+          | 'breaking'
+          | 'schedule'
+          | 'editorial_notes'
+          | 'update_published'
+          | 'move_to_draft'
+          | 'unpublish';
         updatedTitle?: string;
         updatedContent?: string;
         subheadline?: string;
@@ -723,6 +735,13 @@ export const apiClient = {
         stateName?: string;
         districtId?: string | null;
         districtName?: string;
+        authorId?: string;
+        authorName?: string;
+        authorRole?: string;
+        officialStatement?: string;
+        seoTitle?: string;
+        seoDescription?: string;
+        targetStatus?: 'DRAFT' | 'PENDING_REVIEW';
         isExclusive?: boolean;
         exclusiveNote?: string;
         isInsufficientInfo?: boolean;
@@ -821,6 +840,30 @@ export const apiClient = {
 
     async addEditorialNotes(articleId: string, notes: string): Promise<ArticleDetail> {
       return this.reviewStory(articleId, { action: 'editorial_notes', notes });
+    },
+
+    async updatePublishedArticle(articleId: string, payload: Record<string, any>): Promise<ArticleDetail> {
+      return this.reviewStory(articleId, {
+        ...payload,
+        action: 'update_published',
+      });
+    },
+
+    async moveArticleToDraft(articleId: string, targetStatus: 'DRAFT' | 'PENDING_REVIEW' = 'DRAFT'): Promise<ArticleDetail> {
+      return this.reviewStory(articleId, {
+        action: 'move_to_draft',
+        targetStatus,
+      });
+    },
+
+    async deleteArticle(articleId: string): Promise<{ deleted: boolean; id: string }> {
+      const res = await request<{ deleted: boolean; id: string }>(`/articles/${encodeURIComponent(articleId)}`, {
+        method: 'DELETE',
+      });
+      if (res.success && res.data) {
+        return res.data;
+      }
+      throw new Error(res.error?.message || 'समाचार हटाने में त्रुटि हुई।');
     },
   },
 

@@ -179,7 +179,7 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
                     : currentRole === 'EDITOR'
                     ? 'डेस्क संपादक मोड'
                     : currentRole === 'REPORTER'
-                    ? 'संवाददाता (रिपोर्टर) मोड'
+                    ? 'संवाददाता मोड'
                     : isMasterAccount
                     ? 'पाठक / यूजर मोड (मास्टर)'
                     : 'पाठक बंधु'}
@@ -476,7 +476,7 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
                 >
                   <span className="flex items-center gap-2.5">
                     <Flame className="w-4 h-4 text-amber-500" />
-                    ताज़ा खबरें (Full-Screen Swipe Feed)
+                    ताज़ा खबरें
                   </span>
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                 </button>
@@ -489,7 +489,7 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
                 >
                   <span className="flex items-center gap-2.5">
                     <Video className="w-4 h-4 text-red-600" />
-                    वीडियो डेस्क (Video Feed)
+                    वीडियो समाचार
                   </span>
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                 </button>
@@ -502,7 +502,7 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
                 >
                   <span className="flex items-center gap-2.5">
                     <Search className="w-4 h-4 text-slate-600" />
-                    समाचार खोजें (Archive)
+                    समाचार खोजें
                   </span>
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                 </button>
@@ -515,7 +515,7 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
                 >
                   <span className="flex items-center gap-2.5">
                     <Newspaper className="w-4 h-4 text-[#344FD6]" />
-                    दैनिक डिजिटल ई-पेपर (E-Paper)
+                    दैनिक डिजिटल ई-पेपर
                   </span>
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                 </button>

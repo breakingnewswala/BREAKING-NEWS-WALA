@@ -490,6 +490,15 @@ export class FirestoreAdapter {
     if (payload.priority !== undefined) article.priority = payload.priority;
     if (payload.isBreaking !== undefined) article.isBreaking = Boolean(payload.isBreaking);
     if (payload.isLive !== undefined) article.isLive = Boolean(payload.isLive);
+    if (payload.officialStatement !== undefined) article.officialStatement = payload.officialStatement;
+    if (payload.seoTitle !== undefined) article.seoTitle = payload.seoTitle;
+    if (payload.seoDescription !== undefined) article.seoDescription = payload.seoDescription;
+    if (payload.authorId !== undefined) article.authorId = payload.authorId;
+    if (payload.authorName !== undefined) article.authorName = payload.authorName;
+    if (payload.authorRole !== undefined) article.authorRole = payload.authorRole;
+    if (payload.aiProvider !== undefined) article.aiProvider = payload.aiProvider;
+    if (payload.aiModel !== undefined) article.aiModel = payload.aiModel;
+    if (payload.isAiAssisted !== undefined) article.isAiAssisted = Boolean(payload.isAiAssisted);
   }
 
   _seedBaselineCollections() {
@@ -798,9 +807,13 @@ export class FirestoreAdapter {
       districtName: isStateOnlyDistrict ? '' : (payload.districtName || districtObj.nameHi || districtObj.name || 'मध्य प्रदेश'),
       division: isStateOnlyDistrict ? '' : (districtObj.division || 'भोपाल'),
       state: resolvedStateName,
-      authorId: author.id || author.uid || payload.authorId || 'rep-001',
-      authorName: author.fullName || author.displayName || payload.authorName || 'संवाददाता',
-      authorRole: (author.roles && author.roles[0]) || author.role || payload.authorRole || 'REPORTER',
+      authorId: payload.authorId || author.id || author.uid || 'rep-001',
+      authorName: payload.authorName || author.fullName || author.displayName || 'संवाददाता',
+      authorRole: payload.authorRole || (author.roles && author.roles[0]) || author.role || 'REPORTER',
+      officialStatement: payload.officialStatement || '',
+      seoTitle: payload.seoTitle || '',
+      seoDescription: payload.seoDescription || '',
+      aiProvider: payload.aiProvider || null,
       status: 'DRAFT',
       featuredImage: resolvedImg,
       imageUrl: resolvedImg,
@@ -941,6 +954,9 @@ export class FirestoreAdapter {
       'breaking',
       'schedule',
       'editorial_notes',
+      'update_published',
+      'move_to_draft',
+      'unpublish',
     ];
     if (typeof reviewerOrAction === 'string' && knownActions.includes(reviewerOrAction)) {
       // Called as: reviewArticle(id, action, params, user)
@@ -1132,10 +1148,48 @@ export class FirestoreAdapter {
       return { ...article };
     }
 
+    if (action === 'update_published') {
+      article.status = 'PUBLISHED';
+      article.publishedAt = article.publishedAt || this.serverTimestamp();
+      article.reviewedBy = editorId;
+      article.reviewedAt = this.serverTimestamp();
+      article.version = (article.version || 1) + 1;
+      article.updatedAt = this.serverTimestamp();
+
+      artMap.set(id, article);
+      this._recordEditorialReview(id, editorId, 'update_published', reason || 'Published article re-edited live');
+      await this._persistDocToFirestore('newsArticles', id, article);
+      return { ...article };
+    }
+
+    if (action === 'move_to_draft' || action === 'unpublish') {
+      article.status = params.targetStatus === 'PENDING_REVIEW' ? 'PENDING_REVIEW' : 'DRAFT';
+      article.publishedAt = null;
+      if (params.editorialNotes || params.notes || reason) {
+        article.editorialNotes = params.editorialNotes || params.notes || reason;
+      }
+      article.version = (article.version || 1) + 1;
+      article.updatedAt = this.serverTimestamp();
+
+      artMap.set(id, article);
+      this._recordEditorialReview(id, editorId, action, reason || `Moved to ${article.status}`);
+      await this._persistDocToFirestore('newsArticles', id, article);
+      return { ...article };
+    }
+
     const err = new Error(`ERR_INVALID_ACTION: Unsupported editorial action "${action}".`);
     err.code = 'ERR_INVALID_ACTION';
     err.statusCode = 400;
     throw err;
+  }
+
+  async deleteArticle(id) {
+    await this._hydrateFromFirestore('newsArticles');
+    const artMap = this._collections.get('newsArticles');
+    if (!artMap || !artMap.has(id)) return null;
+    artMap.delete(id);
+    await this._deleteDocFromFirestore('newsArticles', id);
+    return { deleted: true, id };
   }
 
   _recordEditorialReview(articleId, editorId, action, reason = null) {
@@ -2176,6 +2230,7 @@ export class FirestoreAdapter {
 
   // 1. API Providers
   async getApiProviders(category = null, user = null) {
+    await this._hydrateFromFirestore('apiProviders');
     const provMap = this._collections.get('apiProviders');
     let list = Array.from(provMap.values());
     if (category) {
@@ -2185,6 +2240,7 @@ export class FirestoreAdapter {
   }
 
   async getApiProviderById(id, user = null) {
+    await this._hydrateFromFirestore('apiProviders');
     const provMap = this._collections.get('apiProviders');
     return provMap.get(id) || Array.from(provMap.values()).find((p) => p.providerId === id) || null;
   }
@@ -2192,7 +2248,7 @@ export class FirestoreAdapter {
   async saveApiProvider(providerData, user = null) {
     const provMap = this._collections.get('apiProviders');
     const id = providerData.id || `prov-${providerData.providerId}-${Date.now()}`;
-    const existing = provMap.get(id) || Array.from(provMap.values()).find((p) => p.providerId === providerData.providerId);
+    const existing = provMap.get(id) || (!providerData.id ? Array.from(provMap.values()).find((p) => p.providerId === providerData.providerId) : null);
     const now = this.serverTimestamp();
 
     const record = {
@@ -2203,6 +2259,7 @@ export class FirestoreAdapter {
       createdAt: existing?.createdAt || now,
     };
     provMap.set(record.id, record);
+    await this._persistDocToFirestore('apiProviders', record.id, record);
     return record;
   }
 
@@ -2211,6 +2268,7 @@ export class FirestoreAdapter {
     const existing = provMap.get(id) || Array.from(provMap.values()).find((p) => p.providerId === id);
     if (!existing) return false;
     provMap.delete(existing.id);
+    await this._deleteDocFromFirestore('apiProviders', existing.id);
     return true;
   }
 
@@ -6959,6 +7017,29 @@ export class FirestoreAdapter {
         verificationStatus: matchedUser.verificationStatus || 'VERIFIED',
         bureau: matchedUser.bureau || `${matchedUser.district || 'भोपाल'} ब्यूरो`,
         bio: matchedUser.bio || 'क्षेत्रीय संवाददाता, ब्रेकिंग न्यूज़ वाला।',
+      };
+    }
+
+    const repKey = String(cleanId || '').toLowerCase();
+    if (repKey === 'rep-active' || repKey === 'rep-001') {
+      return {
+        id: cleanId,
+        name: 'राजेश पटेल',
+        email: 'rajesh.patel@breakingnewswala.com',
+        phone: '+91 98260 44556',
+        role: 'trusted_reporter',
+        assignedDistricts: ['भोपाल', 'सीहोर'],
+        assignedDivision: 'भोपाल संभाग',
+        beats: ['शासन-प्रशासन', 'विकास व इंफ्रा', 'कृषि व मंडी भाव'],
+        totalStoriesFiled: 0,
+        totalStoriesPublished: 0,
+        badgeNumber: 'BNW-REP-0101',
+        joinedDate: '15 जनवरी 2024',
+        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
+        status: 'ACTIVE',
+        verificationStatus: 'VERIFIED',
+        bureau: 'भोपाल ब्यूरो',
+        bio: 'वरिष्ठ संवाददाता, ब्रेकिंग न्यूज़ वाला — मध्य प्रदेश।',
       };
     }
     return null;

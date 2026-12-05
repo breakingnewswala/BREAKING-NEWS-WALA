@@ -470,6 +470,12 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
     reporters[0]?.id || 'rep-active'
   );
 
+  React.useEffect(() => {
+    if (reporters.length > 0 && !reporters.some((r) => r.id === selectedReporterId)) {
+      setSelectedReporterId(reporters[0].id);
+    }
+  }, [reporters, selectedReporterId]);
+
   const activeReporter: ReporterProfile =
     reporters.find((r) => r.id === selectedReporterId) ||
     reporters[0] || {
@@ -970,7 +976,7 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base md:text-lg font-black tracking-tight font-serif">
-                  संवाददाता डिजिटल कार्यक्षेत्र (Reporter Desk)
+                  संवाददाता डिजिटल कार्यक्षेत्र
                 </h1>
                 <span className="px-2 py-0.5 bg-emerald-700 text-white text-[10px] font-bold rounded-full">
                   प्रमाणित बीट
@@ -2276,10 +2282,10 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
                               }`}
                             >
                               {ad.status === 'APPROVED'
-                                ? 'स्वीकृत (Approved)'
+                                ? 'स्वीकृत'
                                 : ad.status === 'REJECTED'
                                 ? 'अस्वीकृत'
-                                : 'लंबित (Pending)'}
+                                : 'लंबित'}
                             </span>
                           </div>
                           <div className="font-semibold text-slate-800">{ad.advertiserName}</div>

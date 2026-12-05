@@ -49,6 +49,7 @@ function deriveSeoAndTagsIfMissing(result: {
   headline: string;
   subheadline: string;
   content: string;
+  officialStatement?: string;
   tags: string[];
   hashtags: string[];
   seoTitle: string;
@@ -57,6 +58,7 @@ function deriveSeoAndTagsIfMissing(result: {
   const cleanHead = cleanFieldText(result.headline).replace(/[।.\s]+$/u, '');
   const cleanSub = cleanFieldText(result.subheadline);
   const cleanBody = String(result.content || '').trim();
+  const cleanOfficial = cleanFieldText(result.officialStatement || '');
 
   let hashtags = result.hashtags;
   if (hashtags.length === 0) {
@@ -68,7 +70,7 @@ function deriveSeoAndTagsIfMissing(result: {
   if (tags.length === 0) {
     const fromHash = hashtags
       .map((h) => h.replace(/^#/, ''))
-      .filter((h) => !/^(BreakingNewsWala|MPNews)$/i.test(h));
+      .filter((h) => !/^(BreakingNewsWala|MPNews|MadhyaPradesh)$/i.test(h));
     tags = Array.from(new Set([...fromHash, 'मध्य प्रदेश', 'ताज़ा खबर'])).slice(0, 7);
   }
 
@@ -89,6 +91,7 @@ function deriveSeoAndTagsIfMissing(result: {
   if (cleanHead) filledFields.push('मुख्य शीर्षक');
   if (cleanSub) filledFields.push('उप-शीर्षक');
   if (cleanBody) filledFields.push('कंटेंट बॉडी');
+  if (cleanOfficial) filledFields.push('प्रशासनिक पक्ष');
   if (tags.length > 0) filledFields.push('टैग्स');
   if (hashtags.length > 0) filledFields.push('हैशटैग्स');
   if (seoTitle) filledFields.push('SEO टाइटल');
@@ -98,7 +101,7 @@ function deriveSeoAndTagsIfMissing(result: {
     headline: cleanHead,
     subheadline: cleanSub,
     content: cleanBody,
-    officialStatement: cleanFieldText(result.headline ? '' : ''),
+    officialStatement: cleanOfficial,
     tags,
     hashtags,
     seoTitle,
@@ -117,38 +120,46 @@ type SectionKey =
   | 'seoTitle'
   | 'seoDescription';
 
-const LABEL_PATTERNS: Array<{ key: SectionKey; regex: RegExp }> = [
+const LABEL_PATTERNS: Array<{ key: SectionKey; regex: RegExp; standaloneRegex?: RegExp }> = [
   {
     key: 'subheadline',
-    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:sub\s*[-]?\s*headline|subhead|standfirst|उप[\s\-]*शीर्षक|सब[\s\-]*हेडलाइन|सारांश)\s*[:：\-–—]\s*(.*)$/iu,
+    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:sub\s*[-]?\s*headline|subhead|standfirst|उप[\s\-]*शीर्षक|सब[\s\-]*हेडलाइन|सारांश)(?:\s*\([^)]*\))?\s*[:：\-–—]\s*(.*)$/iu,
+    standaloneRegex: /^(?:sub\s*[-]?\s*headline|subhead|standfirst|उप[\s\-]*शीर्षक|सब[\s\-]*हेडलाइन)$/iu,
   },
   {
     key: 'seoTitle',
-    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:seo\s*title|meta\s*title|एसईओ\s*(?:टाइटल|शीर्षक)|मेटा\s*(?:टाइटल|शीर्षक))\s*[:：\-–—]\s*(.*)$/iu,
+    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:seo\s*title|meta\s*title|एसईओ\s*(?:टाइटल|शीर्षक)|मेटा\s*(?:टाइटल|शीर्षक))(?:\s*\([^)]*\))?\s*[:：\-–—]\s*(.*)$/iu,
+    standaloneRegex: /^(?:seo\s*title|meta\s*title|एसईओ\s*(?:टाइटल|शीर्षक)|मेटा\s*(?:टाइटल|शीर्षक))(?:\s*\([^)]*\))?$/iu,
   },
   {
     key: 'seoDescription',
-    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:meta\s*description|seo\s*description|मेटा\s*(?:विवरण|डिस्क्रिप्शन)|एसईओ\s*(?:विवरण|डिस्क्रिप्शन))\s*[:：\-–—]\s*(.*)$/iu,
+    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:meta\s*description|seo\s*description|meta\s*desc|मेटा\s*(?:विवरण|डिस्क्रिप्शन)|एसईओ\s*(?:विवरण|डिस्क्रिप्शन))(?:\s*\([^)]*\))?\s*[:：\-–—]\s*(.*)$/iu,
+    standaloneRegex: /^(?:meta\s*description|seo\s*description|मेटा\s*(?:विवरण|डिस्क्रिप्शन)|एसईओ\s*(?:विवरण|डिस्क्रिप्शन))(?:\s*\([^)]*\))?$/iu,
   },
   {
     key: 'officialStatement',
-    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:official\s*statement|administrative\s*statement|official\s*quote|प्रशासनिक\s*(?:पक्ष|बयान)|अधिकृत\s*पक्ष|आधिकारिक\s*(?:बयान|पक्ष))\s*[:：\-–—]\s*(.*)$/iu,
+    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:official\s*statement|administrative\s*statement|official\s*quote|प्रशासनिक\s*(?:पक्ष|बयान)|अधिकृत\s*पक्ष|आधिकारिक\s*(?:बयान|पक्ष))(?:\s*\([^)]*\))?\s*[:：\-–—]\s*(.*)$/iu,
+    standaloneRegex: /^(?:official\s*statement|administrative\s*statement|प्रशासनिक\s*(?:पक्ष|बयान)|अधिकृत\s*पक्ष)$/iu,
   },
   {
     key: 'hashtags',
-    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:hash\s*tags?|#?hashtags|हैश\s*टैग्स?|हैशटैग्स?)\s*[:：\-–—]\s*(.*)$/iu,
+    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:hash\s*tags?|#?hashtags|हैश\s*टैग्स?|हैशटैग्स?)(?:\s*\([^)]*\))?\s*[:：\-–—]\s*(.*)$/iu,
+    standaloneRegex: /^(?:hash\s*tags?|hashtags|हैश\s*टैग्स?|हैशटैग्स?)(?:\s*\([^)]*\))?$/iu,
   },
   {
     key: 'tags',
-    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:news\s*tags|tags|keywords|समाचार\s*टैग्स?|टैग्स?|कीवर्ड्स?)\s*[:：\-–—]\s*(.*)$/iu,
+    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:news\s*tags|tags|keywords|समाचार\s*टैग्स?|टैग्स?|कीवर्ड्स?)(?:\s*\([^)]*\))?\s*[:：\-–—]\s*(.*)$/iu,
+    standaloneRegex: /^(?:news\s*tags|tags|keywords|समाचार\s*टैग्स?|टैग्स?|कीवर्ड्स?)(?:\s*\([^)]*\))?$/iu,
   },
   {
     key: 'content',
-    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:content\s*body|news\s*body|article\s*body|full\s*(?:story|article|content)|body|content|संपादित\s*खबर(?:\s*विवरण)?|समाचार\s*विवरण|खबर\s*विवरण|मुख्य\s*खबर|पूरी\s*खबर|विवरण)\s*[:：\-–—]\s*(.*)$/iu,
+    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:content\s*body|news\s*body|article\s*body|full\s*(?:story|article|content)|body|content|संपादित\s*खबर(?:\s*विवरण)?|समाचार\s*विवरण|खबर\s*विवरण|मुख्य\s*खबर|पूरी\s*खबर|विवरण)(?:\s*\([^)]*\))?\s*[:：\-–—]\s*(.*)$/iu,
+    standaloneRegex: /^(?:content\s*body|news\s*body|article\s*body|body|content|संपादित\s*खबर(?:\s*विवरण)?|समाचार\s*विवरण|खबर\s*विवरण|पूरी\s*खबर)(?:\s*\([^)]*\))?$/iu,
   },
   {
     key: 'headline',
-    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:main\s*headline|headline|news\s*title|title|संपादित\s*मुख्य\s*शीर्षक|मुख्य\s*शीर्षक|शीर्षक|हेडलाइन)\s*[:：\-–—]\s*(.*)$/iu,
+    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:main\s*headline|headline|news\s*title|title|संपादित\s*मुख्य\s*शीर्षक|मुख्य\s*शीर्षक|शीर्षक|हेडलाइन)(?:\s*\([^)]*\))?\s*[:：\-–—]\s*(.*)$/iu,
+    standaloneRegex: /^(?:main\s*headline|headline|मुख्य\s*शीर्षक|हेडलाइन)(?:\s*\([^)]*\))?$/iu,
   },
 ];
 
@@ -158,15 +169,93 @@ function matchLabelLine(line: string): { key: SectionKey; inlineValue: string } 
     .replace(/^#{1,4}\s+/, '')
     .replace(/^\*\*|\*\*$/g, '')
     .replace(/\*\*/g, '')
+    .replace(/^[\p{Extended_Pictographic}\s•\-–—]+/u, '')
     .trim();
 
-  for (const { key, regex } of LABEL_PATTERNS) {
+  for (const { key, regex, standaloneRegex } of LABEL_PATTERNS) {
     const m = cleaned.match(regex);
     if (m) {
       return { key, inlineValue: (m[1] || '').trim() };
     }
+    if (standaloneRegex && standaloneRegex.test(cleaned)) {
+      return { key, inlineValue: '' };
+    }
   }
   return null;
+}
+
+function isPureHashtagLine(line: string): string[] | null {
+  const trimmed = line.trim();
+  if (!trimmed || !trimmed.includes('#')) return null;
+  // Ignore markdown headings like "## प्रमुख बिंदु"
+  if (/^#{1,4}\s+[^#\s]/.test(trimmed)) return null;
+  const words = trimmed.split(/[\s,|]+/).filter(Boolean);
+  const hashWords = words.filter((w) => /^#[\p{L}\p{N}_]+$/u.test(w));
+  if (words.length > 0 && hashWords.length / words.length >= 0.6) {
+    return hashWords;
+  }
+  return null;
+}
+
+function parseUnlabeledBlocks(rawText: string): {
+  headline: string;
+  subheadline: string;
+  content: string;
+  extractedHashtags: string[];
+} {
+  const nonEmptyBlocks = rawText
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  const bodyBlocks: string[] = [];
+  const extractedHashtags: string[] = [];
+  for (const block of nonEmptyBlocks) {
+    const blockLines = block.split(/\r?\n/);
+    const keptLines: string[] = [];
+    for (const bl of blockLines) {
+      const pureHashes = isPureHashtagLine(bl);
+      if (pureHashes) {
+        extractedHashtags.push(...pureHashes);
+      } else {
+        keptLines.push(bl);
+      }
+    }
+    const joined = keptLines.join('\n').trim();
+    if (joined) bodyBlocks.push(joined);
+  }
+
+  let headline = '';
+  let subheadline = '';
+  const remainingBody: string[] = [];
+
+  if (bodyBlocks.length >= 1) {
+    const first = bodyBlocks[0].replace(/^#{1,3}\s+/, '').trim();
+    const firstLines = first.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    headline = cleanFieldText(firstLines[0] || '');
+
+    if (firstLines.length >= 2 && firstLines[1].length <= 240) {
+      subheadline = cleanFieldText(firstLines[1].replace(/^#{1,4}\s+/, ''));
+      if (firstLines.length > 2) {
+        remainingBody.push(firstLines.slice(2).join('\n'));
+      }
+      remainingBody.push(...bodyBlocks.slice(1));
+    } else if (bodyBlocks.length >= 3 && bodyBlocks[1].length <= 240 && !bodyBlocks[1].startsWith('## ')) {
+      subheadline = cleanFieldText(bodyBlocks[1].replace(/^#{1,4}\s+/, ''));
+      remainingBody.push(...bodyBlocks.slice(2));
+    } else if (bodyBlocks.length === 2 && bodyBlocks[1].length <= 240 && !bodyBlocks[1].startsWith('## ')) {
+      subheadline = cleanFieldText(bodyBlocks[1].replace(/^#{1,4}\s+/, ''));
+    } else {
+      remainingBody.push(...bodyBlocks.slice(1));
+    }
+  }
+
+  const content = remainingBody.join('\n\n').trim() || (bodyBlocks.length > 1 ? bodyBlocks.slice(1).join('\n\n').trim() : '');
+  if (!subheadline && content) {
+    subheadline = content.replace(/[#>*_`]/g, ' ').split(/[।?!]\s+/)[0]?.slice(0, 165).trim() || '';
+  }
+
+  return { headline, subheadline, content, extractedHashtags };
 }
 
 /**
@@ -217,7 +306,7 @@ export function parseMasterNewsScript(rawScript: string): ParsedMasterInput {
     }
   }
 
-  // 2. Try Labeled Sections parser (Hindi / English / Markdown labels)
+  // 2. Unified Hybrid Parser (Handles full-labeled, semi-labeled ChatGPT pastes where SEO/Meta/Tags have labels at bottom, AND unlabeled natural scripts)
   const lines = raw.split(/\r?\n/);
   const buckets: Record<SectionKey, string[]> = {
     headline: [],
@@ -230,10 +319,21 @@ export function parseMasterNewsScript(rawScript: string): ParsedMasterInput {
     seoDescription: [],
   };
 
+  const unlabeledPrefixLines: string[] = [];
+  const standaloneHashtags: string[] = [];
   let activeSection: SectionKey | null = null;
   let matchedLabelsCount = 0;
 
   for (const line of lines) {
+    const trimmedLine = line.trim();
+    if (/^[-_*]{3,}$/.test(trimmedLine)) {
+      // Horizontal rule separates sections — stop trailing single-line label spillover
+      if (activeSection && activeSection !== 'content') {
+        activeSection = null;
+      }
+      continue;
+    }
+
     const labelHit = matchLabelLine(line);
     if (labelHit) {
       matchedLabelsCount++;
@@ -243,102 +343,62 @@ export function parseMasterNewsScript(rawScript: string): ParsedMasterInput {
       }
       continue;
     }
+
+    const pureHashes = isPureHashtagLine(line);
+    if (pureHashes) {
+      standaloneHashtags.push(...pureHashes);
+      // Do not keep pure hashtag lines inside content / seoDescription
+      continue;
+    }
+
     if (activeSection) {
-      buckets[activeSection].push(line);
-    }
-  }
-
-  if (matchedLabelsCount >= 2) {
-    const headline = cleanFieldText(buckets.headline.join(' '));
-    const subheadline = cleanFieldText(buckets.subheadline.join(' '));
-    const content = buckets.content.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-    const officialStatement = cleanFieldText(buckets.officialStatement.join(' '));
-    const tags = normalizeTagList(buckets.tags.join(', '));
-    const hashtags = normalizeHashtagList(buckets.hashtags.join(' '));
-    const seoTitle = cleanFieldText(buckets.seoTitle.join(' '));
-    const seoDescription = cleanFieldText(buckets.seoDescription.join(' '));
-
-    const derived = deriveSeoAndTagsIfMissing({
-      headline,
-      subheadline,
-      content,
-      tags,
-      hashtags,
-      seoTitle,
-      seoDescription,
-    });
-
-    if (officialStatement) {
-      derived.filledFields.push('प्रशासनिक पक्ष');
-    }
-
-    return {
-      ...derived,
-      officialStatement,
-    };
-  }
-
-  // 3. Natural / Unlabeled ChatGPT Markdown Article fallback
-  const nonEmptyBlocks = raw
-    .split(/\n{2,}/)
-    .map((b) => b.trim())
-    .filter(Boolean);
-
-  // Extract trailing hashtag-only lines if present
-  const bodyBlocks: string[] = [];
-  const extractedHashtags: string[] = [];
-  for (const block of nonEmptyBlocks) {
-    const words = block.split(/\s+/).filter(Boolean);
-    const hashWords = words.filter((w) => w.startsWith('#'));
-    if (words.length > 0 && hashWords.length / words.length >= 0.6) {
-      extractedHashtags.push(...hashWords);
-    } else {
-      bodyBlocks.push(block);
-    }
-  }
-
-  let headline = '';
-  let subheadline = '';
-  const remainingBody: string[] = [];
-
-  if (bodyBlocks.length >= 1) {
-    const first = bodyBlocks[0].replace(/^#{1,3}\s+/, '').trim();
-    const firstLines = first.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    headline = cleanFieldText(firstLines[0] || '');
-
-    if (firstLines.length >= 2 && firstLines[1].length <= 220) {
-      subheadline = cleanFieldText(firstLines[1].replace(/^#{1,4}\s+/, ''));
-      if (firstLines.length > 2) {
-        remainingBody.push(firstLines.slice(2).join('\n'));
+      // Single-line metadata labels (seoTitle, seoDescription, tags, hashtags) normally stay within 1-2 non-empty lines;
+      // if a blank line separates them from remaining unlabeled text, stop absorbing unrelated lines.
+      if (
+        (activeSection === 'seoTitle' || activeSection === 'seoDescription' || activeSection === 'tags' || activeSection === 'hashtags') &&
+        trimmedLine === '' &&
+        buckets[activeSection].length > 0
+      ) {
+        activeSection = null;
+      } else {
+        buckets[activeSection].push(line);
       }
-      remainingBody.push(...bodyBlocks.slice(1));
-    } else if (bodyBlocks.length >= 3 && bodyBlocks[1].length <= 220 && !bodyBlocks[1].startsWith('## ')) {
-      subheadline = cleanFieldText(bodyBlocks[1].replace(/^#{1,4}\s+/, ''));
-      remainingBody.push(...bodyBlocks.slice(2));
     } else {
-      remainingBody.push(...bodyBlocks.slice(1));
+      unlabeledPrefixLines.push(line);
     }
   }
 
-  const content = remainingBody.join('\n\n').trim() || raw;
-  if (!subheadline && content) {
-    subheadline = content.replace(/[#>*_`]/g, ' ').split(/[।?!]\s+/)[0]?.slice(0, 165).trim() || '';
-  }
+  const fallbackParsed =
+    unlabeledPrefixLines.some((l) => l.trim().length > 0)
+      ? parseUnlabeledBlocks(unlabeledPrefixLines.join('\n'))
+      : matchedLabelsCount === 0
+      ? parseUnlabeledBlocks(raw)
+      : { headline: '', subheadline: '', content: '', extractedHashtags: [] };
 
-  const derived = deriveSeoAndTagsIfMissing({
+  const headline = cleanFieldText(buckets.headline.join(' ')) || fallbackParsed.headline;
+  const subheadline = cleanFieldText(buckets.subheadline.join(' ')) || fallbackParsed.subheadline;
+  const labeledContent = buckets.content.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const content = labeledContent || fallbackParsed.content || (!matchedLabelsCount ? raw : '');
+  const officialStatement = cleanFieldText(buckets.officialStatement.join(' '));
+  const tags = normalizeTagList(buckets.tags.join(', '));
+  const hashtags = normalizeHashtagList([
+    ...buckets.hashtags,
+    ...standaloneHashtags,
+    ...fallbackParsed.extractedHashtags,
+  ]);
+  const seoTitle = cleanFieldText(buckets.seoTitle.join(' '));
+  const seoDescription = cleanFieldText(buckets.seoDescription.join(' '));
+
+  return deriveSeoAndTagsIfMissing({
     headline,
     subheadline,
     content,
-    tags: [],
-    hashtags: normalizeHashtagList(extractedHashtags),
-    seoTitle: '',
-    seoDescription: '',
+    officialStatement,
+    tags,
+    hashtags,
+    seoTitle,
+    seoDescription,
   });
-
-  return {
-    ...derived,
-    officialStatement: '',
-  };
 }
 
 /**

@@ -10,8 +10,6 @@ import {
   Flame,
   Video,
   Bell,
-  ChevronUp,
-  ChevronDown,
   Newspaper,
 } from 'lucide-react';
 import { AppRole } from '../types';
@@ -48,14 +46,13 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
   userDisplayName,
   userPhotoUrl,
   pendingQueueCount = 0,
-  isCollapsed = false,
-  onToggleCollapse,
   onNotificationClick,
 }) => {
-  const isMasterAccount = accountRole === 'MASTER_ADMIN';
-  const isStaff = ['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'REPORTER'].includes(currentRole);
+  const isMasterAccount = Boolean(isAuthenticated) && accountRole === 'MASTER_ADMIN';
+  const isStaff = Boolean(isAuthenticated) && ['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'REPORTER'].includes(currentRole);
 
   const getRoleBadge = () => {
+    if (!isAuthenticated) return null;
     switch (currentRole) {
       case 'MASTER_ADMIN':
         return { label: 'मास्टर एडमिन', color: 'bg-amber-500 text-slate-950 font-extrabold' };
@@ -73,51 +70,6 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
   };
 
   const roleBadge = getRoleBadge();
-  const isAdminActive = ['admin', 'newsroom', 'reporter', 'epaper', 'graphics', 'videos', 'ai-newsroom'].includes(activeTab);
-
-  if (isCollapsed) {
-    return (
-      <header className="sticky top-0 z-40 bg-slate-900 text-white border-b border-slate-800 shadow-sm transition-all">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 h-[36px] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-black tracking-tight text-red-500 font-news-hero">
-              BREAKING NEWS WALA
-            </span>
-            <span className="text-[10px] text-slate-300 hidden sm:inline">
-              • फुल-स्क्रीन कार्यक्षेत्र सक्रिय
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {pendingQueueCount > 0 && onNotificationClick && (
-              <button
-                onClick={onNotificationClick}
-                className="flex items-center gap-1 px-2 py-0.5 bg-red-600/90 hover:bg-red-600 text-white rounded text-[10px] font-bold cursor-pointer"
-              >
-                <Bell className="w-3 h-3" />
-                <span>समीक्षा अलर्ट ({pendingQueueCount})</span>
-              </button>
-            )}
-            {onToggleCollapse && (
-              <button
-                onClick={onToggleCollapse}
-                title="पूरा हेडर दिखाएं"
-                className="flex items-center gap-1 px-2.5 py-0.5 bg-red-600 hover:bg-red-700 text-white rounded-full text-xs font-bold transition-all shadow-xs cursor-pointer"
-              >
-                <ChevronDown className="w-3.5 h-3.5" />
-                <span>हेडर दिखाएं</span>
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="w-full flex h-[2px]">
-          <div className="flex-1 bg-[#ED1727]" />
-          <div className="flex-1 bg-[#FDE900]" />
-          <div className="flex-1 bg-[#344FD6]" />
-        </div>
-      </header>
-    );
-  }
 
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-xs">
@@ -200,7 +152,7 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
             }`}
           >
             <Video className="w-3.5 h-3.5 text-red-600 shrink-0" />
-            <span>वीडियो (VIDEO)</span>
+            <span>वीडियो</span>
           </button>
 
           <button
@@ -248,7 +200,7 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
             <Search className="w-4 h-4" />
           </button>
 
-          {/* Notification Alert Bell (Staff / Editorial Queue Alerts) */}
+          {/* Notification Alert Bell (Authenticated Staff Only) */}
           {isStaff && (
             <button
               onClick={onNotificationClick}
@@ -262,18 +214,6 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
                   {pendingQueueCount}
                 </span>
               )}
-            </button>
-          )}
-
-          {/* Header Collapse Toggle Button (Staff / Admin Studio workspaces) */}
-          {isAdminActive && onToggleCollapse && (
-            <button
-              onClick={onToggleCollapse}
-              title="हेडर छिपाएं (कार्यक्षेत्र में फुल स्क्रीन स्पेस पाएं)"
-              className="p-1.5 sm:p-2 text-slate-700 hover:text-red-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
-              aria-label="हेडर छिपाएं"
-            >
-              <ChevronUp className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
           )}
 

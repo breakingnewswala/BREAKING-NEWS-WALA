@@ -108,6 +108,9 @@ export interface ArticleItem {
   videoUrl?: string;
   seoTitle?: string;
   seoDescription?: string;
+  isAiAssisted?: boolean;
+  aiModel?: string;
+  aiProvider?: string;
 }
 
 export interface ArticleDetail extends ArticleItem {
@@ -198,6 +201,10 @@ export interface CreateDraftRequest {
   isInsufficientInfo?: boolean;
   insufficientInfoReason?: string;
   isParaphrased?: boolean;
+  authorId?: string;
+  authorName?: string;
+  authorRole?: string;
+  officialStatement?: string;
 }
 
 export interface EditorialFeedbackItem {

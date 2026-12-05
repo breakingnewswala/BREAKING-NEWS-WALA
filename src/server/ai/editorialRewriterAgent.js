@@ -19,6 +19,23 @@ export function sanitizePlaceLabel(val = '') {
   return s;
 }
 
+function extractFirstJsonObject(rawText = '') {
+  const cleaned = String(rawText || '')
+    .replace(/```json\s*/gi, '')
+    .replace(/```\s*/g, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error('Invalid JSON response from AI');
+  }
+}
+
 export function stripLeadingNonePrefix(text = '') {
   return String(text || '')
     .replace(/^(?:\s*(?:NONE|none|null|undefined|कोई\s*नहीं)\s*[:\-–—]\s*)+/u, '')
@@ -274,6 +291,8 @@ export async function rewriteExtractedNewsItem(item = {}, options = {}) {
     ? paragraphs.slice(0, 16).join('\n\n')
     : [cleanRawTitle, cleanRawSummary].filter(Boolean).join('\n\n');
 
+  let aiFallbackReason = hasRealAi ? '' : 'AI API Pool में कोई सक्रिय API Key कॉन्फ़िगर नहीं है';
+
   if (hasRealAi && (cleanRawTitle.length >= 6 || sourceBodyForPrompt.length >= 18)) {
     try {
       const systemPrompt = `आप "ब्रेकिंग न्यूज़ वाला (Breaking News Wala)" के वरिष्ठ मुख्य समाचार संपादक (Senior News Editor) हैं।
@@ -320,37 +339,40 @@ ${sourceBodyForPrompt}
         systemPrompt,
         taskPrompt,
         temperature: 0.35,
-        maxTokens: 2400,
+        maxTokens: 3500,
         responseMimeType: 'application/json',
         userId: options.userId || 'usr-desk',
         userRole: options.userRole || 'EDITOR',
       });
       if (aiRes.provider !== 'mock') {
-        const parsedJson = JSON.parse(
-          String(aiRes.content || '')
-            .replace(/```json\n?/g, '')
-            .replace(/```\n?/g, '')
-            .trim()
-        );
-        if (parsedJson?.headline && (parsedJson?.lead || Array.isArray(parsedJson?.bodyParagraphs))) {
-          rewrittenTitle = stripLeadingNonePrefix(stripCompetitorAndNoise(parsedJson.headline, placeLabel).text)
+        const parsedJson = extractFirstJsonObject(aiRes.content);
+        const resolvedHead = parsedJson?.headline || parsedJson?.title || '';
+        const resolvedLead = parsedJson?.lead || parsedJson?.leadParagraph || '';
+        const rawBodyArr = Array.isArray(parsedJson?.bodyParagraphs)
+          ? parsedJson.bodyParagraphs
+          : typeof parsedJson?.bodyParagraphs === 'string'
+          ? parsedJson.bodyParagraphs.split(/\n{2,}/)
+          : typeof parsedJson?.content === 'string'
+          ? parsedJson.content.split(/\n{2,}/)
+          : [];
+
+        if (resolvedHead && (resolvedLead || rawBodyArr.length > 0)) {
+          rewrittenTitle = stripLeadingNonePrefix(stripCompetitorAndNoise(resolvedHead, placeLabel).text)
             .replace(/[।.\s]+$/u, '');
           rewrittenSubheadline = stripLeadingNonePrefix(
-            stripCompetitorAndNoise(parsedJson.subheadline || cleanRawSummary, placeLabel).text
+            stripCompetitorAndNoise(parsedJson.subheadline || parsedJson.subHeadline || cleanRawSummary, placeLabel).text
           );
-          const aiParas = Array.isArray(parsedJson.bodyParagraphs)
-            ? parsedJson.bodyParagraphs
-                .map((p) => {
-                  const s = String(p || '').trim();
-                  if (s.startsWith('## ')) {
-                    return `## ${stripCompetitorAndNoise(s.slice(3), placeLabel).text}`;
-                  }
-                  return stripCompetitorAndNoise(s, placeLabel).text;
-                })
-                .filter(Boolean)
-            : [];
-          const cleanLead = parsedJson.lead
-            ? `**${placeLabel} (बीएनडब्ल्यू न्यूज़ डेस्क)।** ${stripCompetitorAndNoise(parsedJson.lead, placeLabel).text}`
+          const aiParas = rawBodyArr
+            .map((p) => {
+              const s = String(p || '').trim();
+              if (s.startsWith('## ')) {
+                return `## ${stripCompetitorAndNoise(s.slice(3), placeLabel).text}`;
+              }
+              return stripCompetitorAndNoise(s, placeLabel).text;
+            })
+            .filter(Boolean);
+          const cleanLead = resolvedLead
+            ? `**${placeLabel} (बीएनडब्ल्यू न्यूज़ डेस्क)।** ${stripCompetitorAndNoise(resolvedLead, placeLabel).text}`
             : '';
           rewrittenBody = [cleanLead, ...aiParas].filter(Boolean).join('\n\n');
           if (parsedJson.officialStatement && typeof parsedJson.officialStatement === 'string') {
@@ -384,11 +406,17 @@ ${sourceBodyForPrompt}
           usedAiModel = true;
           usedProvider = aiRes.provider;
           usedModel = aiRes.model;
+          aiFallbackReason = '';
+        } else {
+          aiFallbackReason = 'AI से अपूर्ण JSON प्रारूप प्राप्त हुआ';
         }
+      } else {
+        aiFallbackReason = 'सभी सक्रिय AI कुंजियाँ अनुपलब्ध या कोटा सीमा पर रहीं';
       }
     } catch (err) {
+      aiFallbackReason = err?.message || 'AI रीराइट त्रुटि';
       if (process.env.NODE_ENV !== 'test') {
-        console.warn('[EditorialRewriter] AI pool rewrite fallback:', err?.message || err);
+        console.warn('[EditorialRewriter] AI pool rewrite fallback:', aiFallbackReason);
       }
     }
   }
@@ -515,6 +543,8 @@ ${sourceBodyForPrompt}
     sourceAttribution: 'बीएनडब्ल्यू न्यूज़ डेस्क',
     isParaphrased: true,
     isAiAssisted: usedAiModel,
+    aiRewriteStatus: usedAiModel ? 'AI_REWRITTEN' : 'FALLBACK_CLEANED',
+    aiFallbackReason: aiFallbackReason || undefined,
     aiProvider: usedProvider,
     aiModel: usedModel,
     isExclusive: finalEval.isExclusive,
@@ -610,6 +640,8 @@ export async function rewriteArticleForNewsroom({
     districtName: rewritten.districtName,
     categoryName: rewritten.category,
     isAiAssisted: rewritten.isAiAssisted,
+    aiRewriteStatus: rewritten.aiRewriteStatus,
+    aiFallbackReason: rewritten.aiFallbackReason,
     isExclusive: rewritten.isExclusive,
     exclusiveNote: rewritten.exclusiveNote,
     isInsufficientInfo: rewritten.isInsufficientInfo,

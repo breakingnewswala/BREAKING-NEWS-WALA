@@ -119,7 +119,12 @@ export function defaultBaseUrlForType(providerType) {
 
 export class ProviderPoolManager {
   constructor(options = {}) {
-    this.geminiKey = options.geminiKey || process.env.GEMINI_API_KEY || null;
+    this.geminiKey =
+      options.geminiKey ||
+      process.env.GEMINI_API_KEY ||
+      process.env.GOOGLE_GEMINI_API_KEY ||
+      process.env.GOOGLE_AI_API_KEY ||
+      null;
     this.openaiKey = options.openaiKey || process.env.OPENAI_API_KEY || null;
     this.anthropicKey = options.anthropicKey || process.env.ANTHROPIC_API_KEY || null;
     this.groqKey = options.groqKey || process.env.GROQ_API_KEY || null;
@@ -659,7 +664,7 @@ export class ProviderPoolManager {
   /**
    * Internal call to Google Gemini API (Google AI Studio v1beta REST)
    */
-  async _callGemini({ apiKey, baseUrl = 'https://generativelanguage.googleapis.com/v1beta', systemPrompt, userPrompt, model, timeoutMs = 20000, temperature = 0.2, maxTokens = 2048, responseMimeType = null }) {
+  async _callGemini({ apiKey, baseUrl = 'https://generativelanguage.googleapis.com/v1beta', systemPrompt, userPrompt, model, timeoutMs = 24000, temperature = 0.2, maxTokens = 3500, responseMimeType = null }) {
     const keyToUse = apiKey || this.geminiKey;
     const cleanBase = String(baseUrl || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
     const candidateModels = [...new Set([model || AI_MODELS.GEMINI_FLASH, AI_MODELS.GEMINI_FLASH_LATEST])];
@@ -673,10 +678,13 @@ export class ProviderPoolManager {
         const url = `${cleanBase}/models/${targetModel}:generateContent?key=${encodeURIComponent(keyToUse)}`;
         const generationConfig = {
           temperature,
-          maxOutputTokens: maxTokens,
+          maxOutputTokens: Math.max(maxTokens || 2048, 3500),
         };
         if (responseMimeType) {
           generationConfig.responseMimeType = responseMimeType;
+        }
+        if (String(targetModel).includes('2.5')) {
+          generationConfig.thinkingConfig = { thinkingBudget: 0 };
         }
         const payload = {
           ...(systemPrompt ? { system_instruction: { parts: [{ text: systemPrompt }] } } : {}),
@@ -689,12 +697,23 @@ export class ProviderPoolManager {
           generationConfig,
         };
 
-        const res = await fetch(url, {
+        let res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
           signal: controller.signal,
         });
+
+        // Retry without thinkingConfig if a custom/alias endpoint rejects it with 400
+        if (res.status === 400 && generationConfig.thinkingConfig) {
+          delete generationConfig.thinkingConfig;
+          res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          });
+        }
 
         if (!res.ok) {
           const errText = await res.text();

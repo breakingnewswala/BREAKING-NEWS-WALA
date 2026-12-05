@@ -285,12 +285,133 @@ test('5. UI Audit: Newsroom AI Rewrite button, removed source-photo bar button, 
 
   assert.equal(newsroom.includes('वेबसाइट से और फ़ोटो लाएं'), false, 'Top bar must remove वेबसाइट से और फ़ोटो लाएं button');
   assert.ok(newsroom.includes('AI से पूरी खबर रीराइट करें'), 'Top bar must include AI rewrite button');
-  assert.ok(newsroom.includes('मास्टर इनपुट (Master Input)'), 'Editor must include Master Input box');
+  assert.ok(newsroom.includes('मास्टर इनपुट'), 'Editor must include Master Input box');
+  assert.equal(newsroom.includes('(Unified Review Queue)'), false, 'Newsroom heading must not contain redundant English bracketed label');
+  assert.ok(newsroom.includes('filterState') && newsroom.includes('filterAuthor'), 'Newsroom must support State and Reporter filtering');
+  assert.ok(newsroom.includes('onUpdatePublishedArticle') && newsroom.includes('onMoveToDraft') && newsroom.includes('onDeleteArticle'), 'Newsroom must support re-editing, moving to draft, and deleting published articles');
   assert.ok(newsroom.includes('handleDeleteSourcePhoto'), 'Editor must support deleting extracted source photos');
 
   assert.equal(masthead.includes('मास्टर लॉगिन'), false);
   assert.equal(masthead.includes('Google लॉगिन'), false);
+  assert.equal(masthead.includes('हेडर छिपाएं'), false, 'Masthead must remove header collapse toggle');
+  assert.equal(masthead.includes('वीडियो (VIDEO)'), false, 'Masthead must clean English bracket from video tab');
+  assert.ok(masthead.includes('if (!isAuthenticated) return null'), 'Masthead roleBadge must require authentication');
 
   assert.ok(admin.includes('handleSetPrimaryProvider'), 'Admin API Pool must support primary switching');
   assert.ok(admin.includes('AUTO-SWITCH ACTIVE'), 'Admin API Pool must show Auto-Switch pool status');
+  assert.ok(admin.includes('प्रकाशित खबरें'), 'Admin nav must include Published News tab');
+
+  const videoFeed = fs.readFileSync(path.join(ROOT_DIR, 'src/components/video/PublicVideoFeedScreen.tsx'), 'utf8');
+  assert.equal(videoFeed.includes('बीएनडब्ल्यू वीडियो डेस्क'), false, 'Video feed must replace old title with Breaking News Wala logo');
+  assert.ok(videoFeed.includes('/brand/logo.png') && videoFeed.includes('aspect-[9/16]'), 'Video feed must use brand logo and Reels collage grid');
+
+  const tazaFeed = fs.readFileSync(path.join(ROOT_DIR, 'src/components/taza/TazaFeedScreen.tsx'), 'utf8');
+  assert.ok(tazaFeed.includes('डाउनलोड') && tazaFeed.includes('ई-पेपर'), 'Taza feed must showcase News Graphics downloads and E-Paper');
+});
+
+test('6. Master Input Hybrid ChatGPT Format: Fills bottom SEO Title, Meta Description, Tags & Hashtags when top lines are unlabeled', () => {
+  const semiLabeled = `इंदौर में मेट्रो के व्यावसायिक संचालन की तैयारियां तेज
+
+यात्रियों के लिए स्मार्ट कार्ड और मोबाइल क्यूआर टिकटिंग प्रणाली लागू की गई।
+
+इंदौर (ब्रेकिंग न्यूज़ वाला)। शहर के सुपर कॉरिडोर पर मेट्रो रेल का ट्रायल रन सफलतापूर्वक पूरा कर लिया गया है। आगामी माह से आम यात्रियों के लिए नियमित सेवाएं प्रारंभ कर दी जाएंगी।
+
+#IndoreMetro #MadhyaPradesh #BreakingNewsWala
+
+SEO Title: इंदौर मेट्रो का संचालन जल्द, स्मार्ट क्यूआर टिकटिंग शुरू
+Meta Description: इंदौर मेट्रो कॉरिडोर पर यात्रियों के लिए नई डिजिटल टिकटिंग सुविधा और संचालन की पूरी जानकारी पढ़ें।`;
+
+  const parsed = parseMasterNewsScript(semiLabeled);
+  assert.equal(parsed.headline, 'इंदौर में मेट्रो के व्यावसायिक संचालन की तैयारियां तेज');
+  assert.equal(parsed.subheadline, 'यात्रियों के लिए स्मार्ट कार्ड और मोबाइल क्यूआर टिकटिंग प्रणाली लागू की गई।');
+  assert.ok(parsed.content.includes('सुपर कॉरिडोर पर मेट्रो रेल'));
+  assert.ok(parsed.hashtags.includes('#IndoreMetro') && parsed.hashtags.includes('#BreakingNewsWala'));
+  assert.ok(parsed.tags.length > 0, 'Tags must auto-populate from hashtags/headline');
+  assert.equal(parsed.seoTitle, 'इंदौर मेट्रो का संचालन जल्द, स्मार्ट क्यूआर टिकटिंग शुरू');
+  assert.ok(parsed.seoDescription.includes('इंदौर मेट्रो कॉरिडोर'));
+});
+
+test('7. Published Article Lifecycle E2E & Reporter Fallback: Re-edit Live, Move to Draft, Delete, and rep-active Workspace', async (t) => {
+  const isolation = setupIsolatedTestPersistence({ prefix: 'published_lifecycle_' });
+  setApiEngineAdapter(isolation.adapter);
+  const harness = createHarness();
+  await harness.start();
+
+  t.after(async () => {
+    await harness.stop();
+    isolation.cleanup();
+  });
+
+  const adminToken = signToken({
+    id: 'usr-editor-lifecycle',
+    roles: ['MASTER_ADMIN', 'ADMIN', 'EDITOR'],
+  });
+  const headers = { Authorization: `Bearer ${adminToken}` };
+
+  // 1. Create -> Submit -> Publish article
+  const draftRes = await harness.request(
+    'POST',
+    '/api/v1/articles/drafts',
+    {
+      title: 'भोपाल में डिजिटल न्यूज़ रूम का शुभारंभ',
+      subheadline: 'मध्य प्रदेश के सभी 55 जिलों से सीधा जुड़ाव',
+      content: 'भोपाल से राज्य स्तरीय समाचार प्रसारण केंद्र की आज शुरुआत हुई।',
+      categoryId: 'cat-mp',
+      districtId: 'dist-bhopal',
+      authorName: 'राजेश पटेल',
+      isBreaking: false,
+    },
+    headers
+  );
+  assert.equal(draftRes.status, 200);
+  const artId = draftRes.body.data.id;
+
+  const submitRes = await harness.request('POST', `/api/v1/articles/${encodeURIComponent(artId)}/submit`, {}, headers);
+  assert.equal(submitRes.status, 200);
+
+  const pubRes = await harness.request(
+    'POST',
+    `/api/v1/articles/${encodeURIComponent(artId)}/review`,
+    { action: 'approve', updatedTitle: 'भोपाल में डिजिटल न्यूज़ रूम लाइव' },
+    headers
+  );
+  assert.equal(pubRes.status, 200);
+  assert.equal(pubRes.body.data.status, 'PUBLISHED');
+
+  // 2. Re-edit published article live via action: 'update_published'
+  const reeditRes = await harness.request(
+    'POST',
+    `/api/v1/articles/${encodeURIComponent(artId)}/review`,
+    {
+      action: 'update_published',
+      updatedTitle: 'भोपाल में आधुनिक डिजिटल न्यूज़ रूम का भव्य शुभारंभ',
+      authorName: 'सुरेश शर्मा',
+      seoTitle: 'भोपाल डिजिटल न्यूज़ रूम अपडेट',
+    },
+    headers
+  );
+  assert.equal(reeditRes.status, 200);
+  assert.equal(reeditRes.body.data.status, 'PUBLISHED');
+  assert.equal(reeditRes.body.data.title, 'भोपाल में आधुनिक डिजिटल न्यूज़ रूम का भव्य शुभारंभ');
+  assert.equal(reeditRes.body.data.authorName, 'सुरेश शर्मा');
+
+  // 3. Move published article back to DRAFT
+  const unpubRes = await harness.request(
+    'POST',
+    `/api/v1/articles/${encodeURIComponent(artId)}/review`,
+    { action: 'move_to_draft', targetStatus: 'DRAFT' },
+    headers
+  );
+  assert.equal(unpubRes.status, 200);
+  assert.equal(unpubRes.body.data.status, 'DRAFT');
+
+  // 4. Delete article permanently
+  const delRes = await harness.request('DELETE', `/api/v1/articles/${encodeURIComponent(artId)}`, null, headers);
+  assert.equal(delRes.status, 200);
+  assert.equal(delRes.body.data.deleted, true);
+
+  // 5. Verify rep-active reporter profile fallback resolves cleanly (fixes ERR_REPORTER_NOT_FOUND)
+  const repRes = await harness.request('GET', '/api/v1/epaper/reporter/workspace?reporterId=rep-active', null, headers);
+  assert.equal(repRes.status, 200);
+  assert.equal(repRes.body.data.profile.id, 'rep-active');
 });

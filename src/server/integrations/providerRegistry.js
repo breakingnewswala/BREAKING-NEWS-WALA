@@ -135,12 +135,52 @@ export class ProviderRegistry {
     }
   }
 
+  async syncFromPersistence() {
+    if (process.env.NODE_ENV === 'test' || this._hydratedFromAdapter || !this.adapter?.getApiProviders) return;
+    this._hydratedFromAdapter = true;
+    try {
+      const stored = await this.adapter.getApiProviders();
+      if (!Array.isArray(stored)) return;
+      for (const rec of stored) {
+        if (!rec || !rec.id) continue;
+        const existing = this.memoryProviders.get(rec.id);
+        const decrypted = rec.encryptedSecret ? decryptSecret(rec.encryptedSecret) : null;
+        const merged = { ...(existing || {}), ...rec };
+        delete merged.encryptedSecret;
+        if (isRealApiKey(decrypted)) {
+          this.credentialVault.set(rec.id, decrypted);
+          merged.maskedCredential = this.maskSecret(decrypted);
+          merged.configStatus = 'configured';
+          merged.connectionStatus = merged.isEnabled !== false ? 'connected' : 'disabled';
+          if (merged.id === 'prov-gemini' && !isRealApiKey(aiProviderPool.geminiKey)) {
+            aiProviderPool.setGeminiKey(decrypted);
+          }
+        }
+        this.memoryProviders.set(rec.id, merged);
+        this._syncEntryToPool(merged);
+      }
+    } catch {
+      // Non-fatal fallback
+    }
+  }
+
+  getPersistenceRecord(id) {
+    const prov = this.findProvider(id);
+    if (!prov) return null;
+    const sanitized = this.sanitizeProviderForClient(prov);
+    const secret = this.credentialVault.get(prov.id);
+    if (prov.category === 'ai_services' && isRealApiKey(secret)) {
+      sanitized.encryptedSecret = encryptSecret(secret);
+    }
+    return sanitized;
+  }
+
   init() {
     for (const p of CANONICAL_SEED_PROVIDERS) {
       const copy = { ...p };
       let key = null;
       if (p.providerId === 'google_gemini') {
-        key = process.env.GEMINI_API_KEY || null;
+        key = process.env.GEMINI_API_KEY || process.env.GOOGLE_GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || null;
         copy.providerType = 'gemini';
         copy.model = copy.model || defaultModelForType('gemini');
       } else if (p.providerId === 'openai_gpt4o') {
@@ -236,6 +276,7 @@ export class ProviderRegistry {
   }
 
   async getProviders(category) {
+    await this.syncFromPersistence();
     const poolSnap = aiProviderPool.getPoolSnapshot();
     const poolById = new Map(poolSnap.entries.map((e) => [e.id, e]));
     let list = Array.from(this.memoryProviders.values()).map((p) => {
@@ -272,6 +313,7 @@ export class ProviderRegistry {
     delete copy.apiKey;
     delete copy.clientSecret;
     delete copy.rawSecret;
+    delete copy.encryptedSecret;
     return copy;
   }
 

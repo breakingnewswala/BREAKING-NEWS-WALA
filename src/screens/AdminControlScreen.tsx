@@ -169,6 +169,14 @@ interface AdminControlScreenProps {
   onSubmitReporterDraft?: (draftReq: CreateDraftRequest, reporter?: ReporterProfile) => Promise<void> | void;
   onAddPendingArticle?: (article: Partial<ArticleDetail>) => void;
   onPublishArticle?: (article: Partial<ArticleDetail>) => Promise<void> | void;
+  onUpdatePublishedArticle?: (
+    articleId: string,
+    updatedTitle?: string,
+    updatedContent?: string,
+    metadata?: Partial<ArticleDetail>
+  ) => Promise<void> | void;
+  onMoveToDraft?: (articleId: string, targetStatus?: 'DRAFT' | 'PENDING_REVIEW') => Promise<void> | void;
+  onDeleteArticle?: (articleId: string) => Promise<void> | void;
   onClaimArticle?: (articleId: string, editorId?: string, editorName?: string) => void | Promise<void>;
   onReassignArticle?: (articleId: string, editorId: string, editorName?: string) => void | Promise<void>;
   onUpdatePriority?: (articleId: string, priority: any) => void;
@@ -215,6 +223,9 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
   onSubmitReporterDraft,
   onAddPendingArticle,
   onPublishArticle,
+  onUpdatePublishedArticle,
+  onMoveToDraft,
+  onDeleteArticle,
   onClaimArticle,
   onReassignArticle,
   onUpdatePriority,
@@ -224,6 +235,8 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab || 'overview');
   const [autoCreateManualNews, setAutoCreateManualNews] = useState(false);
+  const [reviewQueueInitialTab, setReviewQueueInitialTab] = useState<'PENDING_REVIEW' | 'PUBLISHED' | 'ALL'>('PENDING_REVIEW');
+  const [reviewQueueSignal, setReviewQueueSignal] = useState(0);
   const [epaperAction, setEpaperAction] = useState<'create' | 'drafts' | 'published' | 'templates' | 'header_templates' | 'archive' | undefined>(initialEpaperAction);
 
   useEffect(() => {
@@ -932,8 +945,8 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                 <h1 className="text-base md:text-lg font-black tracking-tight font-serif">
                   एडमिनिस्ट्रेटिव कंट्रोल रूम
                 </h1>
-                <span className="px-2 py-0.5 bg-red-600 text-white text-[10px] font-black rounded-full uppercase tracking-wider">
-                  MASTER SUITE
+                <span className="px-2 py-0.5 bg-red-600 text-white text-[10px] font-bold rounded-full tracking-wide">
+                  केंद्रीय नियंत्रण
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
@@ -952,7 +965,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
               className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black shadow-xs transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 text-white" />
-              <span>+ नई खबर जोड़ें (Manual News)</span>
+              <span>नई खबर जोड़ें</span>
             </button>
             <button
               onClick={() => setShowBroadcastModal(true)}
@@ -994,18 +1007,18 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
         </div>
       )}
 
-      {/* 3. Reorganized 2-Row Admin Navigation Bar (Zero Cutoff - All Tabs Visible) */}
+      {/* 3. Reorganized 2-Row Admin Navigation Bar (Single-Line Scrollable Rows, Zero Overlap) */}
       <div className="bg-white border-b border-slate-200 sticky top-[56px] z-30 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4 py-2 space-y-1.5">
+        <div className="max-w-7xl mx-auto px-4 py-1.5 space-y-1.5">
           {/* ROW 1: Core Operations */}
-          <div className="flex flex-wrap items-center gap-1 text-xs font-bold">
-            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider shrink-0 mr-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap text-xs font-bold pb-0.5">
+            <span className="text-[10px] font-extrabold text-slate-400 tracking-wider shrink-0 mr-1">
               कोर संचालन:
             </span>
 
             <button
               onClick={() => setActiveTab('overview')}
-              className={`py-1.5 px-2.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`py-1.5 px-2.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === 'overview'
                   ? 'bg-red-50 text-red-600 ring-1 ring-red-400 font-extrabold'
                   : 'text-slate-700 hover:bg-slate-100'
@@ -1016,9 +1029,13 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
             </button>
 
             <button
-              onClick={() => setActiveTab('review_queue')}
-              className={`py-1.5 px-2.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === 'review_queue'
+              onClick={() => {
+                setReviewQueueInitialTab('PENDING_REVIEW');
+                setReviewQueueSignal((s) => s + 1);
+                setActiveTab('review_queue');
+              }}
+              className={`py-1.5 px-2.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                activeTab === 'review_queue' && reviewQueueInitialTab !== 'PUBLISHED'
                   ? 'bg-red-50 text-red-600 ring-1 ring-red-400 font-extrabold'
                   : 'text-slate-700 hover:bg-slate-100'
               }`}
@@ -1030,6 +1047,26 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                   {pendingArticles.length}
                 </span>
               )}
+            </button>
+
+            <button
+              onClick={() => {
+                setAutoCreateManualNews(false);
+                setReviewQueueInitialTab('PUBLISHED');
+                setReviewQueueSignal((s) => s + 1);
+                setActiveTab('review_queue');
+              }}
+              className={`py-1.5 px-2.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                activeTab === 'review_queue' && reviewQueueInitialTab === 'PUBLISHED'
+                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-500 font-extrabold'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              <span>प्रकाशित खबरें</span>
+              <span className="px-1.5 py-0.2 bg-emerald-600 text-white rounded-full text-[10px] font-black">
+                {articles.filter((a) => a.status === 'PUBLISHED').length}
+              </span>
             </button>
 
             <button
@@ -1101,19 +1138,19 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
               }`}
             >
               <Rss className="w-3.5 h-3.5 text-indigo-600" />
-              <span>RSS प्रबंधन (ऑटो AI फ़ीड)</span>
+              <span>RSS ऑटो AI फ़ीड</span>
             </button>
           </div>
 
-          {/* ROW 2: Embedded Desks & Studios (NO REDIRECTION) */}
-          <div className="flex flex-wrap items-center gap-1 text-[11px] font-bold border-t border-slate-100 pt-1.5">
-            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider shrink-0 mr-1.5">
+          {/* ROW 2: Embedded Desks & Studios (Single-Line Scrollable Strip) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap text-[11px] font-bold border-t border-slate-100 pt-1.5 pb-0.5">
+            <span className="text-[10px] font-extrabold text-slate-400 tracking-wider shrink-0 mr-1">
               एकीकृत स्टूडियो:
             </span>
 
             <button
               onClick={() => setActiveTab('reporter_studio')}
-              className={`py-1 px-2.5 rounded-md flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`py-1 px-2.5 rounded-md flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === 'reporter_studio'
                   ? 'bg-blue-600 text-white font-extrabold shadow-xs'
                   : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200'
@@ -1125,14 +1162,14 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 
             <button
               onClick={() => setActiveTab('epaper_studio')}
-              className={`py-1 px-2.5 rounded-md flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`py-1 px-2.5 rounded-md flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === 'epaper_studio'
                   ? 'bg-indigo-600 text-white font-extrabold shadow-xs'
                   : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200'
               }`}
             >
               <Newspaper className="w-3 h-3 text-indigo-500" />
-              <span>ई-पेपर प्रबंधन (Studio)</span>
+              <span>ई-पेपर प्रबंधन</span>
             </button>
 
             <button
@@ -1278,7 +1315,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-emerald-950 group-hover:text-emerald-700">
-                        ✍️ मैनुअल नई खबर जोड़ें (Create News)
+                        ✍️ मैनुअल नई खबर जोड़ें
                       </span>
                       <span className="px-2 py-0.5 bg-emerald-600 text-white rounded text-[10px] font-black">
                         + लिखें
@@ -1290,7 +1327,34 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                   </div>
 
                   <div
-                    onClick={() => setActiveTab('review_queue')}
+                    onClick={() => {
+                      setAutoCreateManualNews(false);
+                      setReviewQueueInitialTab('PUBLISHED');
+                      setReviewQueueSignal((s) => s + 1);
+                      setActiveTab('review_queue');
+                    }}
+                    className="p-3.5 bg-blue-50/70 border border-blue-200 hover:border-blue-500 rounded-xl cursor-pointer transition-all hover:bg-blue-50 group"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-blue-950 group-hover:text-blue-700">
+                        📰 प्रकाशित खबरें (री-एडिट / फ़िल्टर)
+                      </span>
+                      <span className="px-2 py-0.5 bg-blue-600 text-white rounded text-[10px] font-black">
+                        {articles.filter((a) => a.status === 'PUBLISHED').length} लाइव
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-blue-800 mt-1">
+                      राज्य, श्रेणी और संवाददाता के अनुसार प्रकाशित खबरें फ़िल्टर करें, री-एडिट करें, ड्राफ्ट में भेजें या डिलीट करें।
+                    </p>
+                  </div>
+
+                  <div
+                    onClick={() => {
+                      setAutoCreateManualNews(false);
+                      setReviewQueueInitialTab('PENDING_REVIEW');
+                      setReviewQueueSignal((s) => s + 1);
+                      setActiveTab('review_queue');
+                    }}
                     className="p-3.5 bg-slate-50 border border-slate-200 hover:border-red-400 rounded-xl cursor-pointer transition-all hover:bg-red-50/20 group"
                   >
                     <div className="flex items-center justify-between">
@@ -1406,9 +1470,6 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                     <div>
                       <h3 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
                         <span>ई-पेपर प्रबंधन प्रणाली</span>
-                        <span className="text-xs font-mono font-bold px-2 py-0.5 bg-red-100 text-red-800 rounded-full">
-                          E-PAPER MANAGEMENT
-                        </span>
                       </h3>
                       <p className="text-xs text-slate-500">
                         मध्य प्रदेश के 55 जिलों के लिए दैनिक व विशेष डिजिटल संस्करण निर्माण, प्रारूप, प्रकाशन एवं अभिलेखागार नियंत्रण
@@ -1423,10 +1484,10 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                     setEpaperAction('create');
                     setActiveTab('epaper_studio');
                   }}
-                  className="px-5 py-3 bg-red-600 hover:bg-red-700 text-white text-sm font-black rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 group ring-2 ring-red-500/20 active:scale-98"
+                  className="px-5 py-3 bg-red-600 hover:bg-red-700 text-white text-sm font-black rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 group ring-2 ring-red-500/20 active:scale-98 whitespace-nowrap"
                 >
                   <Plus className="w-4 h-4 group-hover:rotate-90 transition-transform duration-200" />
-                  <span>+ नया ई-पेपर बनाएँ (Create New E-Paper)</span>
+                  <span>नया ई-पेपर बनाएं</span>
                 </button>
               </div>
 
@@ -1444,17 +1505,11 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                       <span className="p-2 bg-amber-100 text-amber-700 rounded-lg group-hover:bg-amber-600 group-hover:text-white transition-colors">
                         <FileText className="w-4 h-4" />
                       </span>
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded">
-                        Action 2
-                      </span>
                     </div>
                     <div>
                       <h4 className="text-sm font-bold text-slate-900 group-hover:text-amber-800">
-                        Manage Draft Editions
+                        ड्राफ्ट संस्करण प्रबंधन
                       </h4>
-                      <p className="text-xs text-slate-600 font-semibold mt-0.5">
-                        प्रारूप संस्करण प्रबंधन
-                      </p>
                     </div>
                     <p className="text-[11px] text-slate-500">
                       अधूरे, संपादनरत एवं अनुमोदन के लिए लंबित प्रारूप संस्करणों को पुनः खोलें व संपादित करें।
@@ -1477,17 +1532,11 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                       <span className="p-2 bg-emerald-100 text-emerald-700 rounded-lg group-hover:bg-emerald-600 group-hover:text-white transition-colors">
                         <CheckCircle2 className="w-4 h-4" />
                       </span>
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded">
-                        Action 3
-                      </span>
                     </div>
                     <div>
                       <h4 className="text-sm font-bold text-slate-900 group-hover:text-emerald-800">
-                        Manage Published Editions
-                      </h4>
-                      <p className="text-xs text-slate-600 font-semibold mt-0.5">
                         प्रकाशित संस्करण प्रबंधन
-                      </p>
+                      </h4>
                     </div>
                     <p className="text-[11px] text-slate-500">
                       लाइव पाठकों के लिए प्रसारित संस्करणों की स्थिति, पेज रीच व डाउनलोड एनालिटिक्स देखें।
@@ -1510,17 +1559,11 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                       <span className="p-2 bg-purple-100 text-purple-700 rounded-lg group-hover:bg-purple-600 group-hover:text-white transition-colors">
                         <Layout className="w-4 h-4" />
                       </span>
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 bg-purple-100 text-purple-800 rounded">
-                        Action 4
-                      </span>
                     </div>
                     <div>
                       <h4 className="text-sm font-bold text-slate-900 group-hover:text-purple-800">
-                        E-Paper Template Library
-                      </h4>
-                      <p className="text-xs text-slate-600 font-semibold mt-0.5">
                         ई-पेपर टेम्पलेट लाइब्रेरी
-                      </p>
+                      </h4>
                     </div>
                     <p className="text-[11px] text-slate-500">
                       ब्रॉडशीट (32.9 × 52 cm) 8-कॉलम ग्रिड लेआउट, फ्रंट पेज, संपादकीय और खेल पृष्ठ टेम्पलेट्स।
@@ -1544,16 +1587,13 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                         <Newspaper className="w-4 h-4" />
                       </span>
                       <span className="text-[10px] font-bold px-1.5 py-0.5 bg-red-100 text-red-800 rounded">
-                        Master Admin
+                        मास्टर नियंत्रण
                       </span>
                     </div>
                     <div>
                       <h4 className="text-sm font-bold text-slate-900 group-hover:text-red-700">
-                        Header Template Manager
-                      </h4>
-                      <p className="text-xs text-slate-600 font-semibold mt-0.5">
                         हेडर टेम्पलेट प्रबंधक
-                      </p>
+                      </h4>
                     </div>
                     <p className="text-[11px] text-slate-500">
                       मास्टर एडमिन हेडर डिज़ाइनर: क्लासिक, मॉडर्न, बोल्ड, मिनिमल व विशेषांक मास्टहेड संपादन व प्रबंधन।
@@ -1576,17 +1616,11 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                       <span className="p-2 bg-blue-100 text-blue-700 rounded-lg group-hover:bg-blue-600 group-hover:text-white transition-colors">
                         <Archive className="w-4 h-4" />
                       </span>
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 bg-blue-100 text-blue-800 rounded">
-                        Action 5
-                      </span>
                     </div>
                     <div>
                       <h4 className="text-sm font-bold text-slate-900 group-hover:text-blue-800">
-                        Edition Archive Management
-                      </h4>
-                      <p className="text-xs text-slate-600 font-semibold mt-0.5">
                         संस्करण अभिलेखागार प्रबंधन
-                      </p>
+                      </h4>
                     </div>
                     <p className="text-[11px] text-slate-500">
                       पुराने ऐतिहासिक ई-पेपर संस्करणों की खोज, जिलावार फ़िल्टरिंग एवं बैकअप स्टोरेज सत्यापन।
@@ -1610,12 +1644,16 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
               reporters={reporters}
               categories={categories}
               districts={districts}
-              currentUser={{ id: 'usr-desk-chief', name: 'मुख्य संपादक (Master Admin)', role: currentRole }}
-              initialQueueTab="PENDING_REVIEW"
+              currentUser={{ id: 'usr-desk-chief', name: 'मुख्य संपादक', role: currentRole }}
+              initialQueueTab={reviewQueueInitialTab}
+              queueTabSignal={reviewQueueSignal}
               initialOpenCreateNew={autoCreateManualNews}
               onClearInitialOpenCreateNew={() => setAutoCreateManualNews(false)}
               unifiedReviewMode={true}
               onApproveAndPublish={onApproveArticle}
+              onUpdatePublishedArticle={onUpdatePublishedArticle}
+              onMoveToDraft={onMoveToDraft}
+              onDeleteArticle={onDeleteArticle}
               onRequestRevision={onRequestRevision}
               onRejectArticle={onRejectArticle}
               onBroadcastBreakingAlert={onBroadcastAlert}

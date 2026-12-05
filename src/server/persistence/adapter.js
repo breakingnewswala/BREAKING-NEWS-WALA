@@ -1646,9 +1646,14 @@ export class LocalJsonAdapter {
       stateName: resolvedStateName,
       districtId: resolvedDistrictId,
       districtName: resolvedDistrictName,
-      authorId: user?.id || payload.authorId || 'rep-001',
-      authorName: user?.fullName || payload.authorName || 'बीएनडब्ल्यू न्यूज़ डेस्क',
+      authorId: payload.authorId || user?.id || 'rep-001',
+      authorName: payload.authorName || user?.fullName || 'बीएनडब्ल्यू न्यूज़ डेस्क',
       authorRole: payload.authorRole || 'फील्ड संवाददाता',
+      officialStatement: payload.officialStatement || '',
+      seoTitle: payload.seoTitle || '',
+      seoDescription: payload.seoDescription || '',
+      aiProvider: payload.aiProvider || null,
+      aiModel: payload.aiModel || null,
       priority: payload.priority || (payload.isBreaking ? 'BREAKING' : payload.isExclusive ? 'HIGH' : 'NORMAL'),
       isBreaking: Boolean(payload.isBreaking),
       isExclusive: Boolean(payload.isExclusive),
@@ -1720,6 +1725,15 @@ export class LocalJsonAdapter {
       imageCaption: payload.imageCaption !== undefined ? payload.imageCaption : target.imageCaption,
       imageCredit: payload.imageCredit !== undefined ? payload.imageCredit : target.imageCredit,
       imageAttribution: payload.imageAttribution !== undefined ? payload.imageAttribution : target.imageAttribution,
+      officialStatement: payload.officialStatement !== undefined ? payload.officialStatement : target.officialStatement,
+      seoTitle: payload.seoTitle !== undefined ? payload.seoTitle : target.seoTitle,
+      seoDescription: payload.seoDescription !== undefined ? payload.seoDescription : target.seoDescription,
+      authorId: payload.authorId !== undefined ? payload.authorId : target.authorId,
+      authorName: payload.authorName !== undefined ? payload.authorName : target.authorName,
+      authorRole: payload.authorRole !== undefined ? payload.authorRole : target.authorRole,
+      aiProvider: payload.aiProvider !== undefined ? payload.aiProvider : target.aiProvider,
+      aiModel: payload.aiModel !== undefined ? payload.aiModel : target.aiModel,
+      isAiAssisted: payload.isAiAssisted !== undefined ? Boolean(payload.isAiAssisted) : target.isAiAssisted,
       galleryImages: Array.isArray(payload.galleryImages) ? payload.galleryImages : target.galleryImages,
       extractedImages: Array.isArray(payload.extractedImages) ? payload.extractedImages : target.extractedImages,
       tags: Array.isArray(payload.tags) ? payload.tags : target.tags,
@@ -1849,6 +1863,15 @@ export class LocalJsonAdapter {
       if (params.isInsufficientInfo !== undefined) target.isInsufficientInfo = Boolean(params.isInsufficientInfo);
       if (params.insufficientInfoReason !== undefined) target.insufficientInfoReason = params.insufficientInfoReason;
       if (params.isParaphrased !== undefined) target.isParaphrased = Boolean(params.isParaphrased);
+      if (params.officialStatement !== undefined) target.officialStatement = params.officialStatement;
+      if (params.seoTitle !== undefined) target.seoTitle = params.seoTitle;
+      if (params.seoDescription !== undefined) target.seoDescription = params.seoDescription;
+      if (params.authorId !== undefined) target.authorId = params.authorId;
+      if (params.authorName !== undefined) target.authorName = params.authorName;
+      if (params.authorRole !== undefined) target.authorRole = params.authorRole;
+      if (params.aiProvider !== undefined) target.aiProvider = params.aiProvider;
+      if (params.aiModel !== undefined) target.aiModel = params.aiModel;
+      if (params.isAiAssisted !== undefined) target.isAiAssisted = Boolean(params.isAiAssisted);
       if (params.isBreaking !== undefined) target.isBreaking = Boolean(params.isBreaking);
       if (params.priority !== undefined) target.priority = params.priority;
       target.status = 'PUBLISHED';
@@ -1857,6 +1880,24 @@ export class LocalJsonAdapter {
       target.factCheckScore = 98;
       target.lastEditorId = user?.id || 'editor-1';
       target.version = (target.version || 1) + 1;
+    } else if (action === 'update_published') {
+      await this.updateDraft(id, {
+        ...params,
+        title: params.updatedTitle || params.headline || params.title || target.title,
+        content: params.updatedContent !== undefined ? params.updatedContent : (params.content !== undefined ? params.content : target.content),
+      });
+      target.status = 'PUBLISHED';
+      target.publishedAt = target.publishedAt || new Date().toISOString();
+      target.lastEditorId = user?.id || 'editor-1';
+    } else if (action === 'move_to_draft' || action === 'unpublish') {
+      target.status = params.targetStatus === 'PENDING_REVIEW' ? 'PENDING_REVIEW' : 'DRAFT';
+      target.publishedAt = null;
+      if (params.editorialNotes || params.notes) {
+        target.editorialNotes = params.editorialNotes || params.notes;
+      }
+      target.lastEditorId = user?.id || 'editor-1';
+      target.version = (target.version || 1) + 1;
+      target.updatedAt = new Date().toISOString();
     } else if (action === 'request_changes' || action === 'request_revision') {
       target.status = 'REVISION_REQUESTED';
       target.editorialNotes = params.feedbackComments || params.notes || 'कृपया तथ्यों की पुनः पुष्टि करें।';
@@ -1918,6 +1959,14 @@ export class LocalJsonAdapter {
 
     this.save();
     return target;
+  }
+
+  async deleteArticle(id) {
+    const idx = this.data.articles.findIndex((a) => a.id === id);
+    if (idx === -1) return null;
+    const [removed] = this.data.articles.splice(idx, 1);
+    this.save();
+    return { deleted: true, id: removed.id };
   }
 
   async getCategories() {
@@ -8230,6 +8279,28 @@ export class LocalJsonAdapter {
       return syntheticProfile;
     }
 
+    if (cleanId === 'rep-active' || cleanId === 'rep-001') {
+      return {
+        id: cleanId,
+        name: 'राजेश पटेल',
+        email: 'rajesh.patel@breakingnewswala.com',
+        phone: '+91 98260 44556',
+        role: 'trusted_reporter',
+        assignedDistricts: ['भोपाल', 'सीहोर'],
+        assignedDivision: 'भोपाल संभाग',
+        beats: ['शासन-प्रशासन', 'विकास व इंफ्रा', 'कृषि व मंडी भाव'],
+        totalStoriesFiled: 0,
+        totalStoriesPublished: 0,
+        badgeNumber: 'BNW-REP-0101',
+        joinedDate: '15 जनवरी 2024',
+        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
+        status: 'ACTIVE',
+        verificationStatus: 'VERIFIED',
+        bureau: 'भोपाल ब्यूरो',
+        bio: 'वरिष्ठ संवाददाता, ब्रेकिंग न्यूज़ वाला — मध्य प्रदेश।',
+      };
+    }
+
     return null;
   }
 
@@ -9631,7 +9702,6 @@ export class PrismaPostgresAdapter {
         return await this.getArticleByIdOrSlug(id);
       }
 
-      // 4. Reject Workflow
       if (action === 'reject') {
         if (!reviewData.reasonCode) {
           return {
@@ -9660,9 +9730,37 @@ export class PrismaPostgresAdapter {
         return await this.getArticleByIdOrSlug(id);
       }
 
+      if (action === 'update_published') {
+        await this.updateDraft(id, reviewData);
+        return await this.getArticleByIdOrSlug(id);
+      }
+
+      if (action === 'move_to_draft' || action === 'unpublish') {
+        await this.prisma.newsArticle.update({
+          where: { id },
+          data: {
+            status: reviewData.targetStatus === 'PENDING_REVIEW' ? 'pending_review' : 'draft',
+            publishedAt: null,
+            updatedAt: new Date(),
+          },
+        });
+        return await this.getArticleByIdOrSlug(id);
+      }
+
       return { error: true, statusCode: 400, code: 'ERR_INVALID_ACTION', message: 'अमान्य समीक्षा कार्रवाई।' };
     } catch (err) {
       console.error('[PrismaPostgresAdapter] reviewArticle error:', err.message);
+      return this.failClosedError();
+    }
+  }
+
+  async deleteArticle(id) {
+    if (!this.connected || !this.prisma) return this.failClosedError();
+    try {
+      await this.prisma.newsArticle.delete({ where: { id } });
+      return { deleted: true, id };
+    } catch (err) {
+      console.error('[PrismaPostgresAdapter] deleteArticle error:', err.message);
       return this.failClosedError();
     }
   }

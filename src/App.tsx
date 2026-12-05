@@ -37,8 +37,8 @@ const GraphicsStudioScreen = React.lazy(() => import('./screens/GraphicsStudioSc
 const VideoStudioScreen = React.lazy(() => import('./screens/VideoStudioScreen').then((m) => ({ default: m.VideoStudioScreen })));
 const AiNewsroomScreen = React.lazy(() => import('./screens/AiNewsroomScreen').then((m) => ({ default: m.AiNewsroomScreen })));
 const PolicyHubScreen = React.lazy(() => import('./screens/PolicyHubScreen').then((m) => ({ default: m.PolicyHubScreen })));
-import { TazaFeedScreen } from './components/taza/TazaFeedScreen';
-import { PublicVideoFeedScreen } from './components/video/PublicVideoFeedScreen';
+const TazaFeedScreen = React.lazy(() => import('./components/taza/TazaFeedScreen').then((m) => ({ default: m.TazaFeedScreen })));
+const PublicVideoFeedScreen = React.lazy(() => import('./components/video/PublicVideoFeedScreen').then((m) => ({ default: m.PublicVideoFeedScreen })));
 import { AdminVideoManagerModal } from './components/video/AdminVideoManagerModal';
 import { VideoPost } from './types';
 import { Radio, X, Bell, CheckCircle2, ArrowUpRight } from 'lucide-react';
@@ -81,7 +81,6 @@ export const App: React.FC = () => {
   // E-Paper & Master Admin Deep Linking Signals
   const [adminInitialTab, setAdminInitialTab] = useState<any>(undefined);
   const [adminEpaperAction, setAdminEpaperAction] = useState<any>(undefined);
-  const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(false);
   const [showPendingAlertModal, setShowPendingAlertModal] = useState(false);
 
   const handleNavigateToAdminWithEpaperAction = (
@@ -786,6 +785,11 @@ export const App: React.FC = () => {
       priority: metaObj.priority ?? target?.priority,
       sourceUrl: metaObj.sourceUrl ?? target?.sourceUrl,
       sourceName: metaObj.sourceName ?? target?.sourceName,
+      authorName: metaObj.authorName ?? target?.authorName,
+      authorId: metaObj.authorId ?? target?.authorId,
+      officialStatement: metaObj.officialStatement ?? target?.officialStatement,
+      seoTitle: metaObj.seoTitle ?? target?.seoTitle,
+      seoDescription: metaObj.seoDescription ?? target?.seoDescription,
     };
 
     try {
@@ -881,6 +885,76 @@ export const App: React.FC = () => {
     }
   };
 
+  // Re-edit already published article live, move to draft, or permanently delete
+  const handleUpdatePublishedArticle = async (
+    articleId: string,
+    updatedTitle?: string,
+    updatedContent?: string,
+    metadata?: Partial<ArticleDetail>
+  ) => {
+    try {
+      const updated = await apiClient.newsroom.updatePublishedArticle(articleId, {
+        ...metadata,
+        updatedTitle,
+        updatedContent,
+      });
+      setArticles((prev) => [updated, ...prev.filter((a) => a.id !== articleId && a.id !== updated.id)]);
+      setPendingStories((prev) => prev.map((a) => (a.id === articleId ? updated : a)));
+      const logs = await apiClient.admin.fetchAuditLogs();
+      if (logs.length > 0) setAuditLogs(logs);
+    } catch {
+      setArticles((prev) =>
+        prev.map((a) =>
+          a.id === articleId
+            ? {
+                ...a,
+                ...metadata,
+                title: updatedTitle || a.title,
+                content: updatedContent !== undefined ? updatedContent : a.content,
+              }
+            : a
+        )
+      );
+    }
+  };
+
+  const handleMoveToDraft = async (articleId: string, targetStatus: 'DRAFT' | 'PENDING_REVIEW' = 'DRAFT') => {
+    const existing = articles.find((a) => a.id === articleId) || pendingStories.find((a) => a.id === articleId);
+    try {
+      const moved = await apiClient.newsroom.moveArticleToDraft(articleId, targetStatus);
+      setArticles((prev) => prev.filter((a) => a.id !== articleId));
+      if (targetStatus === 'PENDING_REVIEW') {
+        setPendingStories((prev) => [moved, ...prev.filter((a) => a.id !== articleId)]);
+      } else {
+        setPendingStories((prev) => prev.filter((a) => a.id !== articleId));
+        setReporterDrafts((prev) => [moved, ...prev.filter((d) => d.id !== articleId)]);
+      }
+      const logs = await apiClient.admin.fetchAuditLogs();
+      if (logs.length > 0) setAuditLogs(logs);
+    } catch {
+      setArticles((prev) => prev.filter((a) => a.id !== articleId));
+      if (existing) {
+        const updatedItem: ArticleDetail = { ...existing, status: targetStatus as any };
+        if (targetStatus === 'PENDING_REVIEW') {
+          setPendingStories((prev) => [updatedItem, ...prev.filter((a) => a.id !== articleId)]);
+        } else {
+          setReporterDrafts((prev) => [updatedItem, ...prev.filter((d) => d.id !== articleId)]);
+        }
+      }
+    }
+  };
+
+  const handleDeleteArticle = async (articleId: string) => {
+    try {
+      await apiClient.newsroom.deleteArticle(articleId);
+    } catch {
+      // Remove locally even on offline fallback
+    }
+    setArticles((prev) => prev.filter((a) => a.id !== articleId));
+    setPendingStories((prev) => prev.filter((a) => a.id !== articleId));
+    setReporterDrafts((prev) => prev.filter((d) => d.id !== articleId));
+  };
+
   // Master Admin & AI Newsroom Direct Publish Handler (persisted to Backend DB)
   const handleDirectPublishArticle = async (article: Partial<ArticleDetail>) => {
     try {
@@ -907,6 +981,10 @@ export const App: React.FC = () => {
         hashtags: article.hashtags,
         sourceUrl: article.sourceUrl,
         sourceName: article.sourceName,
+        authorName: article.authorName,
+        officialStatement: article.officialStatement,
+        seoTitle: article.seoTitle,
+        seoDescription: article.seoDescription,
         isBreaking: Boolean(article.isBreaking),
         priority: article.priority,
       });
@@ -921,6 +999,10 @@ export const App: React.FC = () => {
         hashtags: article.hashtags,
         districtName: article.districtName,
         categoryName: article.categoryName,
+        authorName: article.authorName,
+        officialStatement: article.officialStatement,
+        seoTitle: article.seoTitle,
+        seoDescription: article.seoDescription,
         isBreaking: article.isBreaking,
       });
       setArticles((prev) => [published, ...prev.filter((a) => a.id !== published.id)]);
@@ -1001,6 +1083,10 @@ export const App: React.FC = () => {
         hashtags: article.hashtags,
         sourceUrl: article.sourceUrl,
         sourceName: article.sourceName,
+        authorName: article.authorName,
+        officialStatement: article.officialStatement,
+        seoTitle: article.seoTitle,
+        seoDescription: article.seoDescription,
         isBreaking: Boolean(article.isBreaking),
         priority: article.priority,
       });
@@ -1408,8 +1494,6 @@ export const App: React.FC = () => {
         userDisplayName={authUser?.fullName || auth.currentUser?.displayName || undefined}
         userPhotoUrl={auth.currentUser?.photoURL || undefined}
         pendingQueueCount={pendingStories.length}
-        isCollapsed={isHeaderCollapsed}
-        onToggleCollapse={() => setIsHeaderCollapsed((prev) => !prev)}
         onNotificationClick={() => setShowPendingAlertModal(true)}
       />
 
@@ -1551,6 +1635,7 @@ export const App: React.FC = () => {
                 onShareArticle={handleShareArticle}
                 onEarnCoins={handleEarnCoins}
                 onArticleClick={handleArticleClick}
+                onOpenEpaper={() => navigateToTab('epaper')}
               />
             )}
 
@@ -1559,6 +1644,7 @@ export const App: React.FC = () => {
               <PublicVideoFeedScreen
                 videoPosts={videoPosts}
                 currentRole={currentRole}
+                isAuthenticated={Boolean(authUser)}
                 onOpenVideoManager={() => setIsVideoManagerOpen(true)}
                 onShareVideo={(post) => {
                   if (navigator.share) {
@@ -1588,8 +1674,11 @@ export const App: React.FC = () => {
                 reporters={reporters}
                 categories={CATEGORIES}
                 districts={DISTRICTS}
-                currentUser={{ id: 'usr-desk-chief', name: 'मुख्य संपादक (Desk Editor)', role: currentRole }}
+                currentUser={{ id: authUser?.id || 'usr-desk-chief', name: authUser?.fullName || 'मुख्य संपादक', role: currentRole }}
                 onApproveAndPublish={handleApproveAndPublish}
+                onUpdatePublishedArticle={handleUpdatePublishedArticle}
+                onMoveToDraft={handleMoveToDraft}
+                onDeleteArticle={handleDeleteArticle}
                 onRequestRevision={handleRequestRevision}
                 onRejectArticle={handleRejectArticle}
                 onBroadcastBreakingAlert={handleBroadcastAlert}
@@ -1641,6 +1730,9 @@ export const App: React.FC = () => {
                 onDeleteMandiRate={handleDeleteMandiRate}
                 onBroadcastAlert={handleBroadcastAlert}
                 onPublishArticle={handleDirectPublishArticle}
+                onUpdatePublishedArticle={handleUpdatePublishedArticle}
+                onMoveToDraft={handleMoveToDraft}
+                onDeleteArticle={handleDeleteArticle}
                 onAddPendingArticle={handleAddPendingArticle}
                 onUpdateReporterCoins={handleUpdateReporterCoins}
                 onClaimArticle={(id, eId, eName) => handleClaimArticle(id, eId || 'usr-desk-chief', eName || 'मुख्य संपादक')}
@@ -1677,8 +1769,11 @@ export const App: React.FC = () => {
                     reporters={reporters}
                     categories={CATEGORIES}
                     districts={DISTRICTS}
-                    currentUser={{ id: 'usr-desk-chief', name: 'मुख्य संपादक (Desk Editor)', role: currentRole }}
+                    currentUser={{ id: authUser?.id || 'usr-desk-chief', name: authUser?.fullName || 'मुख्य संपादक', role: currentRole }}
                     onApproveAndPublish={handleApproveAndPublish}
+                    onUpdatePublishedArticle={handleUpdatePublishedArticle}
+                    onMoveToDraft={handleMoveToDraft}
+                    onDeleteArticle={handleDeleteArticle}
                     onRequestRevision={handleRequestRevision}
                     onRejectArticle={handleRejectArticle}
                     onBroadcastBreakingAlert={handleBroadcastAlert}

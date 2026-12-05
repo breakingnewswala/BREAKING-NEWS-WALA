@@ -4149,12 +4149,16 @@ export async function handleApiRequest(req, res) {
       adapter.addAuditLog(reviewerName, reviewerRole, 'PUBLICATION_SCHEDULED', `प्रकाशन शेड्यूल: "${reviewed.title.slice(0, 40)}..." (${reviewed.scheduledAt})`, req);
     } else if (action === 'editorial_notes') {
       adapter.addAuditLog(reviewerName, reviewerRole, 'EDITORIAL_NOTE_ADDED', `संपादकीय नोट जोड़ा: "${reviewed.title.slice(0, 40)}..."`, req);
+    } else if (action === 'update_published') {
+      adapter.addAuditLog(reviewerName, reviewerRole, 'PUBLISHED_ARTICLE_REEDITED', `प्रकाशित समाचार पुनः संपादित व लाइव अपडेट: "${reviewed.title.slice(0, 50)}..."`, req);
+    } else if (action === 'move_to_draft' || action === 'unpublish') {
+      adapter.addAuditLog(reviewerName, reviewerRole, 'ARTICLE_MOVED_TO_DRAFT', `प्रकाशित समाचार को ड्राफ्ट/समीक्षा में वापस भेजा गया: "${reviewed.title.slice(0, 50)}..."`, req);
     }
 
     return sendSuccess(res, reviewed);
   }
 
-  // 5g. Single Article Lookup (By ID or Slug)
+  // 5g. Single Article Lookup / Update / Delete (By ID or Slug)
   const singleArticleMatch = pathname.match(/^\/api\/v1\/articles\/([^/]+)$/);
   if (singleArticleMatch && req.method === 'GET') {
     const idOrSlug = decodeURIComponent(singleArticleMatch[1]);
@@ -4176,6 +4180,56 @@ export async function handleApiRequest(req, res) {
     if (adapter.save) adapter.save();
 
     return sendSuccess(res, target);
+  }
+
+  if (singleArticleMatch && (req.method === 'PATCH' || req.method === 'PUT')) {
+    if (!user) {
+      return sendError(res, 401, 'ERR_UNAUTHORIZED', 'समाचार संपादित करने हेतु प्रमाणीकरण आवश्यक है।');
+    }
+    if (!isReporterUser(user) && !isEditorUser(user)) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'समाचार संपादित करने हेतु अधिकृत संवाददाता या संपादक अधिकार आवश्यक हैं।');
+    }
+    const articleId = decodeURIComponent(singleArticleMatch[1]);
+    const body = await parseRequestBody(req);
+    const existing = await adapter.getArticleByIdOrSlug(articleId);
+    if (!existing) {
+      return sendError(res, 404, 'ERR_NOT_FOUND', 'समाचार लेख नहीं मिला।');
+    }
+    // Non-editor reporters cannot edit PUBLISHED articles directly
+    if (existing.status === 'PUBLISHED' && !isEditorUser(user)) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'प्रकाशित समाचार को केवल संपादक अथवा एडमिन ही री-एडिट कर सकते हैं।');
+    }
+    const updated = await adapter.updateDraft(existing.id, body);
+    if (updated?.error) {
+      return sendError(res, updated.statusCode || 503, updated.code, updated.message);
+    }
+    if (!updated) {
+      return sendError(res, 404, 'ERR_NOT_FOUND', 'समाचार लेख नहीं मिला।');
+    }
+    adapter.addAuditLog(user?.fullName || 'संपादक', user?.roles?.[0] || 'EDITOR', 'ARTICLE_UPDATED', `लेख अपडेट किया गया: "${(updated.title || '').slice(0, 50)}..."`, req);
+    return sendSuccess(res, updated);
+  }
+
+  if (singleArticleMatch && req.method === 'DELETE') {
+    if (!user) {
+      return sendError(res, 401, 'ERR_UNAUTHORIZED', 'समाचार हटाने हेतु प्रमाणीकरण आवश्यक है।');
+    }
+    if (!isEditorUser(user)) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'समाचार हटाने हेतु संपादक अथवा एडमिन अधिकार आवश्यक हैं।');
+    }
+    const articleId = decodeURIComponent(singleArticleMatch[1]);
+    if (typeof adapter.deleteArticle !== 'function') {
+      return sendError(res, 501, 'ERR_NOT_SUPPORTED', 'इस डेटा एडॉप्टर में लेख हटाने की सुविधा उपलब्ध नहीं है।');
+    }
+    const deleted = await adapter.deleteArticle(articleId);
+    if (deleted?.error) {
+      return sendError(res, deleted.statusCode || 503, deleted.code, deleted.message);
+    }
+    if (!deleted) {
+      return sendError(res, 404, 'ERR_NOT_FOUND', 'समाचार लेख नहीं मिला।');
+    }
+    adapter.addAuditLog(user?.fullName || 'संपादक', user?.roles?.[0] || 'EDITOR', 'ARTICLE_DELETED', `समाचार लेख हटाया गया [ID: ${articleId}]`, req);
+    return sendSuccess(res, deleted);
   }
 
   // 5h. List Articles Query (Public Feed / Newsroom Queue / Search)
@@ -5680,6 +5734,11 @@ export async function handleApiRequest(req, res) {
     );
   };
 
+  // Sync saved API Pool keys from Firestore/persistence before any AI or RSS processing
+  if ((pathname.startsWith('/api/v1/ai/') || pathname.startsWith('/api/v1/rss/')) && typeof providerRegistry.syncFromPersistence === 'function') {
+    await providerRegistry.syncFromPersistence();
+  }
+
   // 10a. AI Providers & Models Information
   if (pathname === '/api/v1/ai/providers' && req.method === 'GET') {
     const status = aiProviderPool.getProviderStatus();
@@ -6428,7 +6487,10 @@ export async function handleApiRequest(req, res) {
     const body = await parseRequestBody(req);
     try {
       const created = await providerRegistry.registerProvider(body, user);
-      await adapter.saveApiProvider(created, user);
+      const persistRecord = typeof providerRegistry.getPersistenceRecord === 'function'
+        ? (providerRegistry.getPersistenceRecord(created.id) || created)
+        : created;
+      await adapter.saveApiProvider(persistRecord, user);
       adapter.addAuditLog(user?.fullName || 'एडमिन', 'API_POOL', 'PROVIDER_REGISTERED', `नया API प्रोवाइडर पंजीकृत: ${created.name} (${created.providerId})`, req);
       return sendSuccess(res, created, 201);
     } catch (err) {
@@ -6448,7 +6510,10 @@ export async function handleApiRequest(req, res) {
     if (!updated) {
       return sendError(res, 404, 'ERR_NOT_FOUND', 'प्रोवाइडर नहीं मिला।');
     }
-    await adapter.saveApiProvider(updated, user);
+    const persistRecord = typeof providerRegistry.getPersistenceRecord === 'function'
+      ? (providerRegistry.getPersistenceRecord(updated.id) || updated)
+      : updated;
+    await adapter.saveApiProvider(persistRecord, user);
     adapter.addAuditLog(user?.fullName || 'एडमिन', 'API_POOL', 'PROVIDER_TOGGLED', `प्रोवाइडर स्थिति बदली गई: ${updated.name} -> ${isEnabled ? 'सक्रिय' : 'निष्क्रिय'}`, req);
     return sendSuccess(res, updated);
   }
@@ -6460,7 +6525,10 @@ export async function handleApiRequest(req, res) {
     if (!tested) {
       return sendError(res, 404, 'ERR_NOT_FOUND', 'प्रोवाइडर नहीं मिला।');
     }
-    await adapter.saveApiProvider(tested, user);
+    const persistRecord = typeof providerRegistry.getPersistenceRecord === 'function'
+      ? (providerRegistry.getPersistenceRecord(tested.id) || tested)
+      : tested;
+    await adapter.saveApiProvider(persistRecord, user);
     return sendSuccess(res, tested);
   }
 
@@ -6474,7 +6542,10 @@ export async function handleApiRequest(req, res) {
     if (!updated) {
       return sendError(res, 404, 'ERR_NOT_FOUND', 'प्रोवाइडर नहीं मिला।');
     }
-    await adapter.saveApiProvider(updated, user);
+    const persistRecord = typeof providerRegistry.getPersistenceRecord === 'function'
+      ? (providerRegistry.getPersistenceRecord(updated.id) || updated)
+      : updated;
+    await adapter.saveApiProvider(persistRecord, user);
     adapter.addAuditLog(user?.fullName || 'एडमिन', 'API_POOL', 'PROVIDER_PRIMARY_SWITCHED', `प्राथमिक AI प्रोवाइडर बदला गया: ${updated.name}`, req);
     return sendSuccess(res, updated);
   }
@@ -6500,7 +6571,10 @@ export async function handleApiRequest(req, res) {
     if (!updated) {
       return sendError(res, 404, 'ERR_NOT_FOUND', 'प्रोवाइडर नहीं मिला।');
     }
-    await adapter.saveApiProvider(updated, user);
+    const persistRecord = typeof providerRegistry.getPersistenceRecord === 'function'
+      ? (providerRegistry.getPersistenceRecord(updated.id) || updated)
+      : updated;
+    await adapter.saveApiProvider(persistRecord, user);
     adapter.addAuditLog(user?.fullName || 'एडमिन', 'API_POOL', 'PROVIDER_UPDATED', `API प्रोवाइडर अपडेट हुआ: ${updated.name}`, req);
     return sendSuccess(res, updated);
   }

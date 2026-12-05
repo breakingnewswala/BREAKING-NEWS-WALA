@@ -979,6 +979,8 @@ export class RssManager {
     const queuedArticles = [];
     let importedCount = 0;
     let duplicateCount = 0;
+    let aiRewrittenCount = 0;
+    let aiModelUsed = '';
 
     for (const rawItem of parsed.items) {
       const guidHash = this.generateGuidHash(rawItem.guid || rawItem.link);
@@ -1081,6 +1083,10 @@ export class RssManager {
         seoTitle: rewritten.seoTitle || '',
         seoDescription: rewritten.seoDescription || '',
         isAiAssisted: Boolean(rewritten.isAiAssisted),
+        aiProvider: rewritten.aiProvider || rewritten.provider || '',
+        aiModel: rewritten.aiModel || rewritten.model || '',
+        aiRewriteStatus: rewritten.aiRewriteStatus || (rewritten.isAiAssisted ? 'AI_REWRITTEN' : 'HEURISTIC_FALLBACK'),
+        aiFallbackReason: rewritten.aiFallbackReason || '',
         author: 'बीएनडब्ल्यू न्यूज़ डेस्क',
         publishedAt: rawItem.publishedAt,
         importedAt: new Date().toISOString(),
@@ -1104,6 +1110,10 @@ export class RssManager {
 
       await this.adapter.saveRssItem(importedItem, user);
       importedCount++;
+      if (importedItem.isAiAssisted) {
+        aiRewrittenCount++;
+        if (importedItem.aiModel && !aiModelUsed) aiModelUsed = importedItem.aiModel;
+      }
 
       if (shouldAutoQueue) {
         try {
@@ -1138,6 +1148,8 @@ export class RssManager {
       totalDiscovered: parsed.items.length,
       importedCount,
       duplicateCount,
+      aiRewrittenCount,
+      aiModelUsed,
       queuedCount: queuedArticles.length,
       queuedArticles,
       timestamp: new Date().toISOString(),
@@ -1199,6 +1211,10 @@ export class RssManager {
       sourceFeedUrl: options.sourceFeedUrl || item.sourceFeedUrl || '',
       status: 'DRAFT', // Always DRAFT first
       isAiAssisted: options.isAiAssisted !== undefined ? Boolean(options.isAiAssisted) : Boolean(item.isAiAssisted),
+      aiProvider: options.aiProvider || item.aiProvider || '',
+      aiModel: options.aiModel || item.aiModel || '',
+      aiRewriteStatus: item.aiRewriteStatus || (item.isAiAssisted ? 'AI_REWRITTEN' : 'HEURISTIC_FALLBACK'),
+      aiFallbackReason: item.aiFallbackReason || '',
       isParaphrased: item.isParaphrased !== false,
       isExclusive: options.isExclusive !== undefined ? Boolean(options.isExclusive) : Boolean(item.isExclusive),
       exclusiveNote: options.exclusiveNote || item.exclusiveNote || '',
