@@ -50,6 +50,7 @@ import {
 } from '../types';
 import { BnwAiService } from '../services/aiService';
 import { apiClient } from '../services/apiClient';
+import { parseMasterNewsScript, buildChatGptPromptForArticle } from '../utils/masterInputParser';
 
 const PHOTO_PLACEMENT_OPTIONS: Array<{ value: PhotoPlacement; label: string }> = [
   { value: 'AFTER_HEADLINE', label: 'मुख्य शीर्षक के ठीक नीचे (Default)' },
@@ -247,9 +248,26 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   const [editedPriority, setEditedPriority] = useState<ArticlePriority>('NORMAL');
   const [isBreakingTag, setIsBreakingTag] = useState<boolean>(false);
 
-  // AI Fact check
+  // AI Fact check, AI Rewriter, Master Input & Quick Web Link Auto-Fill
   const [isAiAuditing, setIsAiAuditing] = useState(false);
+  const [isAiRewriting, setIsAiRewriting] = useState(false);
   const [factCheckResult, setFactCheckResult] = useState<EditorialFactCheckResult | null>(null);
+  const [quickWebUrl, setQuickWebUrl] = useState('');
+  const [isAutoFillingUrl, setIsAutoFillingUrl] = useState(false);
+  const [newSourceUrl, setNewSourceUrl] = useState('');
+  const [masterInputText, setMasterInputText] = useState('');
+  const [masterInputFeedback, setMasterInputFeedback] = useState<string | null>(null);
+  const [copiedChatGptPrompt, setCopiedChatGptPrompt] = useState(false);
+  const [masterUndoSnapshot, setMasterUndoSnapshot] = useState<{
+    title: string;
+    subheadline: string;
+    content: string;
+    officialStatement: string;
+    tags: string;
+    hashtags: string;
+    seoTitle: string;
+    seoDesc: string;
+  } | null>(null);
 
   // Modals & Panels
   const [showRevisionModal, setShowRevisionModal] = useState(false);
@@ -366,8 +384,10 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   useEffect(() => {
     if (selectedArticle) {
       const detail = selectedArticle as ArticleDetail;
-      setEditedTitle(detail.title || '');
-      setEditedSubheadline(detail.subheadline || '');
+      const stripNone = (v?: string) => String(v || '').replace(/^(?:\s*(?:NONE|none|कोई\s*नहीं)\s*[:\-–—]\s*)+/u, '').trim();
+      const cleanTitle = stripNone(detail.title);
+      setEditedTitle(cleanTitle);
+      setEditedSubheadline(stripNone(detail.subheadline));
       setEditedContent(detail.content || '');
       setEditedStateName(detail.stateName || 'मध्य प्रदेश');
       setEditedDistrict(
@@ -376,8 +396,8 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
           : detail.districtName
       );
       setEditedCategory(detail.categoryName || normalizedCategories[0] || 'मध्य प्रदेश');
-      setEditedSeoTitle(detail.seoTitle || detail.title || '');
-      setEditedSeoDesc(detail.seoDescription || detail.summary || '');
+      setEditedSeoTitle(stripNone(detail.seoTitle) || cleanTitle);
+      setEditedSeoDesc(stripNone(detail.seoDescription || detail.summary));
       setEditedPriority(detail.priority || 'NORMAL');
       setIsBreakingTag(Boolean(detail.isBreaking));
       setEditedFeaturedImage(detail.featuredImage || detail.imageUrl || '');
@@ -400,16 +420,19 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       setEditedTags(
         Array.isArray(detail.tags) && detail.tags.length > 0
           ? detail.tags.join(', ')
-          : `${detail.districtName || 'मध्य प्रदेश'}, ${detail.categoryName || 'ताज़ा खबर'}`
+          : `${detail.districtName && detail.districtName !== 'NONE' ? detail.districtName : 'मध्य प्रदेश'}, ${detail.categoryName || 'ताज़ा खबर'}`
       );
       const rawHashtags = Array.isArray(detail.hashtags) && detail.hashtags.length > 0
         ? detail.hashtags
-        : [`#${(detail.districtName || 'MadhyaPradesh').replace(/\s+/g, '')}`, '#BreakingNewsWala'];
+        : [`#${((detail.districtName && detail.districtName !== 'NONE' ? detail.districtName : '') || 'MadhyaPradesh').replace(/\s+/g, '')}`, '#BreakingNewsWala'];
       setEditedHashtags(rawHashtags.join(' '));
       setExtractedSourcePhotos(Array.isArray(detail.extractedImages) ? detail.extractedImages : []);
       setIsEditing(false);
       setFactCheckResult(null);
       setShowSourcePopup(false);
+      setMasterInputText('');
+      setMasterInputFeedback(null);
+      setMasterUndoSnapshot(null);
     }
   }, [selectedArticle?.id, normalizedDistricts, normalizedCategories]);
 
@@ -436,8 +459,101 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     setEditedAuthorName(currentUser?.name || 'मुख्य संपादक');
     setEditedTags('मध्य प्रदेश, ताज़ा खबर');
     setEditedHashtags('#BreakingNewsWala #MadhyaPradesh');
+    setQuickWebUrl('');
+    setNewSourceUrl('');
+    setExtractedSourcePhotos([]);
     setIsEditing(true);
     setFactCheckResult(null);
+  };
+
+  const handleAutoFillFromWebLink = async () => {
+    const trimmed = quickWebUrl.trim();
+    if (!trimmed || (!trimmed.startsWith('http://') && !trimmed.startsWith('https://'))) {
+      setDeskNotice({ type: 'error', text: 'कृपया मान्य http:// या https:// समाचार वेब लिंक दर्ज करें।' });
+      return;
+    }
+    setIsAutoFillingUrl(true);
+    setDeskNotice(null);
+    try {
+      const res = await apiClient.rss.quickExtract({
+        url: trimmed,
+        stateName: editedStateName || 'मध्य प्रदेश',
+        districtId: editedDistrict === 'NONE' ? undefined : editedDistrict,
+        district: editedDistrict === 'NONE' ? '' : editedDistrict,
+        category: editedCategory || undefined,
+        sendToReviewQueue: false,
+      });
+      const ext = res.extracted;
+      if (!ext) {
+        throw new Error('वेब लिंक से समाचार सामग्री प्राप्त नहीं हुई।');
+      }
+      setEditedTitle(ext.headline || ext.title || '');
+      setEditedSubheadline(ext.subheadline || ext.subHeadline || '');
+      setEditedContent(ext.content || ext.fullContent || '');
+      if (ext.stateName) setEditedStateName(ext.stateName);
+      if (ext.districtName && normalizedDistricts.includes(ext.districtName)) {
+        setEditedDistrict(ext.districtName);
+      } else {
+        setEditedDistrict('NONE');
+      }
+      if (ext.category && normalizedCategories.includes(ext.category)) {
+        setEditedCategory(ext.category);
+      }
+      const imgs: string[] = Array.isArray(ext.extractedImages)
+        ? ext.extractedImages
+        : ext.featuredImage
+        ? [ext.featuredImage]
+        : [];
+      setExtractedSourcePhotos(imgs);
+      if (ext.featuredImage || imgs[0]) {
+        setEditedFeaturedImage(ext.featuredImage || imgs[0]);
+      }
+      if (ext.imageCaption) setEditedImageCaption(ext.imageCaption);
+      setEditedImageCredit(ext.imageCredit || 'बीएनडब्ल्यू न्यूज़ डेस्क');
+      if (Array.isArray(ext.galleryImages) && ext.galleryImages.length > 0) {
+        setGalleryImages(
+          ext.galleryImages.map((g: any, idx: number) => ({
+            id: g.id || `url-gal-${Date.now()}-${idx}`,
+            url: g.url,
+            caption: g.caption || '',
+            credit: g.credit || 'बीएनडब्ल्यू न्यूज़ डेस्क',
+            placement: (g.placement as PhotoPlacement) || 'END_GALLERY',
+          }))
+        );
+      } else if (imgs.length > 1) {
+        setGalleryImages(
+          imgs.slice(1, 5).map((url, idx) => ({
+            id: `url-gal-${Date.now()}-${idx}`,
+            url,
+            caption: `${(ext.headline || '').slice(0, 60)} — दृश्य ${idx + 2}`,
+            credit: 'बीएनडब्ल्यू न्यूज़ डेस्क',
+            placement: idx === 0 ? 'MID_BODY' : 'END_GALLERY',
+          }))
+        );
+      }
+      if (ext.officialStatement) setEditedOfficialStatement(ext.officialStatement);
+      if (Array.isArray(ext.tags) && ext.tags.length > 0) {
+        setEditedTags(ext.tags.join(', '));
+      }
+      if (Array.isArray(ext.hashtags) && ext.hashtags.length > 0) {
+        setEditedHashtags(ext.hashtags.join(' '));
+      }
+      setEditedSeoTitle((ext.headline || '').slice(0, 65));
+      setEditedSeoDesc((ext.subheadline || ext.summary || '').slice(0, 160));
+      setEditedAuthorName('बीएनडब्ल्यू न्यूज़ डेस्क');
+      setNewSourceUrl(ext.sourceUrl || trimmed);
+      setDeskNotice({
+        type: 'success',
+        text: `✨ वेब लिंक से हेडलाइन, सब-हेडलाइन, खबर और ${imgs.length} फ़ोटो ऑटो-फ़िल हो गए हैं (${ext.isAiAssisted ? 'Gemini AI एडिटर' : 'स्मार्ट एडिटर'})! अब क्रॉस-चेक करके सहेजें या प्रकाशित करें।`,
+      });
+    } catch (err: any) {
+      setDeskNotice({
+        type: 'error',
+        text: err?.message || 'वेब लिंक से ऑटो-फ़िल करने में त्रुटि हुई।',
+      });
+    } finally {
+      setIsAutoFillingUrl(false);
+    }
   };
 
   useEffect(() => {
@@ -491,6 +607,9 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       imageCaption: editedImageCaption,
       imageCredit: editedImageCredit,
       galleryImages: galleryImages,
+      extractedImages: extractedSourcePhotos,
+      sourceUrl: newSourceUrl || undefined,
+      sourceName: newSourceUrl ? 'बीएनडब्ल्यू न्यूज़ डेस्क' : undefined,
       officialStatement: editedOfficialStatement,
       authorName: editedAuthorName || currentUser?.name || 'मुख्य संपादक',
       authorRole: 'DESK_CHIEF',
@@ -691,6 +810,137 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     } finally {
       setIsAiAuditing(false);
     }
+  };
+
+  const saveUndoSnapshot = () => {
+    setMasterUndoSnapshot({
+      title: editedTitle,
+      subheadline: editedSubheadline,
+      content: editedContent,
+      officialStatement: editedOfficialStatement,
+      tags: editedTags,
+      hashtags: editedHashtags,
+      seoTitle: editedSeoTitle,
+      seoDesc: editedSeoDesc,
+    });
+  };
+
+  const handleUndoMasterInput = () => {
+    if (!masterUndoSnapshot) return;
+    setEditedTitle(masterUndoSnapshot.title);
+    setEditedSubheadline(masterUndoSnapshot.subheadline);
+    setEditedContent(masterUndoSnapshot.content);
+    setEditedOfficialStatement(masterUndoSnapshot.officialStatement);
+    setEditedTags(masterUndoSnapshot.tags);
+    setEditedHashtags(masterUndoSnapshot.hashtags);
+    setEditedSeoTitle(masterUndoSnapshot.seoTitle);
+    setEditedSeoDesc(masterUndoSnapshot.seoDesc);
+    setMasterUndoSnapshot(null);
+    setMasterInputFeedback('↩️ पिछले मान सफलतापूर्वक वापस बहाल कर दिए गए हैं।');
+  };
+
+  const applyMasterInputScript = (rawScript: string) => {
+    const trimmed = String(rawScript || '').trim();
+    if (!trimmed) {
+      setDeskNotice({ type: 'error', text: 'मास्टर इनपुट में कृपया ChatGPT या संपादित स्क्रिप्ट पेस्ट करें।' });
+      return;
+    }
+    const parsed = parseMasterNewsScript(trimmed);
+    saveUndoSnapshot();
+
+    if (!isEditing && !isCreatingNew) setIsEditing(true);
+    if (parsed.headline) setEditedTitle(parsed.headline);
+    if (parsed.subheadline) setEditedSubheadline(parsed.subheadline);
+    if (parsed.content) setEditedContent(parsed.content);
+    if (parsed.officialStatement) setEditedOfficialStatement(parsed.officialStatement);
+    if (parsed.tags.length > 0) setEditedTags(parsed.tags.join(', '));
+    if (parsed.hashtags.length > 0) setEditedHashtags(parsed.hashtags.join(' '));
+    if (parsed.seoTitle) setEditedSeoTitle(parsed.seoTitle);
+    if (parsed.seoDescription) setEditedSeoDesc(parsed.seoDescription);
+
+    const summaryText = `✓ मास्टर इनपुट से ऑटो-फ़िल पूर्ण: ${parsed.filledFields.join(' • ')}`;
+    setMasterInputFeedback(summaryText);
+    setDeskNotice({ type: 'success', text: summaryText });
+  };
+
+  const handleCopyForChatGpt = () => {
+    const promptText = buildChatGptPromptForArticle({
+      title: editedTitle || selectedArticle?.title || '',
+      subheadline: editedSubheadline || selectedArticle?.subheadline || '',
+      content: editedContent || selectedArticle?.content || '',
+      stateName: editedStateName || 'मध्य प्रदेश',
+      districtName: editedDistrict === 'NONE' ? '' : editedDistrict,
+      categoryName: editedCategory,
+    });
+    navigator.clipboard?.writeText(promptText);
+    setCopiedChatGptPrompt(true);
+    setDeskNotice({
+      type: 'success',
+      text: '📋 पूरी खबर + ChatGPT फॉर्मेट प्रॉम्प्ट कॉपी हो गया! ChatGPT से प्राप्त उत्तर को नीचे "मास्टर इनपुट" बॉक्स में पेस्ट करें।',
+    });
+    setTimeout(() => setCopiedChatGptPrompt(false), 3000);
+  };
+
+  const handleAiRewriteStory = async () => {
+    if (!selectedArticle && !editedTitle.trim() && !editedContent.trim()) return;
+    setIsAiRewriting(true);
+    saveUndoSnapshot();
+    try {
+      const res = await apiClient.ai.newsroomRewrite({
+        headline: editedTitle || selectedArticle?.title || '',
+        subheadline: editedSubheadline || selectedArticle?.subheadline || '',
+        content: editedContent || selectedArticle?.content || '',
+        sourceUrl: selectedArticle?.sourceUrl || selectedArticle?.sourceFeedUrl || newSourceUrl || '',
+        stateName: editedStateName || 'मध्य प्रदेश',
+        districtName: editedDistrict === 'NONE' ? '' : editedDistrict,
+        districtId: editedDistrict === 'NONE' ? 'NONE' : selectedArticle?.districtId,
+        categoryName: editedCategory,
+      });
+
+      if (!isEditing && !isCreatingNew) setIsEditing(true);
+      if (res.headline) setEditedTitle(res.headline);
+      if (res.subheadline) setEditedSubheadline(res.subheadline);
+      if (res.content) setEditedContent(res.content);
+      if (res.officialStatement !== undefined) setEditedOfficialStatement(res.officialStatement || '');
+      if (Array.isArray(res.tags) && res.tags.length > 0) setEditedTags(res.tags.join(', '));
+      if (Array.isArray(res.hashtags) && res.hashtags.length > 0) setEditedHashtags(res.hashtags.join(' '));
+      if (res.seoTitle) setEditedSeoTitle(res.seoTitle);
+      if (res.seoDescription) setEditedSeoDesc(res.seoDescription);
+      if (res.categoryName && normalizedCategories.includes(res.categoryName)) {
+        setEditedCategory(res.categoryName);
+      }
+      if (res.districtName && editedDistrict === 'NONE' && normalizedDistricts.includes(res.districtName)) {
+        setEditedDistrict(res.districtName);
+      }
+
+      setDeskNotice({
+        type: 'success',
+        text: `✨ ${res.isAiAssisted ? `AI (${res.provider}/${res.model})` : 'BNW न्यूज़ एडिटर'} द्वारा पूरी खबर रीराइट होकर सभी कॉलम (शीर्षक, उप-शीर्षक, विवरण, टैग्स, हैशटैग्स व SEO) में भर दी गई है!`,
+      });
+    } catch (err: any) {
+      setDeskNotice({
+        type: 'error',
+        text: err?.message || 'AI से पूरी खबर रीराइट करने में त्रुटि हुई। कृपया AI API Pool जांचें या मास्टर इनपुट का उपयोग करें।',
+      });
+    } finally {
+      setIsAiRewriting(false);
+    }
+  };
+
+  const handleDeleteSourcePhoto = async (imgUrl: string) => {
+    const nextPhotos = extractedSourcePhotos.filter((u) => u !== imgUrl);
+    setExtractedSourcePhotos(nextPhotos);
+    const updates: Partial<ArticleDetail> = { extractedImages: nextPhotos };
+    if (editedFeaturedImage === imgUrl) {
+      const nextCover = nextPhotos[0] || '';
+      setEditedFeaturedImage(nextCover);
+      updates.featuredImage = nextCover;
+      updates.imageUrl = nextCover;
+    }
+    if (!isEditing && !isCreatingNew && selectedArticle?.id) {
+      await persistQuickPhotoChange(updates);
+    }
+    setDeskNotice({ type: 'success', text: 'चयनित फ़ोटो सूची से हटा दी गई।' });
   };
 
   const handleClaim = () => {
@@ -1361,6 +1611,17 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                             <span>रीअसाइन</span>
                           </button>
 
+                          {/* AI Rewrite Full Story Button */}
+                          <button
+                            type="button"
+                            onClick={handleAiRewriteStory}
+                            disabled={isAiRewriting}
+                            className="flex items-center gap-1 px-2.5 py-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded text-xs font-black transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+                          >
+                            <Sparkles className={`w-3.5 h-3.5 ${isAiRewriting ? 'animate-spin' : ''}`} />
+                            <span>{isAiRewriting ? 'AI रीराइट जारी...' : '✨ AI रीराइट'}</span>
+                          </button>
+
                           {/* Sub-editing Toggle */}
                           <button
                             type="button"
@@ -1437,7 +1698,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                     </div>
                   </div>
 
-                  {/* TOP SOURCE WEBSITE POPUP BANNER (Quick Redirect + Extract More Photos) */}
+                  {/* TOP SOURCE WEBSITE POPUP BANNER (Quick Redirect + 1-Click AI Rewrite) */}
                   {!isCreatingNew && (selectedArticle?.sourceUrl || selectedArticle?.sourceFeedUrl) && (
                     <div className="p-3.5 bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-900 text-white rounded-2xl border border-indigo-500/40 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-3">
                       <div className="flex items-start gap-2.5 min-w-0">
@@ -1481,12 +1742,12 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => handleFetchSourcePhotos()}
-                          disabled={isFetchingSourcePhotos}
-                          className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                          onClick={handleAiRewriteStory}
+                          disabled={isAiRewriting}
+                          className="px-3.5 py-1.5 bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
                         >
-                          <RefreshCw className={`w-3.5 h-3.5 ${isFetchingSourcePhotos ? 'animate-spin' : ''}`} />
-                          <span>{isFetchingSourcePhotos ? 'फ़ोटो खोज रहे हैं...' : 'वेबसाइट से और फ़ोटो लाएं'}</span>
+                          <Sparkles className={`w-3.5 h-3.5 ${isAiRewriting ? 'animate-spin' : ''}`} />
+                          <span>{isAiRewriting ? 'AI से रीराइट हो रहा है...' : '✨ AI से पूरी खबर रीराइट करें'}</span>
                         </button>
                       </div>
                     </div>
@@ -1520,9 +1781,132 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                     </div>
                   )}
 
+                  {/* Quick Web Link Auto-Fill Bar (Visible inside New Story Desk) */}
+                  {isCreatingNew && (
+                    <div className="p-3.5 bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-900 text-white rounded-2xl border border-indigo-500/40 shadow-sm space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-black flex items-center gap-1.5 text-emerald-300">
+                          <Globe className="w-4 h-4 text-emerald-400" />
+                          <span>वेब लिंक से खबर व फ़ोटो ऑटो-फ़िल करें (Quick Web Link Auto-Fill)</span>
+                        </span>
+                        <span className="text-[10px] bg-white/10 text-indigo-200 px-2 py-0.5 rounded-full font-bold">
+                          RSS में सेव नहीं होगा • सीधा फॉर्म भरेगा
+                        </span>
+                      </div>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="url"
+                          value={quickWebUrl}
+                          onChange={(e) => setQuickWebUrl(e.target.value)}
+                          placeholder="किसी भी समाचार आर्टिकल का URL यहाँ पेस्ट करें (https://...)"
+                          className="flex-1 bg-slate-800/90 border border-indigo-500/50 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAutoFillFromWebLink}
+                          disabled={isAutoFillingUrl || !quickWebUrl.trim()}
+                          className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                          {isAutoFillingUrl ? (
+                            <>
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              <span>जेनरेट हो रहा है...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>वेब लिंक से भरें</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Headline & Subheadline (Display or Edit) */}
                   {(isEditing || isCreatingNew) ? (
                     <div className="space-y-3">
+                      {/* MASTER INPUT BOX (ChatGPT / Complete Script 1-Click Auto-Fill into All Columns) */}
+                      <div className="p-3.5 bg-gradient-to-br from-amber-50 via-white to-indigo-50 border-2 border-amber-300 rounded-2xl shadow-xs space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 bg-amber-500 text-slate-950 rounded-md text-[10px] font-black uppercase tracking-wider">
+                              ⚡ मास्टर इनपुट (Master Input)
+                            </span>
+                            <span className="text-xs font-bold text-slate-800">
+                              ChatGPT स्क्रिप्ट यहाँ पेस्ट करें — सभी कॉलम ऑटोमैटिक भर जाएंगे
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleCopyForChatGpt}
+                              className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                              title="वर्तमान खबर + ChatGPT फॉर्मेट प्रॉम्प्ट कॉपी करें"
+                            >
+                              {copiedChatGptPrompt ? <CheckCheck className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-amber-300" />}
+                              <span>{copiedChatGptPrompt ? 'ChatGPT प्रॉम्प्ट कॉपी हुआ ✓' : '📋 ChatGPT के लिए कॉपी करें'}</span>
+                            </button>
+                            {masterUndoSnapshot && (
+                              <button
+                                type="button"
+                                onClick={handleUndoMasterInput}
+                                className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                <span>पूर्ववत करें (Undo)</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <textarea
+                          value={masterInputText}
+                          onChange={(e) => setMasterInputText(e.target.value)}
+                          onPaste={(e) => {
+                            const pasted = e.clipboardData?.getData('text');
+                            if (pasted && pasted.trim().length >= 25) {
+                              setTimeout(() => {
+                                applyMasterInputScript(pasted);
+                              }, 0);
+                            }
+                          }}
+                          rows={3}
+                          placeholder="ChatGPT से तैयार पूरी खबर (Headline, Subheadline, Content Body, Tags, Hashtags, SEO Title, Meta Description) यहाँ पेस्ट करें — पेस्ट करते ही नीचे के सभी बॉक्स भर जाएंगे..."
+                          className="w-full text-xs p-2.5 border border-amber-300 rounded-xl bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none leading-relaxed"
+                        />
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-600">
+                            {masterInputFeedback ? (
+                              <strong className="text-emerald-700">{masterInputFeedback}</strong>
+                            ) : (
+                              'टिप: पेस्ट करने पर ऑटो-फ़िल तुरंत चलता है, या नीचे बटन दबाएं।'
+                            )}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {masterInputText && (
+                              <button
+                                type="button"
+                                onClick={() => setMasterInputText('')}
+                                className="px-2.5 py-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                              >
+                                साफ़ करें
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => applyMasterInputScript(masterInputText)}
+                              disabled={!masterInputText.trim()}
+                              className="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>⚡ सभी बॉक्सेस में भरें</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <label className="text-xs font-bold text-slate-700">
@@ -1756,8 +2140,21 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                               alt="मुख्य फोटो पूर्वावलोकन"
                               className="w-full h-48 sm:h-56 object-cover"
                             />
-                            <div className="absolute top-2 right-2 bg-slate-900/80 text-white text-[10px] px-2 py-0.5 rounded backdrop-blur-xs font-semibold">
-                              मुख्य फोटो • {PHOTO_PLACEMENT_OPTIONS.find((o) => o.value === featuredPlacement)?.label}
+                            <div className="absolute top-2 right-2 flex items-center gap-1.5">
+                              <div className="bg-slate-900/80 text-white text-[10px] px-2 py-0.5 rounded backdrop-blur-xs font-semibold">
+                                मुख्य फोटो • {PHOTO_PLACEMENT_OPTIONS.find((o) => o.value === featuredPlacement)?.label}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditedFeaturedImage('');
+                                  setDeskNotice({ type: 'success', text: 'मुख्य कवर फ़ोटो हटा दी गई।' });
+                                }}
+                                title="मुख्य कवर फ़ोटो हटाएं"
+                                className="bg-red-600/90 hover:bg-red-700 text-white rounded-full p-1 shadow-xs cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           </div>
                         )}
@@ -1789,12 +2186,21 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                         {extractedSourcePhotos.length > 0 && (
                           <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2">
                             <div className="flex items-center justify-between text-xs font-bold text-emerald-900">
-                              <span>🌐 मूल वेबसाइट से प्राप्त फ़ोटो ({extractedSourcePhotos.length}) — 1-क्लिक में चुनें:</span>
+                              <span>🌐 मूल वेबसाइट से प्राप्त फ़ोटो ({extractedSourcePhotos.length}) — 1-क्लिक में चुनें या हटाएं:</span>
                             </div>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                               {extractedSourcePhotos.map((imgUrl, idx) => (
-                                <div key={`${imgUrl}-${idx}`} className="bg-white rounded-lg border border-emerald-200 overflow-hidden shadow-2xs flex flex-col">
+                                <div key={`${imgUrl}-${idx}`} className="relative bg-white rounded-lg border border-emerald-200 overflow-hidden shadow-2xs flex flex-col">
                                   <img src={imgUrl} alt={`स्रोत फ़ोटो ${idx + 1}`} className="w-full h-20 object-cover" />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteSourcePhoto(imgUrl)}
+                                    title="यह फ़ोटो हटाएं"
+                                    aria-label="वेबसाइट फ़ोटो हटाएं"
+                                    className="absolute top-1 right-1 bg-red-600/90 hover:bg-red-700 text-white rounded-full p-1 shadow-xs cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
                                   <div className="p-1 flex items-center gap-1 bg-slate-50 border-t border-slate-100">
                                     <button
                                       type="button"
@@ -3071,8 +3477,16 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-72 overflow-y-auto pr-1">
                   {extractedSourcePhotos.map((imgUrl, idx) => (
-                    <div key={`pop-img-${idx}`} className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-2xs flex flex-col">
+                    <div key={`pop-img-${idx}`} className="relative border border-slate-200 rounded-xl overflow-hidden bg-white shadow-2xs flex flex-col">
                       <img src={imgUrl} alt={`स्रोत फ़ोटो ${idx + 1}`} className="w-full h-28 object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSourcePhoto(imgUrl)}
+                        title="फ़ोटो हटाएं"
+                        className="absolute top-1.5 right-1.5 bg-red-600/90 hover:bg-red-700 text-white rounded-full p-1 shadow-xs cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
                       <div className="p-1.5 flex items-center gap-1 bg-slate-50 border-t border-slate-100">
                         <button
                           type="button"

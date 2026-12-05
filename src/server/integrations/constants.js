@@ -41,9 +41,9 @@ export const CANONICAL_SEED_PROVIDERS = [
   {
     id: 'prov-gemini',
     providerId: 'google_gemini',
-    name: 'Google Gemini 1.5 Pro & Flash',
+    name: 'Google Gemini 2.5 Flash & Pro (AI Studio)',
     category: 'ai_services',
-    documentationUrl: 'https://ai.google.dev/docs',
+    documentationUrl: 'https://aistudio.google.com/apikey',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     authMethod: 'api_key',
     supportedCapabilities: ['text_generation', 'news_drafting', 'headline_generation', 'fact_checking', 'devanagari_grammar'],

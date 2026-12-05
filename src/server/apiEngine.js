@@ -8,6 +8,7 @@
  * Master Execution: BNW-004
  */
 
+import './envLoader.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,7 +43,7 @@ import { performFactCheck } from './ai/factCheckAgent.js';
 import { conductNewsResearch } from './ai/researchAgent.js';
 import { generateSocialCaptions } from './ai/socialAgent.js';
 import { optimizeNewsSeo } from './ai/seoAgent.js';
-import { rewriteExtractedNewsItem } from './ai/editorialRewriterAgent.js';
+import { rewriteExtractedNewsItem, rewriteArticleForNewsroom } from './ai/editorialRewriterAgent.js';
 import {
   ProviderRegistry,
   RssManager,
@@ -5667,7 +5668,7 @@ export async function handleApiRequest(req, res) {
     if (!u) return false;
     const roles = Array.isArray(u.roles) ? u.roles.map((r) => r.toUpperCase()) : [String(u.role || '').toUpperCase()];
     return roles.some((r) =>
-      ['REPORTER', 'STRINGER', 'CORRESPONDENT', 'DESK_WRITER', 'EDITOR', 'CHIEF_EDITOR', 'MANAGING_EDITOR', 'ADMIN', 'SUPER_ADMIN'].includes(r)
+      ['REPORTER', 'STRINGER', 'CORRESPONDENT', 'DESK_WRITER', 'EDITOR', 'CHIEF_EDITOR', 'MANAGING_EDITOR', 'ADMIN', 'MASTER_ADMIN', 'SUPER_ADMIN'].includes(r)
     );
   };
 
@@ -5675,7 +5676,7 @@ export async function handleApiRequest(req, res) {
     if (!u) return false;
     const roles = Array.isArray(u.roles) ? u.roles.map((r) => r.toUpperCase()) : [String(u.role || '').toUpperCase()];
     return roles.some((r) =>
-      ['EDITOR', 'CHIEF_EDITOR', 'MANAGING_EDITOR', 'ADMIN', 'SUPER_ADMIN'].includes(r)
+      ['EDITOR', 'CHIEF_EDITOR', 'MANAGING_EDITOR', 'ADMIN', 'MASTER_ADMIN', 'SUPER_ADMIN'].includes(r)
     );
   };
 
@@ -5937,6 +5938,58 @@ export async function handleApiRequest(req, res) {
       return sendSuccess(res, result.data);
     } catch (err) {
       return sendError(res, 400, 'ERR_AI_REWRITE', err.message);
+    }
+  }
+
+  // 10e-2. Full Newsroom Review-Queue AI Rewriter (Rewrites Headline, Subheadline, Content Body, Official Statement, Tags, Hashtags, SEO)
+  if (pathname === '/api/v1/ai/newsroom-rewrite' && req.method === 'POST') {
+    if (user && !isStaffRole(user)) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'AI संपादकीय पुनर्लेखन हेतु संपादक या स्टाफ अधिकार आवश्यक हैं।');
+    }
+    const body = await parseRequestBody(req);
+    const userId = user?.id || 'usr-desk';
+    const userRole = user?.role || user?.roles?.[0] || 'EDITOR';
+
+    try {
+      const rewritten = await rewriteArticleForNewsroom({
+        headline: body.headline || body.title || '',
+        subheadline: body.subheadline || '',
+        content: body.content || '',
+        sourceUrl: body.sourceUrl || '',
+        stateName: body.stateName || 'मध्य प्रदेश',
+        districtName: body.districtName || '',
+        districtId: body.districtId,
+        categoryName: body.categoryName || 'मध्य प्रदेश',
+        preferredProvider: body.provider || null,
+        userId,
+        userRole,
+      });
+
+      await adapter.recordAiUsage({
+        userId,
+        userRole,
+        promptCategory: 'NEWS_WRITER',
+        provider: rewritten.provider,
+        model: rewritten.model,
+        inputTokens: 450,
+        outputTokens: 650,
+        totalTokens: 1100,
+        estimatedCostInr: 0.14,
+        executionTimeMs: 400,
+        success: true,
+      });
+
+      adapter.addAuditLog(
+        user?.fullName || 'संपादकीय डेस्क',
+        'AI_NEWSROOM',
+        'NEWSROOM_AI_REWRITE',
+        `AI (${rewritten.provider}/${rewritten.model}) द्वारा खबर रीराइट की गई: "${(rewritten.headline || '').slice(0, 60)}"`,
+        req
+      );
+
+      return sendSuccess(res, rewritten);
+    } catch (err) {
+      return sendError(res, 400, 'ERR_AI_NEWSROOM_REWRITE', err.message);
     }
   }
 
@@ -6357,12 +6410,14 @@ export async function handleApiRequest(req, res) {
   const apiPoolProviderIdMatch = pathname.match(/^\/api\/v1\/api-pool\/providers\/([a-zA-Z0-9_-]+)$/);
   const apiPoolProviderToggleMatch = pathname.match(/^\/api\/v1\/api-pool\/providers\/([a-zA-Z0-9_-]+)\/toggle$/);
   const apiPoolProviderHealthMatch = pathname.match(/^\/api\/v1\/api-pool\/providers\/([a-zA-Z0-9_-]+)\/health$/);
+  const apiPoolProviderPrimaryMatch = pathname.match(/^\/api\/v1\/api-pool\/providers\/([a-zA-Z0-9_-]+)\/primary$/);
 
   // 11a. List Providers
   if (pathname === '/api/v1/api-pool/providers' && req.method === 'GET') {
     const category = query.get('category') || undefined;
     const providers = await providerRegistry.getProviders(category);
-    return sendSuccess(res, { providers, total: providers.length });
+    const poolStatus = aiProviderPool.getPoolSnapshot();
+    return sendSuccess(res, { providers, total: providers.length, poolStatus });
   }
 
   // 11b. Register Provider (Admin Only)
@@ -6407,6 +6462,21 @@ export async function handleApiRequest(req, res) {
     }
     await adapter.saveApiProvider(tested, user);
     return sendSuccess(res, tested);
+  }
+
+  // 11d-2. Set Primary AI Provider in Pool (Admin Only)
+  if (apiPoolProviderPrimaryMatch && (req.method === 'POST' || req.method === 'PATCH')) {
+    if (user && !isAdminOnlyRole(user)) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'प्राथमिक API प्रोवाइडर बदलने हेतु एडमिन अधिकार अनिवार्य हैं।');
+    }
+    const providerId = apiPoolProviderPrimaryMatch[1];
+    const updated = await providerRegistry.setPrimaryProvider(providerId);
+    if (!updated) {
+      return sendError(res, 404, 'ERR_NOT_FOUND', 'प्रोवाइडर नहीं मिला।');
+    }
+    await adapter.saveApiProvider(updated, user);
+    adapter.addAuditLog(user?.fullName || 'एडमिन', 'API_POOL', 'PROVIDER_PRIMARY_SWITCHED', `प्राथमिक AI प्रोवाइडर बदला गया: ${updated.name}`, req);
+    return sendSuccess(res, updated);
   }
 
   // 11e. Get Single Provider by ID
@@ -6680,6 +6750,99 @@ export async function handleApiRequest(req, res) {
       });
     } catch (err) {
       return sendError(res, 400, 'ERR_CONVERSION_FAILED', `URL को RSS में कनवर्ट करने में त्रुटि: ${err.message}`);
+    }
+  }
+
+  // 12c-2b. Quick Web Article Link Extractor (Does NOT save URL as RSS Source)
+  if (pathname === '/api/v1/rss/quick-extract' && req.method === 'POST') {
+    if (user && !isStaffRole(user)) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'वेब लिंक से समाचार निकालने हेतु संपादक या स्टाफ अधिकार आवश्यक हैं।');
+    }
+    const body = await parseRequestBody(req);
+    const targetUrl = (body.url || '').trim();
+    if (!targetUrl || (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://'))) {
+      return sendError(res, 400, 'ERR_INVALID_URL', 'मान्य http:// अथवा https:// URL दर्ज करें।');
+    }
+    const ssrf = SsrfValidator.validateUrl(targetUrl);
+    if (!ssrf.isSafe) {
+      return sendError(res, 400, 'ERR_SSRF_BLOCKED', `असुरक्षित URL अवरुद्ध: ${ssrf.reason}`);
+    }
+
+    try {
+      const result = await extractNewsFromUrl({
+        url: targetUrl,
+        stateName: body.stateName || 'मध्य प्रदेश',
+        districtId: body.districtId,
+        district: body.district || '',
+        category: body.category || '',
+        userId: user?.id || 'usr-desk',
+        userRole: user?.role || user?.roles?.[0] || 'EDITOR',
+      });
+
+      const extracted = result.data;
+      let queuedArticle = null;
+
+      if (body.sendToReviewQueue === true) {
+        const isStateOnly =
+          extracted.districtId === null ||
+          extracted.districtId === 'NONE' ||
+          !extracted.districtName;
+        const draftPayload = {
+          title: extracted.title || extracted.headline,
+          subheadline: extracted.subheadline || extracted.subHeadline || '',
+          summary: extracted.summary || '',
+          content: extracted.content || extracted.fullContent || '',
+          category: extracted.category || body.category || 'मध्य प्रदेश',
+          categoryName: extracted.category || body.category || 'मध्य प्रदेश',
+          stateName: extracted.stateName || body.stateName || 'मध्य प्रदेश',
+          district: isStateOnly ? '' : (extracted.districtName || ''),
+          districtId: isStateOnly ? 'NONE' : (extracted.districtId || undefined),
+          districtName: isStateOnly ? '' : (extracted.districtName || ''),
+          featuredImage: extracted.featuredImage || extracted.imageUrl || undefined,
+          featuredImagePlacement: 'AFTER_HEADLINE',
+          imageUrl: extracted.imageUrl || extracted.featuredImage || undefined,
+          imageCaption: extracted.imageCaption || '',
+          imageCredit: extracted.imageCredit || 'बीएनडब्ल्यू न्यूज़ डेस्क',
+          galleryImages: extracted.galleryImages || [],
+          extractedImages: extracted.extractedImages || [],
+          officialStatement: extracted.officialStatement || undefined,
+          tags: extracted.tags || [],
+          hashtags: extracted.hashtags || ['#BreakingNewsWala'],
+          sourceUrl: extracted.sourceUrl || targetUrl,
+          sourceName: 'बीएनडब्ल्यू न्यूज़ डेस्क',
+          status: 'DRAFT',
+          isAiAssisted: Boolean(extracted.isAiAssisted),
+          isParaphrased: true,
+          isExclusive: Boolean(extracted.isExclusive),
+          exclusiveNote: extracted.exclusiveNote || '',
+          isInsufficientInfo: Boolean(extracted.isInsufficientInfo),
+          insufficientInfoReason: extracted.insufficientInfoReason || '',
+          priority: extracted.isExclusive ? 'HIGH' : 'NORMAL',
+          authorId: user?.id || 'usr-desk',
+          authorName: 'बीएनडब्ल्यू न्यूज़ डेस्क',
+        };
+
+        const draft = await adapter.createDraft(draftPayload, user);
+        queuedArticle = typeof adapter.submitArticle === 'function'
+          ? await adapter.submitArticle(draft.id, user?.id || 'usr-desk')
+          : draft;
+      }
+
+      adapter.addAuditLog(
+        user?.fullName || 'संपादकीय डेस्क',
+        'RSS_QUICK_LINK',
+        body.sendToReviewQueue ? 'QUICK_LINK_QUEUED' : 'QUICK_LINK_EXTRACTED',
+        `त्वरित वेब लिंक से समाचार निष्कर्षित (RSS में सेव नहीं): "${extracted.headline}"`,
+        req
+      );
+
+      return sendSuccess(res, {
+        extracted,
+        article: queuedArticle,
+        savedToRssSources: false,
+      });
+    } catch (err) {
+      return sendError(res, 400, 'ERR_QUICK_EXTRACT_FAILED', err.message || 'वेब लिंक से समाचार निकालने में त्रुटि हुई।');
     }
   }
 

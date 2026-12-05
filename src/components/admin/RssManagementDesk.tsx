@@ -171,7 +171,17 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
   const [conversionStatus, setConversionStatus] = useState<string | null>(null);
   const [convertedCount, setConvertedCount] = useState<number>(0);
 
-  // URL to RSS Converter state
+  // URL to RSS Converter & Quick Web Link state
+  const [urlToolMode, setUrlToolMode] = useState<'quick_link' | 'rss_feed'>('quick_link');
+  const [geminiActive, setGeminiActive] = useState<boolean | null>(null);
+  const [quickLinkUrl, setQuickLinkUrl] = useState('');
+  const [quickState, setQuickState] = useState('मध्य प्रदेश');
+  const [quickDistrict, setQuickDistrict] = useState('NONE');
+  const [quickCategory, setQuickCategory] = useState('मध्य प्रदेश');
+  const [isQuickExtracting, setIsQuickExtracting] = useState(false);
+  const [quickError, setQuickError] = useState<string | null>(null);
+  const [quickExtractedPreview, setQuickExtractedPreview] = useState<any | null>(null);
+
   const [converterUrl, setConverterUrl] = useState('');
   const [converterState, setConverterState] = useState('मध्य प्रदेश');
   const [converterDistrict, setConverterDistrict] = useState('NONE');
@@ -217,7 +227,51 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
 
   useEffect(() => {
     loadBackendRssData();
+    apiClient.ai
+      .fetchProviders()
+      .then((res: any) => {
+        const providers = Array.isArray(res?.providers) ? res.providers : [];
+        const activeAi = providers.some((p: any) => p.id !== 'mock' && p.configured && p.status === 'active');
+        setGeminiActive(activeAi);
+      })
+      .catch(() => setGeminiActive(false));
   }, []);
+
+  const handleQuickExtractToReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickLinkUrl.trim()) return;
+    setIsQuickExtracting(true);
+    setQuickError(null);
+    setQuickExtractedPreview(null);
+
+    try {
+      const targetDist = quickDistrict === 'NONE' ? 'NONE' : quickDistrict;
+      const res = await apiClient.rss.quickExtract({
+        url: quickLinkUrl.trim(),
+        stateName: quickState,
+        districtId: targetDist,
+        district: targetDist === 'NONE' ? '' : targetDist,
+        category: quickCategory,
+        sendToReviewQueue: true,
+      });
+
+      const queued = res.article || {
+        ...res.extracted,
+        status: 'PENDING_REVIEW',
+      };
+      await onAddPendingArticle(queued);
+      setQuickExtractedPreview(res.extracted);
+      setConvertedCount((c) => c + 1);
+      setConversionStatus(
+        `⚡ त्वरित वेब लिंक (बिना RSS सेव किए) से "${(res.extracted?.headline || '').slice(0, 50)}..." व ${res.extracted?.extractedImages?.length || 0} फ़ोटो सीधे समीक्षा कतार में भेज दिए गए हैं!`
+      );
+      setQuickLinkUrl('');
+    } catch (err: any) {
+      setQuickError(err.message || 'वेब लिंक से समाचार निकालने में त्रुटि हुई।');
+    } finally {
+      setIsQuickExtracting(false);
+    }
+  };
 
   const buildWireDraftFromSample = (
     sample: any,
@@ -651,11 +705,24 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                 <Rss className="w-5 h-5 text-red-500" />
               </span>
               <div>
-                <h2 className="text-xl font-black font-news-hero tracking-tight">
-                  आरएसएस प्रबंधन व ऑटो एआई न्यूज़ जनरेटर (RSS Management Desk)
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-xl font-black font-news-hero tracking-tight">
+                    आरएसएस प्रबंधन व त्वरित वेब लिंक डेस्क (RSS & Quick Link Desk)
+                  </h2>
+                  {geminiActive !== null && (
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                        geminiActive
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                          : 'bg-amber-500/20 text-amber-200 border-amber-400/50'
+                      }`}
+                    >
+                      {geminiActive ? '✨ Gemini / AI Pool न्यूज़ एडिटर सक्रिय' : '⚙️ स्मार्ट पार्सर (AI API Pool में Key जोड़ें)'}
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  विभिन्न समाचार वायर फ़ीड्स को जिलों व श्रेणियों से जोड़ें • एआई स्वतः हमारे संपादकीय प्रारूप में बदलेगा और समीक्षा कतार में प्रस्तुत करेगा
+                  स्थायी RSS फ़ीड सेट करें या बिना सेव किए किसी भी त्वरित वेब लिंक से सीधे खबर व फ़ोटो निकालकर समीक्षा कतार में भेजें
                 </p>
               </div>
             </div>
@@ -722,27 +789,181 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
         </div>
       </div>
 
-      {/* URL to RSS Converter Section */}
-      <div className="bg-gradient-to-br from-indigo-950 via-slate-900 to-slate-950 rounded-2xl p-6 text-white border border-indigo-800/40 shadow-xl space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-indigo-800/30 pb-3">
+      {/* Dual-Mode Web URL Tool: (1) Quick Ephemeral Article Link (Not Saved) vs (2) Recurring RSS Feed Converter */}
+      <div className="bg-gradient-to-br from-indigo-950 via-slate-900 to-slate-950 rounded-2xl p-5 sm:p-6 text-white border border-indigo-800/40 shadow-xl space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-indigo-800/30 pb-3">
           <div className="flex items-center gap-2.5">
             <span className="p-2 bg-indigo-600/30 rounded-xl text-indigo-400 border border-indigo-500/40">
               <Globe className="w-5 h-5 text-indigo-400" />
             </span>
             <div>
-              <h3 className="text-base font-black tracking-tight text-white flex items-center gap-2">
-                वेब यूआरएल से RSS फ़ीड कनवर्टर व ऑटो-सेव (Smart URL to RSS Converter)
-                <span className="px-2 py-0.5 text-[10px] bg-red-600 text-white font-extrabold rounded-full">
-                  LIVE CONVERTER
+              <h3 className="text-base font-black tracking-tight text-white flex flex-wrap items-center gap-2">
+                {urlToolMode === 'quick_link'
+                  ? 'त्वरित वेब लिंक इम्पोर्ट (बिना सेव किए सीधे समीक्षा कतार)'
+                  : 'वेब यूआरएल से RSS फ़ीड कनवर्टर व ऑटो-सेव'}
+                <span className={`px-2 py-0.5 text-[10px] font-extrabold rounded-full ${
+                  urlToolMode === 'quick_link' ? 'bg-emerald-500 text-slate-950' : 'bg-red-600 text-white'
+                }`}>
+                  {urlToolMode === 'quick_link' ? 'QUICK LINK • NO SAVE' : 'RSS FEED CONVERTER'}
                 </span>
               </h3>
               <p className="text-xs text-indigo-200/80">
-                किसी भी वेब पोर्टल का लिंक डालें • सिस्टम तुरंत RSS एंडपॉइंट खोजेगा, फ़ीड्स में जोड़ेगा और सीधे समाचार ड्राफ्ट तैयार करेगा
+                {urlToolMode === 'quick_link'
+                  ? 'यह लिंक RSS सूची में सेव नहीं होगी — सीधे असली न्यूज़ व फ़ोटो निकालकर रीराइट स्क्रिप्ट समीक्षा कतार में भेज देगी।'
+                  : 'किसी पोर्टल/फ़ीड का लिंक डालें — सिस्टम RSS एंडपॉइंट खोजकर स्थायी फ़ीड में सेव करेगा और ड्राफ्ट बनाएगा।'}
               </p>
             </div>
           </div>
+
+          <div className="flex items-center bg-slate-950/70 p-1 rounded-xl border border-indigo-700/40 text-xs font-bold shrink-0">
+            <button
+              type="button"
+              onClick={() => setUrlToolMode('quick_link')}
+              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                urlToolMode === 'quick_link'
+                  ? 'bg-emerald-500 text-slate-950 font-black shadow-sm'
+                  : 'text-indigo-200 hover:text-white'
+              }`}
+            >
+              ⚡ त्वरित वेब लिंक
+            </button>
+            <button
+              type="button"
+              onClick={() => setUrlToolMode('rss_feed')}
+              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                urlToolMode === 'rss_feed'
+                  ? 'bg-red-600 text-white font-black shadow-sm'
+                  : 'text-indigo-200 hover:text-white'
+              }`}
+            >
+              📡 RSS फ़ीड सेट करें
+            </button>
+          </div>
         </div>
 
+        {urlToolMode === 'quick_link' ? (
+          <div className="space-y-3">
+            <form onSubmit={handleQuickExtractToReview} className="space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                <div className="md:col-span-5">
+                  <label className="text-[11px] font-bold text-emerald-200 block mb-1">
+                    समाचार आर्टिकल वेब लिंक (Quick Article URL — सेव नहीं होगी) *
+                  </label>
+                  <input
+                    type="url"
+                    required
+                    placeholder="उदा. https://www.naidunia.com/madhya-pradesh/bhopal-..."
+                    value={quickLinkUrl}
+                    onChange={(e) => setQuickLinkUrl(e.target.value)}
+                    className="w-full bg-slate-800/90 border border-emerald-500/40 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 font-mono"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="text-[11px] font-bold text-indigo-200 block mb-1">राज्य (State)</label>
+                  <select
+                    value={quickState}
+                    onChange={(e) => setQuickState(e.target.value)}
+                    className="w-full bg-slate-800/90 border border-indigo-700/50 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                  >
+                    {PRIMARY_STATES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="md:col-span-3">
+                  <label className="text-[11px] font-bold text-indigo-200 block mb-1">जिला (या स्वतः पहचान)</label>
+                  <select
+                    value={quickDistrict}
+                    onChange={(e) => setQuickDistrict(e.target.value)}
+                    className="w-full bg-slate-800/90 border border-indigo-700/50 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                  >
+                    <option value="NONE">स्वतः पहचान / केवल राज्य (Auto)</option>
+                    {districts.map((d) => (
+                      <option key={d.id} value={d.nameHi}>
+                        {d.nameHi}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="text-[11px] font-bold text-indigo-200 block mb-1">श्रेणी (Category)</label>
+                  <select
+                    value={quickCategory}
+                    onChange={(e) => setQuickCategory(e.target.value)}
+                    className="w-full bg-slate-800/90 border border-indigo-700/50 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                  >
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.nameHi}>
+                        {c.nameHi}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] text-emerald-300/90 font-semibold">
+                  ✓ विज्ञापन व अनावश्यक सामग्री हटाकर केवल असली न्यूज़ + फ़ोटो सीधे समीक्षा कतार में भेजेगा (फ़ीड में सेव नहीं होगा)
+                </span>
+                <button
+                  type="submit"
+                  disabled={isQuickExtracting || !quickLinkUrl.trim()}
+                  className="px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black rounded-xl shadow-lg transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  {isQuickExtracting ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>न्यूज़ एडिटर AI द्वारा स्क्रैप व रीराइट जारी...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      <span>त्वरित खबर व फ़ोटो समीक्षा कतार में भेजें</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+
+            {quickError && (
+              <div className="p-3 bg-red-500/20 border border-red-500/50 rounded-xl text-xs text-red-200 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+                <span>{quickError}</span>
+              </div>
+            )}
+
+            {quickExtractedPreview && (
+              <div className="p-4 bg-emerald-950/50 border border-emerald-500/40 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2 py-0.5 bg-emerald-500 text-slate-950 text-[10px] font-black rounded-full">
+                      ✓ समीक्षा कतार में प्रेषित ({quickExtractedPreview.isAiAssisted ? 'Gemini AI रीराइट' : 'स्मार्ट एडिटर'})
+                    </span>
+                    <span className="text-[11px] text-emerald-200 font-semibold">
+                      फ़ोटो प्राप्त: {quickExtractedPreview.extractedImages?.length || 0}
+                    </span>
+                  </div>
+                  <h4 className="text-sm font-black text-white truncate">{quickExtractedPreview.headline}</h4>
+                  <p className="text-xs text-slate-300 line-clamp-2">{quickExtractedPreview.subheadline}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onNavigateToReviewQueue}
+                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs rounded-xl flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <span>समीक्षा कतार में खोलें</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
         <form onSubmit={handleConvertUrlToRss} className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
             <div className="md:col-span-5">
@@ -900,6 +1121,8 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
               </div>
             </div>
           </div>
+        )}
+          </>
         )}
       </div>
 

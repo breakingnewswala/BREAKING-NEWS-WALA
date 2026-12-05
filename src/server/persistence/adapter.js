@@ -2871,7 +2871,7 @@ export class LocalJsonAdapter {
   async saveApiProvider(providerData, user = null) {
     if (!this.data.apiProviders) this.data.apiProviders = [...CANONICAL_SEED_PROVIDERS];
     const id = providerData.id || `prov-${providerData.providerId}-${Date.now()}`;
-    const idx = this.data.apiProviders.findIndex((p) => p.id === id || p.providerId === providerData.providerId);
+    const idx = this.data.apiProviders.findIndex((p) => p.id === id || (!providerData.id && p.providerId === providerData.providerId));
     const now = new Date().toISOString();
 
     const record = {
@@ -3653,7 +3653,7 @@ export class LocalJsonAdapter {
   async saveApiProvider(providerData, user = null) {
     if (!this.data.apiProviders) this.data.apiProviders = [...CANONICAL_SEED_PROVIDERS];
     const id = providerData.id || `prov-${providerData.providerId}-${Date.now()}`;
-    const idx = this.data.apiProviders.findIndex((p) => p.id === id || p.providerId === providerData.providerId);
+    const idx = this.data.apiProviders.findIndex((p) => p.id === id || (!providerData.id && p.providerId === providerData.providerId));
     const now = new Date().toISOString();
 
     const record = {

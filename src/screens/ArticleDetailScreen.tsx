@@ -25,6 +25,28 @@ import {
 import { ArticleDetail, ArticleItem, CommentRecord } from '../types';
 import { BnwAiService } from '../services/aiService';
 import { apiClient } from '../services/apiClient';
+import { formatNewsTimestamp } from '../components/NewsCard';
+
+function renderInlineBold(text: string): React.ReactNode {
+  const parts = String(text || '').split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-bold text-slate-950">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="italic text-slate-600">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
 
 interface ArticleDetailScreenProps {
   article: ArticleDetail;
@@ -299,72 +321,83 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
   };
 
   return (
-    <div className="bg-white min-h-screen pb-24">
+    <div className="bg-slate-50/70 min-h-screen pb-24">
       {/* Sticky Sub-Header */}
-      <div className="sticky top-[52px] z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 py-2 flex items-center justify-between">
-        <button
-          onClick={onBackClick}
-          className="flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-red-600 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>वापस जाएं</span>
-        </button>
-
-        <div className="flex items-center gap-1">
-          {/* Font Size Adjusters */}
-          <div className="flex items-center bg-slate-100 rounded-lg p-0.5 mr-1">
+      <div className="sticky top-[56px] z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 sm:px-4 py-2">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <button
-              onClick={() => setFontSizeLevel('normal')}
-              title="सामान्य फ़ॉन्ट"
-              className={`px-1.5 py-0.5 text-xs font-bold rounded ${
-                fontSizeLevel === 'normal' ? 'bg-white shadow-xs text-red-600' : 'text-slate-600'
-              }`}
+              onClick={onBackClick}
+              className="flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-[#ED1727] transition-colors shrink-0 cursor-pointer"
             >
-              A
+              <ArrowLeft className="w-4 h-4" />
+              <span>वापस जाएं</span>
             </button>
-            <button
-              onClick={() => setFontSizeLevel('large')}
-              title="बड़ा फ़ॉन्ट"
-              className={`px-1.5 py-0.5 text-xs font-bold rounded ${
-                fontSizeLevel === 'large' ? 'bg-white shadow-xs text-red-600' : 'text-slate-600'
-              }`}
-            >
-              <ZoomIn className="w-3.5 h-3.5 inline" />
-            </button>
-            <button
-              onClick={() => setFontSizeLevel('xlarge')}
-              title="अति बड़ा फ़ॉन्ट"
-              className={`px-1.5 py-0.5 text-xs font-bold rounded ${
-                fontSizeLevel === 'xlarge' ? 'bg-white shadow-xs text-red-600' : 'text-slate-600'
-              }`}
-            >
-              A+
-            </button>
+            <span className="hidden sm:inline text-slate-300">/</span>
+            <span className="hidden sm:inline text-xs font-semibold text-slate-500 truncate">
+              {article.categoryName || 'मध्य प्रदेश'} {article.districtName ? `• ${article.districtName}` : ''}
+            </span>
           </div>
 
-          {/* Bookmark Toggle */}
-          <button
-            onClick={() => onBookmarkToggle(article.id)}
-            aria-label="बुकमार्क"
-            className={`p-2 rounded-full hover:bg-slate-100 transition-colors ${
-              isBookmarked ? 'text-[#ED1727]' : 'text-slate-600'
-            }`}
-          >
-            {isBookmarked ? <BookmarkCheck className="w-5 h-5 fill-current" /> : <Bookmark className="w-5 h-5" />}
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {/* Font Size Adjusters */}
+            <div className="flex items-center bg-slate-100 rounded-lg p-0.5 mr-1">
+              <button
+                onClick={() => setFontSizeLevel('normal')}
+                title="सामान्य फ़ॉन्ट"
+                className={`px-2 py-1 text-xs font-bold rounded cursor-pointer ${
+                  fontSizeLevel === 'normal' ? 'bg-white shadow-xs text-[#ED1727]' : 'text-slate-600'
+                }`}
+              >
+                A
+              </button>
+              <button
+                onClick={() => setFontSizeLevel('large')}
+                title="बड़ा फ़ॉन्ट"
+                className={`px-2 py-1 text-xs font-bold rounded cursor-pointer ${
+                  fontSizeLevel === 'large' ? 'bg-white shadow-xs text-[#ED1727]' : 'text-slate-600'
+                }`}
+              >
+                <ZoomIn className="w-3.5 h-3.5 inline" />
+              </button>
+              <button
+                onClick={() => setFontSizeLevel('xlarge')}
+                title="अति बड़ा फ़ॉन्ट"
+                className={`px-2 py-1 text-xs font-bold rounded cursor-pointer ${
+                  fontSizeLevel === 'xlarge' ? 'bg-white shadow-xs text-[#ED1727]' : 'text-slate-600'
+                }`}
+              >
+                A+
+              </button>
+            </div>
 
-          {/* Share Action */}
-          <button
-            onClick={() => onShareArticle(article)}
-            aria-label="शेयर करें"
-            className="p-2 text-slate-600 hover:text-red-600 hover:bg-slate-100 rounded-full transition-colors"
-          >
-            <Share2 className="w-5 h-5" />
-          </button>
+            {/* Bookmark Toggle */}
+            <button
+              onClick={() => onBookmarkToggle(article.id)}
+              aria-label="बुकमार्क"
+              className={`p-2 rounded-full hover:bg-slate-100 transition-colors cursor-pointer ${
+                isBookmarked ? 'text-[#ED1727]' : 'text-slate-600'
+              }`}
+            >
+              {isBookmarked ? <BookmarkCheck className="w-5 h-5 fill-current" /> : <Bookmark className="w-5 h-5" />}
+            </button>
+
+            {/* Share Action */}
+            <button
+              onClick={() => onShareArticle(article)}
+              aria-label="शेयर करें"
+              className="p-2 text-slate-600 hover:text-[#ED1727] hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+            >
+              <Share2 className="w-5 h-5" />
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="max-w-3xl mx-auto px-4 py-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* LEFT 8 COLUMNS: Main Editorial Reader Canvas */}
+          <article className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 sm:p-6 md:p-7">
         {/* Category & District Chips */}
         <div className="flex flex-wrap items-center gap-2 mb-2">
           {article.isBreaking && (
@@ -410,7 +443,14 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
             <div className="mb-3 space-y-3">
               {aboveImages.map((img, i) => (
                 <div key={img.id || i} className="rounded-xl overflow-hidden border border-slate-200 shadow-2xs">
-                  <img src={img.url} alt={img.caption || article.title} className="w-full h-auto max-h-[420px] object-cover" />
+                  <img
+                    src={img.url}
+                    alt={img.caption || article.title}
+                    onError={(e) => {
+                      (e.currentTarget.parentElement as HTMLElement | null)?.classList.add('hidden');
+                    }}
+                    className="w-full h-auto max-h-[420px] object-cover"
+                  />
                   {(img.caption || img.credit) && (
                     <div className="bg-slate-50 px-3 py-2 text-[11px] text-slate-600 border-t border-slate-200 flex flex-col md:flex-row md:justify-between gap-1">
                       <span>{img.caption}</span>
@@ -449,7 +489,14 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
             <div className="mt-3.5 space-y-3">
               {afterHeadImages.map((img, i) => (
                 <div key={img.id || i} className="rounded-xl overflow-hidden border border-slate-200 shadow-2xs">
-                  <img src={img.url} alt={img.caption || article.title} className="w-full h-auto max-h-[420px] object-cover" />
+                  <img
+                    src={img.url}
+                    alt={img.caption || article.title}
+                    onError={(e) => {
+                      (e.currentTarget.parentElement as HTMLElement | null)?.classList.add('hidden');
+                    }}
+                    className="w-full h-auto max-h-[420px] object-cover"
+                  />
                   {(img.caption || img.credit) && (
                     <div className="bg-slate-50 px-3 py-2 text-[11px] text-slate-600 border-t border-slate-200 flex flex-col md:flex-row md:justify-between gap-1">
                       <span>{img.caption}</span>
@@ -489,7 +536,14 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
             <div className="mt-3.5 space-y-3">
               {afterSubImages.map((img, i) => (
                 <div key={img.id || i} className="rounded-xl overflow-hidden border border-slate-200 shadow-2xs">
-                  <img src={img.url} alt={img.caption || article.title} className="w-full h-auto max-h-[400px] object-cover" />
+                  <img
+                    src={img.url}
+                    alt={img.caption || article.title}
+                    onError={(e) => {
+                      (e.currentTarget.parentElement as HTMLElement | null)?.classList.add('hidden');
+                    }}
+                    className="w-full h-auto max-h-[400px] object-cover"
+                  />
                   {(img.caption || img.credit) && (
                     <div className="bg-slate-50 px-3 py-2 text-[11px] text-slate-600 border-t border-slate-200 flex flex-col md:flex-row md:justify-between gap-1">
                       <span>{img.caption}</span>
@@ -522,7 +576,7 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
                 <CheckCircle className="w-3.5 h-3.5 text-blue-600 inline" />
               </p>
               <p className="text-[11px] text-slate-500">
-                {article.authorRole || 'संवाददाता'} • {article.publishedAt || article.createdAt}
+                {article.authorRole || 'संवाददाता'} • {formatNewsTimestamp(article.publishedAt || article.createdAt)}
               </p>
             </div>
           </div>
@@ -738,7 +792,14 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
                     if (!imgUrl) return null;
                     return (
                       <figure key={`inline-${idx}`} className="my-4 rounded-xl overflow-hidden border border-slate-200 bg-white shadow-2xs">
-                        <img src={imgUrl.trim()} alt={imgCap || 'संबंधित समाचार दृश्य'} className="w-full h-auto max-h-[400px] object-cover" />
+                        <img
+                          src={imgUrl.trim()}
+                          alt={imgCap || 'संबंधित समाचार दृश्य'}
+                          onError={(e) => {
+                            (e.currentTarget.parentElement as HTMLElement | null)?.classList.add('hidden');
+                          }}
+                          className="w-full h-auto max-h-[400px] object-cover"
+                        />
                         {(imgCap || imgCredit) && (
                           <figcaption className="bg-slate-50 px-3 py-2 text-[11px] text-slate-600 border-t border-slate-100 flex flex-wrap justify-between gap-1">
                             <span>{imgCap || 'संबंधित समाचार दृश्य'}</span>
@@ -752,11 +813,45 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
                   const currentTextIndex = textParaSeen;
                   textParaSeen += 1;
 
+                  let renderedBlock: React.ReactNode;
+                  if (trimmed === '---' || trimmed === '___') {
+                    renderedBlock = <hr className="border-slate-200 my-4" />;
+                  } else if (trimmed.startsWith('## ')) {
+                    renderedBlock = (
+                      <h2 className="font-news-editorial font-bold text-lg md:text-xl text-slate-900 border-l-4 border-[#ED1727] pl-3 mt-5 mb-1 leading-snug">
+                        {renderInlineBold(trimmed.slice(3).trim())}
+                      </h2>
+                    );
+                  } else if (trimmed.startsWith('### ')) {
+                    renderedBlock = (
+                      <h3 className="font-news-editorial font-bold text-base md:text-lg text-slate-900 mt-4 mb-1 leading-snug">
+                        {renderInlineBold(trimmed.slice(4).trim())}
+                      </h3>
+                    );
+                  } else if (trimmed.startsWith('> ')) {
+                    renderedBlock = (
+                      <blockquote className="border-l-4 border-amber-500 bg-amber-50/70 px-4 py-3 rounded-r-xl italic text-slate-800 text-sm md:text-base leading-relaxed">
+                        {renderInlineBold(trimmed.slice(2).trim())}
+                      </blockquote>
+                    );
+                  } else if (trimmed.startsWith('- ') || trimmed.startsWith('• ')) {
+                    renderedBlock = (
+                      <div className="flex items-start gap-2 pl-2 text-slate-800 leading-relaxed">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#ED1727] mt-2.5 shrink-0" />
+                        <span>{renderInlineBold(trimmed.slice(2).trim())}</span>
+                      </div>
+                    );
+                  } else {
+                    renderedBlock = (
+                      <p className="whitespace-pre-line leading-relaxed font-normal text-slate-800">
+                        {renderInlineBold(trimmed)}
+                      </p>
+                    );
+                  }
+
                   return (
                     <React.Fragment key={idx}>
-                      <p className="whitespace-pre-line leading-relaxed font-normal">
-                        {para}
-                      </p>
+                      {renderedBlock}
                       {currentTextIndex === 0 && renderPlacedBlock('AFTER_PARAGRAPH_1')}
                       {currentTextIndex === 1 && renderPlacedBlock('AFTER_PARAGRAPH_2')}
                       {currentTextIndex === midIdx && currentTextIndex !== 0 && currentTextIndex !== 1 && renderPlacedBlock('MID_BODY')}
@@ -955,6 +1050,52 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
               ))}
             </div>
           )}
+        </div>
+          </article>
+
+          {/* RIGHT 4 COLUMNS: Sticky Related Stories Sidebar (NaiDunia Style) */}
+          <aside className="lg:col-span-4 space-y-5 lg:sticky lg:top-[116px]">
+            {relatedArticles.length > 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 space-y-3">
+                <h3 className="text-sm font-news-editorial font-bold text-slate-900 pb-2 border-b border-slate-200 flex items-center gap-2">
+                  <span className="w-1.5 h-4 bg-[#ED1727] rounded-full inline-block" />
+                  <span>खबरें और भी (ताज़ा समाचार)</span>
+                </h3>
+                <div className="divide-y divide-slate-100">
+                  {relatedArticles.slice(0, 6).map((rel) => {
+                    const relImg = rel.featuredImage || rel.imageUrl;
+                    return (
+                      <div
+                        key={`side-${rel.id}`}
+                        onClick={() => onRelatedArticleClick(rel.id)}
+                        className="py-2.5 first:pt-1 last:pb-1 flex items-start gap-3 cursor-pointer group"
+                      >
+                        {relImg && (
+                          <img
+                            src={relImg}
+                            alt={rel.title}
+                            loading="lazy"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                            className="w-20 h-14 object-cover rounded-lg shrink-0 bg-slate-100"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[10px] font-bold text-[#344FD6] block">
+                            {rel.districtName || rel.categoryName || 'मध्य प्रदेश'}
+                          </span>
+                          <p className="text-xs font-bold text-slate-800 group-hover:text-[#ED1727] line-clamp-2 leading-snug mt-0.5">
+                            {rel.title}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </aside>
         </div>
       </div>
     </div>

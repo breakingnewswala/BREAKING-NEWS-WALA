@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { SsrfValidator } from './ssrfValidator.js';
 import { SafeXmlParser } from './xmlParser.js';
 import { INITIAL_NEWS_SOURCES } from './constants.js';
-import { rewriteExtractedNewsItem } from '../ai/editorialRewriterAgent.js';
+import { rewriteExtractedNewsItem, stripLeadingNonePrefix, sanitizePlaceLabel } from '../ai/editorialRewriterAgent.js';
 
 export class RssManager {
   constructor(adapter) {
@@ -103,12 +103,17 @@ export class RssManager {
       combined.includes('doubleclick') ||
       combined.includes('googlesyndication') ||
       combined.includes('scorecardresearch') ||
+      combined.includes('vdo.ai') ||
+      combined.includes('jwplayer') ||
+      combined.includes('brightcove') ||
       combined.includes('placeholder') ||
       combined.includes('no-image') ||
       combined.includes('default-img') ||
       combined.includes('preferredsources') ||
       combined.includes('app-banner') ||
-      /(\/|_|-)logo(\b|\.|_|-|\d)|site-logo|brand-logo|header-logo|publisher-logo/i.test(combined)
+      combined.includes('author-img') ||
+      combined.includes('avatar') ||
+      /(\/|_|-)logo(\b|\.|_|-|\d)|site-logo|brand-logo|header-logo|publisher-logo|share-icon|whatsapp-icon/i.test(combined)
     );
   }
 
@@ -178,6 +183,11 @@ export class RssManager {
     const imgTagRegex = /<img\b([^>]+)>/gi;
     while ((m = imgTagRegex.exec(scanHtml)) !== null) {
       const attrs = m[1] || '';
+      const wMatch = attrs.match(/\bwidth=["']?(\d+)/i);
+      const hMatch = attrs.match(/\bheight=["']?(\d+)/i);
+      if ((wMatch && parseInt(wMatch[1], 10) < 110) || (hMatch && parseInt(hMatch[1], 10) < 80)) {
+        continue;
+      }
       const srcMatch =
         attrs.match(/\bdata-src=["']([^"']+)["']/i) ||
         attrs.match(/\bdata-original=["']([^"']+)["']/i) ||
@@ -368,7 +378,7 @@ export class RssManager {
         mediaUrls: blockImages.slice(0, 6),
         sourceUrl: itemUrl,
         publisher,
-        district: defaults.district || 'भोपाल',
+        district: sanitizePlaceLabel(defaults.district) || 'भोपाल',
         category: defaults.category || 'मध्य प्रदेश',
       });
     }
@@ -416,7 +426,7 @@ export class RssManager {
           mediaUrls: nearImgs.slice(0, 4),
           sourceUrl: itemUrl,
           publisher,
-          district: defaults.district || 'भोपाल',
+          district: sanitizePlaceLabel(defaults.district) || 'भोपाल',
           category: defaults.category || 'मध्य प्रदेश',
         });
       }
@@ -566,6 +576,71 @@ export class RssManager {
           )
         );
     return [...enriched, ...remaining];
+  }
+
+  /**
+   * Fetches a single news article webpage, extracts ONLY real article text & article-scoped photos,
+   * and rewrites it via Senior News Editor AI (or deterministic cleaner).
+   */
+  static async fetchSingleArticleFromUrl(targetUrl, options = {}) {
+    const doc = await this.fetchExternalDocument(
+      targetUrl,
+      'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+    );
+    if (!doc.ok || !doc.text) {
+      throw new Error(`वेबसाइट लोड करने में विफल (HTTP ${doc.status || 400})`);
+    }
+    const finalUrl = doc.finalUrl || targetUrl;
+    const html = doc.text;
+    const parsedHost = new URL(finalUrl).hostname.replace(/^www\./, '');
+
+    const detailImages = this.extractHtmlImages(html, finalUrl, {
+      allowBrandFallback: false,
+      scopeToArticle: true,
+    });
+    const ldDocs = this.extractJsonLdArticles(html, finalUrl, parsedHost, options);
+    const ldPrimary = ldDocs.find((d) => (d.content || '').length > 150) || ldDocs[0];
+    const cleanHtmlBody = SafeXmlParser.extractCleanArticleBodyFromHtml(html);
+
+    const ogTitle = html.match(/<meta\s+(?:property|name)=["'](?:og:title|twitter:title)["']\s+content=["']([^"']+)["']/i)?.[1] || '';
+    const titleTag = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '';
+    const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || '';
+    const ogDesc = html.match(/<meta\s+(?:property|name)=["'](?:og:description|twitter:description|description)["']\s+content=["']([^"']+)["']/i)?.[1] || '';
+
+    const rawTitle = SafeXmlParser.htmlToPlainText(h1 || ldPrimary?.title || ogTitle || titleTag).trim();
+    const rawSummary = SafeXmlParser.htmlToPlainText(ogDesc || ldPrimary?.summary || cleanHtmlBody.split('\n\n')[0] || rawTitle).trim();
+    const bestContent =
+      cleanHtmlBody.length >= (ldPrimary?.content || '').length
+        ? cleanHtmlBody
+        : ldPrimary?.content || rawSummary;
+    const mergedImgs = [...new Set([...(ldPrimary?.mediaUrls || []), ...(detailImages || [])])].slice(0, 8);
+
+    const rewritten = await rewriteExtractedNewsItem(
+      {
+        title: rawTitle || 'ताज़ा समाचार',
+        summary: rawSummary.slice(0, 240),
+        content: bestContent || rawSummary,
+        mediaUrls: mergedImgs,
+        imageUrl: mergedImgs[0] || '',
+        sourceUrl: finalUrl,
+        category: options.categoryName || ldPrimary?.category || 'मध्य प्रदेश',
+      },
+      {
+        stateName: options.stateName || 'मध्य प्रदेश',
+        districtId: options.districtId,
+        districtName: options.districtName,
+        categoryName: options.categoryName || ldPrimary?.category || 'मध्य प्रदेश',
+        userId: options.userId,
+        userRole: options.userRole,
+      }
+    );
+
+    return {
+      ...rewritten,
+      sourceUrl: finalUrl,
+      publisher: parsedHost,
+      extractedImages: mergedImgs,
+    };
   }
 
   async validateFeedUrl(feedUrl) {
@@ -804,7 +879,7 @@ export class RssManager {
             const htmlMeta = RssManager.extractHtmlMetadataAndArticles(doc.text, doc.finalUrl, {
               stateName: sourceStateName,
               districtId: sourceDistrictId === null ? 'NONE' : sourceDistrictId,
-              district: sourceDistrictName || 'NONE',
+              district: sourceDistrictName,
               category: source.sourceCategory || 'मध्य प्रदेश',
             });
             const hasRichCategoryList = htmlMeta.articles.length >= 2;
@@ -914,15 +989,67 @@ export class RssManager {
         continue;
       }
 
+      // If RSS XML only gave a short teaser or lacked photos, fetch the full linked webpage article & photos
+      let enrichedTitle = rawItem.title;
+      let enrichedDesc = rawItem.description;
+      let enrichedPlain = rawItem.plainContent || SafeXmlParser.htmlToPlainText(rawItem.content) || rawItem.description || '';
+      let enrichedMedia = Array.isArray(rawItem.mediaUrls) ? [...rawItem.mediaUrls] : [];
+
+      const shouldFetchFullLink =
+        !rawItem.isParaphrased &&
+        process.env.NODE_ENV !== 'test' &&
+        rawItem.link &&
+        rawItem.link.startsWith('http') &&
+        (enrichedPlain.length < 450 || enrichedMedia.length === 0);
+
+      if (shouldFetchFullLink) {
+        try {
+          if (SsrfValidator.validateUrl(rawItem.link).isSafe) {
+            const detailRes = await fetch(rawItem.link, {
+              headers: {
+                'User-Agent': 'Mozilla/5.0 (compatible; BreakingNewsWalaBot/1.0; +https://breakingnewswala.com)',
+                Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+              },
+              signal: AbortSignal.timeout(5500),
+            });
+            if (detailRes.ok) {
+              const detailHtml = await detailRes.text();
+              if (detailHtml && detailHtml.length > 300) {
+                const detailImgs = RssManager.extractHtmlImages(detailHtml, detailRes.url || rawItem.link, {
+                  allowBrandFallback: false,
+                  scopeToArticle: true,
+                });
+                const ldDocs = RssManager.extractJsonLdArticles(detailHtml, detailRes.url || rawItem.link, source.publisherName || '');
+                const ldPrimary = ldDocs.find((d) => (d.content || '').length > 150) || ldDocs[0];
+                const cleanHtmlBody = SafeXmlParser.extractCleanArticleBodyFromHtml(detailHtml);
+                const h1 = detailHtml.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1];
+                if (h1) {
+                  const cleanH1 = SafeXmlParser.htmlToPlainText(h1).trim();
+                  if (cleanH1.length > 12) enrichedTitle = cleanH1;
+                }
+                if (cleanHtmlBody.length > enrichedPlain.length) {
+                  enrichedPlain = cleanHtmlBody;
+                } else if ((ldPrimary?.content || '').length > enrichedPlain.length) {
+                  enrichedPlain = ldPrimary.content;
+                }
+                enrichedMedia = [...new Set([...(ldPrimary?.mediaUrls || []), ...detailImgs, ...enrichedMedia])].slice(0, 6);
+              }
+            }
+          }
+        } catch {
+          // Keep RSS XML payload if external article page times out
+        }
+      }
+
       // Paraphrase & clean every XML or HTML wire item cleanly (zero CSS, zero competitor signatures)
       const rewritten = rawItem.isParaphrased
         ? rawItem
         : await rewriteExtractedNewsItem(
             {
-              title: rawItem.title,
-              summary: rawItem.description,
-              content: rawItem.plainContent || SafeXmlParser.htmlToPlainText(rawItem.content) || rawItem.description,
-              mediaUrls: rawItem.mediaUrls || [],
+              title: enrichedTitle,
+              summary: enrichedDesc,
+              content: enrichedPlain,
+              mediaUrls: enrichedMedia,
               sourceUrl: rawItem.link || source.publisherWebsite || source.feedUrl,
               category: rawItem.categories?.[0] || source.sourceCategory,
             },
@@ -940,14 +1067,20 @@ export class RssManager {
         sourceName: source.name,
         sourceFeedUrl: source.feedUrl,
         guidHash,
-        originalTitle: rewritten.title || rawItem.title,
-        rewrittenTitle: rewritten.title || rawItem.title,
-        rewrittenSubheadline: rewritten.subheadline || rawItem.subheadline || '',
+        originalTitle: stripLeadingNonePrefix(rewritten.title || rawItem.title),
+        rewrittenTitle: stripLeadingNonePrefix(rewritten.title || rawItem.title),
+        rewrittenSubheadline: stripLeadingNonePrefix(rewritten.subheadline || rawItem.subheadline || ''),
         originalUrl: rawItem.link || source.publisherWebsite || source.feedUrl,
         originalSummary: rewritten.summary || rawItem.description,
         rewrittenSummary: rewritten.summary || rawItem.description,
         originalContent: rewritten.content || rawItem.plainContent || SafeXmlParser.htmlToPlainText(rawItem.content) || rawItem.description,
         rewrittenContent: rewritten.content || '',
+        officialStatement: rewritten.officialStatement || '',
+        tags: rewritten.tags || rawItem.tags || [],
+        hashtags: rewritten.hashtags || ['#BreakingNewsWala', '#MPNews'],
+        seoTitle: rewritten.seoTitle || '',
+        seoDescription: rewritten.seoDescription || '',
+        isAiAssisted: Boolean(rewritten.isAiAssisted),
         author: 'बीएनडब्ल्यू न्यूज़ डेस्क',
         publishedAt: rawItem.publishedAt,
         importedAt: new Date().toISOString(),
@@ -1040,10 +1173,13 @@ export class RssManager {
       rawDistrictName === 'कोई नहीं';
 
     const draftPayload = {
-      title: options.title || item.rewrittenTitle || item.originalTitle,
-      subheadline: options.subheadline || item.rewrittenSubheadline || item.originalSummary?.slice(0, 160) || '',
-      summary: options.summary || item.rewrittenSummary || item.originalSummary,
+      title: stripLeadingNonePrefix(options.title || item.rewrittenTitle || item.originalTitle),
+      subheadline: stripLeadingNonePrefix(options.subheadline || item.rewrittenSubheadline || item.originalSummary?.slice(0, 160) || ''),
+      summary: stripLeadingNonePrefix(options.summary || item.rewrittenSummary || item.originalSummary),
       content: options.content || item.rewrittenContent || item.originalContent || item.originalSummary,
+      officialStatement: options.officialStatement || item.officialStatement || '',
+      seoTitle: options.seoTitle || item.seoTitle || '',
+      seoDescription: options.seoDescription || item.seoDescription || '',
       category: options.category || item.categories?.[0] || 'madhya-pradesh',
       categoryId: options.categoryId || 'cat-mp',
       categoryName: options.categoryName,
@@ -1054,7 +1190,7 @@ export class RssManager {
       featuredImage: primaryImage || undefined,
       featuredImagePlacement: options.featuredImagePlacement || 'AFTER_HEADLINE',
       imageUrl: primaryImage || undefined,
-      imageCaption: options.imageCaption || item.imageCaption || (item.rewrittenTitle || item.originalTitle || '').slice(0, 80),
+      imageCaption: options.imageCaption || item.imageCaption || stripLeadingNonePrefix(item.rewrittenTitle || item.originalTitle || '').slice(0, 80),
       imageCredit: 'बीएनडब्ल्यू न्यूज़ डेस्क',
       galleryImages: extraGallery,
       extractedImages: mediaUrls,
@@ -1062,7 +1198,7 @@ export class RssManager {
       sourceName: item.sourceName || 'बीएनडब्ल्यू वायर डेस्क',
       sourceFeedUrl: options.sourceFeedUrl || item.sourceFeedUrl || '',
       status: 'DRAFT', // Always DRAFT first
-      isAiAssisted: Boolean(options.isAiAssisted),
+      isAiAssisted: options.isAiAssisted !== undefined ? Boolean(options.isAiAssisted) : Boolean(item.isAiAssisted),
       isParaphrased: item.isParaphrased !== false,
       isExclusive: options.isExclusive !== undefined ? Boolean(options.isExclusive) : Boolean(item.isExclusive),
       exclusiveNote: options.exclusiveNote || item.exclusiveNote || '',
@@ -1073,8 +1209,12 @@ export class RssManager {
       sourceAttribution: 'बीएनडब्ल्यू वायर फ़ीड',
       authorId: user?.id || 'usr-desk',
       authorName: 'बीएनडब्ल्यू न्यूज़ डेस्क',
-      tags: Array.isArray(options.tags) && options.tags.length > 0 ? options.tags : [...(item.categories || []), 'ताज़ा खबर'],
-      hashtags: Array.isArray(options.hashtags) ? options.hashtags : ['#BreakingNewsWala'],
+      tags: Array.isArray(options.tags) && options.tags.length > 0
+        ? options.tags
+        : (Array.isArray(item.tags) && item.tags.length > 0 ? item.tags : [...(item.categories || []), 'ताज़ा खबर']),
+      hashtags: Array.isArray(options.hashtags) && options.hashtags.length > 0
+        ? options.hashtags
+        : (Array.isArray(item.hashtags) && item.hashtags.length > 0 ? item.hashtags : ['#BreakingNewsWala']),
       editorialNotes: options.editorialNotes || [
         item.isExclusive ? item.exclusiveNote : '',
         item.isInsufficientInfo ? item.insufficientInfoReason : '',

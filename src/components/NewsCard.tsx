@@ -1,6 +1,20 @@
 import React from 'react';
-import { Share2, Bookmark, BookmarkCheck, CheckCircle2 } from 'lucide-react';
+import { Share2, Bookmark, BookmarkCheck, CheckCircle2, Clock } from 'lucide-react';
 import { ArticleItem } from '../types';
+
+export function formatNewsTimestamp(raw?: string): string {
+  if (!raw) return 'ताज़ा अपडेट';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw;
+  const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
+  if (diffMin >= 0 && diffMin < 60) {
+    return diffMin <= 1 ? 'अभी-अभी' : `${diffMin} मिनट पहले`;
+  }
+  if (diffMin >= 60 && diffMin < 1440) {
+    return `${Math.floor(diffMin / 60)} घंटे पहले`;
+  }
+  return d.toLocaleDateString('hi-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
 
 interface NewsCardProps {
   article: ArticleItem;
@@ -9,6 +23,7 @@ interface NewsCardProps {
   onBookmarkToggle?: (id: string, e: React.MouseEvent) => void;
   onShareClick?: (article: ArticleItem, e: React.MouseEvent) => void;
   featured?: boolean;
+  compact?: boolean;
 }
 
 export const NewsCard: React.FC<NewsCardProps> = ({
@@ -18,7 +33,51 @@ export const NewsCard: React.FC<NewsCardProps> = ({
   onBookmarkToggle,
   onShareClick,
   featured = false,
+  compact = false,
 }) => {
+  const imageSrc = article.featuredImage || article.imageUrl;
+
+  if (compact) {
+    return (
+      <article
+        onClick={() => onArticleClick(article.id)}
+        className="group bg-white rounded-xl border border-slate-200/90 hover:border-red-300 shadow-2xs hover:shadow-sm transition-all duration-200 cursor-pointer p-3 flex gap-3 items-start"
+      >
+        {imageSrc && (
+          <div className="relative w-24 h-20 sm:w-28 sm:h-20 rounded-lg overflow-hidden bg-slate-100 shrink-0">
+            <img
+              src={imageSrc}
+              alt={article.title}
+              loading="lazy"
+              onError={(e) => {
+                (e.currentTarget.parentElement as HTMLElement | null)?.classList.add('hidden');
+              }}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            />
+          </div>
+        )}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 mb-1 flex-wrap">
+            <span className="text-[#344FD6] uppercase">
+              {article.districtName || (article as any).stateName || article.categoryName || 'मध्य प्रदेश'}
+            </span>
+            {article.categoryName && article.districtName && (
+              <>
+                <span>•</span>
+                <span className="text-slate-600">{article.categoryName}</span>
+              </>
+            )}
+            <span>•</span>
+            <span className="text-slate-400 font-medium">{formatNewsTimestamp(article.publishedAt)}</span>
+          </div>
+          <h3 className="font-news-ui font-bold text-xs sm:text-sm text-slate-900 group-hover:text-[#ED1727] transition-colors line-clamp-2 leading-snug">
+            {article.title}
+          </h3>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <article
       onClick={() => onArticleClick(article.id)}
@@ -27,12 +86,15 @@ export const NewsCard: React.FC<NewsCardProps> = ({
       }`}
     >
       {/* Featured Image */}
-      {(article.featuredImage || article.imageUrl) && (
-        <div className={`relative w-full overflow-hidden bg-slate-100 ${featured ? 'h-52 md:h-64' : 'h-44'}`}>
+      {imageSrc && (
+        <div className={`relative w-full overflow-hidden bg-slate-100 ${featured ? 'h-52 md:h-60' : 'h-44'}`}>
           <img
-            src={article.featuredImage || article.imageUrl}
+            src={imageSrc}
             alt={article.title}
             loading="lazy"
+            onError={(e) => {
+              (e.currentTarget.parentElement as HTMLElement | null)?.classList.add('hidden');
+            }}
             className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
           />
 
@@ -57,14 +119,19 @@ export const NewsCard: React.FC<NewsCardProps> = ({
       <div className="p-3.5 md:p-4 flex flex-col flex-1 justify-between">
         <div>
           {/* Metadata Row: Category • District • Time */}
-          <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium mb-1.5">
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-medium mb-1.5 flex-wrap">
             {article.categoryName && (
               <span className="font-bold text-[#344FD6] uppercase tracking-wide">
                 {article.categoryName}
               </span>
             )}
             {article.categoryName && article.publishedAt && <span>•</span>}
-            {article.publishedAt && <span>{article.publishedAt}</span>}
+            {article.publishedAt && (
+              <span className="flex items-center gap-1">
+                <Clock className="w-3 h-3 text-slate-400" />
+                {formatNewsTimestamp(article.publishedAt)}
+              </span>
+            )}
           </div>
 
           {/* Title / Headline */}
@@ -93,7 +160,7 @@ export const NewsCard: React.FC<NewsCardProps> = ({
               {article.authorName ? article.authorName[0] : 'बी'}
             </span>
             <span className="truncate text-slate-700 font-medium">
-              {article.authorName || 'बीएनडब्ल्यू विशेष संवाददाता'}
+              {article.authorName || 'बीएनडब्ल्यू न्यूज़ डेस्क'}
             </span>
             <span title="सत्यापित संवाददाता">
               <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />

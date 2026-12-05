@@ -245,7 +245,8 @@ export async function syncUserProfileToFirestore(firebaseUser: FirebaseUser, res
   try {
     const safeName = (firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'पाठक').slice(0, 100);
     const safeEmail = (firebaseUser.email || `${firebaseUser.uid}@reader.breakingnewswala.com`).slice(0, 200);
-    const isMaster = firebaseUser.email === 'breakingnewswala.com@gmail.com';
+    const normalizedEmail = (firebaseUser.email || '').toLowerCase().trim();
+    const isMaster = ['breakingnewswala.com@gmail.com', 'riturajtomarorchha@gmail.com', 'live.bnwtv@gmail.com'].includes(normalizedEmail);
 
     // Verify if profile already exists in Firestore to execute correct create vs update rule
     const existingSnap = await getDocFromServer(userDocRef).catch(() => null);

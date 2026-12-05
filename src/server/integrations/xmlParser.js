@@ -111,12 +111,12 @@ export class SafeXmlParser {
     if (cssTokens >= 6 && trimmed.includes('{') && trimmed.includes('}')) {
       return true;
     }
-    // Boilerplate navigation / promo / cookie / app download lines
+    // Boilerplate navigation / promo / cookie / app download / related-read widget lines
     if (
-      /^(?:home|menu|search|login|register|subscribe|advertisement|follow us|copyright|all rights reserved|privacy policy|terms|मेरी खबरें|ताजा खबरें|ई-पेपर|राशिफल|पढ़ें बड़ी खबरें|को पसंदीदा स्रोत बनाएं|move to naidunia app|jagran\.com|jagran josh|her zindagi|onlymyhealth|jagran tv|vishvas news|inextlive)/i.test(
+      /^(?:home|menu|search|login|register|subscribe|advertisement|follow us|copyright|all rights reserved|privacy policy|terms|मेरी खबरें|ताजा खबरें|ई-पेपर|राशिफल|पढ़ें बड़ी खबरें|को पसंदीदा स्रोत बनाएं|move to naidunia app|jagran\.com|jagran josh|her zindagi|onlymyhealth|jagran tv|vishvas news|inextlive|यह\s*भी\s*पढ़ें|ये\s*भी\s*पढ़ें|पढ़ें\s*ये\s*भी|संबंधित\s*खबरें|खबरें\s*और\s*भी|नई\s*बड़ी\s*खबरें|आज\s*का\s*ताजा\s*मंडी\s*भाव|read\s*also|also\s*read|related\s*news|related\s*stories|skip\s*ad|highlights?$)/i.test(
         trimmed
       ) ||
-      /को पसंदीदा स्रोत बनाएं|This website uses cookie|cookie and similar technologies|Download .* App|Publish Date:\s*|Updated Date:\s*|all rights reserved|jagran\.com.*jagran josh/i.test(
+      /को पसंदीदा स्रोत बनाएं|This website uses cookie|cookie and similar technologies|Download .* App|Publish Date:\s*|Updated Date:\s*|all rights reserved|jagran\.com.*jagran josh|^(?:यह|ये)\s*भी\s*पढ़ें\s*[-–—:]/i.test(
         trimmed
       )
     ) {
@@ -195,14 +195,28 @@ export class SafeXmlParser {
       cleanDom.match(/<main\b[^>]*>([\s\S]{300,}?)<\/main>/i)?.[1] ||
       cleanDom;
 
+    const cleanPunctuation = (txt) =>
+      String(txt || '')
+        .replace(/।\s*,+/g, '।')
+        .replace(/([।?!])\s*,/g, '$1')
+        .replace(/([\u0900-\u097F]{2,20})।।+/g, '$1। ')
+        .replace(/\s+,+$/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+
     const blocks = [...articleContainer.matchAll(/<(p|h2|h3|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi)]
       .map((m) => ({
         tag: m[1].toLowerCase(),
-        text: this.htmlToPlainText(m[2]),
+        text: cleanPunctuation(this.htmlToPlainText(m[2])),
       }))
       .filter((b) => {
         const minLen = b.tag === 'h2' || b.tag === 'h3' ? 8 : 22;
-        return b.text.length >= minLen && !this.isCssOrBoilerplateLine(b.text);
+        if (b.text.length < minLen || this.isCssOrBoilerplateLine(b.text)) return false;
+        // Skip related-article links & promo boxes embedded inside article body
+        if (/^(?:यह|ये)\s*भी\s*पढ़ें|^(?:Read|Also)\s*(?:Also|Read)|^(?:संबंधित|अन्य)\s*(?:खबरें|समाचार)|^(?:आज\s*का\s*ताजा\s*मंडी\s*भाव|ताजा\s*भाव)/i.test(b.text)) {
+          return false;
+        }
+        return true;
       });
 
     const unique = [];
@@ -219,7 +233,7 @@ export class SafeXmlParser {
         unique.push(b.text);
       }
     }
-    return unique.slice(0, 16).join('\n\n');
+    return unique.slice(0, 20).join('\n\n');
   }
 
   /**

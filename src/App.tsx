@@ -45,6 +45,8 @@ import { Radio, X, Bell, CheckCircle2, ArrowUpRight } from 'lucide-react';
 import { apiClient, AuthUser, getStoredAccessToken } from './services/apiClient';
 import {
   auth,
+  signInWithGoogle,
+  getFirebaseAuthErrorMessage,
   onAuthStateChanged,
   FirebaseUser,
   syncUserProfileToFirestore,
@@ -189,12 +191,13 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleQuickMasterLogin = async () => {
+  const handleGoogleLogin = async () => {
     try {
-      const user = await apiClient.auth.login('master_admin');
-      handleBackendSessionLogin(user);
-    } catch (err) {
-      console.warn('[BNW Preview Auth] Master login fallback notice:', err);
+      await signInWithGoogle();
+    } catch (err: any) {
+      const msg = getFirebaseAuthErrorMessage(err);
+      setShareToast(msg);
+      setTimeout(() => setShareToast(null), 5000);
     }
   };
 
@@ -1387,7 +1390,7 @@ export const App: React.FC = () => {
   const bookmarkedArticlesList = articles.filter((a) => bookmarkedIds.includes(a.id));
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="min-h-screen bg-slate-50 flex flex-col font-sans overflow-x-clip">
       {/* 0. Staging Environment Indicator Banner */}
       <StagingBanner />
 
@@ -1401,7 +1404,9 @@ export const App: React.FC = () => {
         currentRole={currentRole}
         accountRole={accountRole}
         isAuthenticated={Boolean(authUser)}
-        onQuickMasterLogin={handleQuickMasterLogin}
+        onGoogleLogin={handleGoogleLogin}
+        userDisplayName={authUser?.fullName || auth.currentUser?.displayName || undefined}
+        userPhotoUrl={auth.currentUser?.photoURL || undefined}
         pendingQueueCount={pendingStories.length}
         isCollapsed={isHeaderCollapsed}
         onToggleCollapse={() => setIsHeaderCollapsed((prev) => !prev)}
@@ -1420,7 +1425,6 @@ export const App: React.FC = () => {
         onRoleChange={(role) => setCurrentRole(role)}
         onSwitchPersona={handleSwitchPersona}
         onNavigateAdminTab={handleNavigateToAdminWithEpaperAction}
-        onQuickMasterLogin={handleQuickMasterLogin}
         isAuthenticated={Boolean(authUser)}
         userCoins={userCoins}
         bookmarkedCount={bookmarkedIds.length}
@@ -1617,6 +1621,7 @@ export const App: React.FC = () => {
                 categories={CATEGORIES}
                 currentRole={currentRole}
                 accountRole={accountRole}
+                authEmail={authUser?.email || auth.currentUser?.email || undefined}
                 initialTab={adminInitialTab}
                 initialEpaperAction={adminEpaperAction}
                 onSwitchPersona={handleSwitchPersona}

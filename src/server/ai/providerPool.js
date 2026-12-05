@@ -2,11 +2,11 @@
  * BREAKING NEWS WALA (ब्रेकिंग न्यूज़ वाला)
  * Master AI Provider Pool & Credential Isolation Engine
  * Grounded in docs/17-Agents.md, docs/19-API-Pool.md, and docs/15-Security.md
- * 
+ *
  * Strict Invariants:
  * 1. Zero credential leakage: API keys never leave server memory.
- * 2. Multi-provider abstraction: Gemini, Anthropic, OpenAI, and Mock.
- * 3. Sub-1.5s multi-provider failover with circuit breakers.
+ * 2. Multi-provider abstraction: Gemini, Anthropic, OpenAI, Groq, DeepSeek, Custom & Mock.
+ * 3. Multi-key automatic failover switching with rate-limit cooldowns & round-robin/priority routing.
  * 4. Token budgeting and role-based daily quota tracking.
  */
 
@@ -16,30 +16,43 @@ export const AI_PROVIDERS = {
   GEMINI: 'gemini',
   ANTHROPIC: 'claude',
   OPENAI: 'openai',
+  GROQ: 'groq',
+  DEEPSEEK: 'deepseek',
+  CUSTOM: 'custom',
   MOCK: 'mock',
 };
 
 export const AI_MODELS = {
-  GEMINI_FLASH: 'gemini-1.5-flash',
-  GEMINI_PRO: 'gemini-1.5-pro',
+  GEMINI_FLASH: 'gemini-2.5-flash',
+  GEMINI_FLASH_LATEST: 'gemini-flash-latest',
+  GEMINI_PRO: 'gemini-2.5-pro',
   CLAUDE_SONNET: 'claude-3-5-sonnet',
   GPT_4O: 'gpt-4o',
   GPT_4O_MINI: 'gpt-4o-mini',
+  GROQ_LLAMA: 'llama-3.3-70b-versatile',
+  DEEPSEEK_CHAT: 'deepseek-chat',
   MOCK_NEWSROOM: 'bnw-mock-v1',
 };
 
 // Pricing rates per 1k tokens (USD estimate)
 const TOKEN_PRICING = {
+  'gemini-2.5-flash': { input: 0.00015, output: 0.0006 },
+  'gemini-flash-latest': { input: 0.00015, output: 0.0006 },
+  'gemini-2.5-pro': { input: 0.00125, output: 0.005 },
   'gemini-1.5-flash': { input: 0.000075, output: 0.0003 },
   'gemini-1.5-pro': { input: 0.00125, output: 0.005 },
   'claude-3-5-sonnet': { input: 0.003, output: 0.015 },
+  'claude-3-5-sonnet-latest': { input: 0.003, output: 0.015 },
   'gpt-4o-mini': { input: 0.00015, output: 0.0006 },
   'gpt-4o': { input: 0.005, output: 0.015 },
+  'llama-3.3-70b-versatile': { input: 0.00059, output: 0.00079 },
+  'deepseek-chat': { input: 0.00014, output: 0.00028 },
   'bnw-mock-v1': { input: 0.00001, output: 0.00002 },
 };
 
 // Daily quotas by role
 export const ROLE_DAILY_QUOTAS = {
+  MASTER_ADMIN: 2000,
   SUPER_ADMIN: 1000,
   ADMIN: 500,
   CHIEF_EDITOR: 300,
@@ -49,45 +62,301 @@ export const ROLE_DAILY_QUOTAS = {
   READER: 5,
 };
 
+export function isRealApiKey(key) {
+  return Boolean(
+    key &&
+    typeof key === 'string' &&
+    !key.includes('Fake') &&
+    !key.includes('DEMO') &&
+    key.trim().length > 15
+  );
+}
+
+export function inferProviderType(raw = '') {
+  const s = String(raw || '').toLowerCase();
+  if (s.includes('gemini') || s.includes('google')) return AI_PROVIDERS.GEMINI;
+  if (s.includes('claude') || s.includes('anthropic')) return AI_PROVIDERS.ANTHROPIC;
+  if (s.includes('groq')) return AI_PROVIDERS.GROQ;
+  if (s.includes('deepseek')) return AI_PROVIDERS.DEEPSEEK;
+  if (s.includes('openai') || s.includes('gpt')) return AI_PROVIDERS.OPENAI;
+  if (s.includes('mock')) return AI_PROVIDERS.MOCK;
+  return AI_PROVIDERS.CUSTOM;
+}
+
+export function defaultModelForType(providerType) {
+  switch (providerType) {
+    case AI_PROVIDERS.GEMINI:
+      return AI_MODELS.GEMINI_FLASH;
+    case AI_PROVIDERS.ANTHROPIC:
+      return AI_MODELS.CLAUDE_SONNET;
+    case AI_PROVIDERS.OPENAI:
+      return AI_MODELS.GPT_4O_MINI;
+    case AI_PROVIDERS.GROQ:
+      return AI_MODELS.GROQ_LLAMA;
+    case AI_PROVIDERS.DEEPSEEK:
+      return AI_MODELS.DEEPSEEK_CHAT;
+    default:
+      return AI_MODELS.GPT_4O_MINI;
+  }
+}
+
+export function defaultBaseUrlForType(providerType) {
+  switch (providerType) {
+    case AI_PROVIDERS.GEMINI:
+      return 'https://generativelanguage.googleapis.com/v1beta';
+    case AI_PROVIDERS.ANTHROPIC:
+      return 'https://api.anthropic.com/v1';
+    case AI_PROVIDERS.OPENAI:
+      return 'https://api.openai.com/v1';
+    case AI_PROVIDERS.GROQ:
+      return 'https://api.groq.com/openai/v1';
+    case AI_PROVIDERS.DEEPSEEK:
+      return 'https://api.deepseek.com/v1';
+    default:
+      return 'https://api.openai.com/v1';
+  }
+}
+
 export class ProviderPoolManager {
   constructor(options = {}) {
     this.geminiKey = options.geminiKey || process.env.GEMINI_API_KEY || null;
     this.openaiKey = options.openaiKey || process.env.OPENAI_API_KEY || null;
     this.anthropicKey = options.anthropicKey || process.env.ANTHROPIC_API_KEY || null;
+    this.groqKey = options.groqKey || process.env.GROQ_API_KEY || null;
+    this.deepseekKey = options.deepseekKey || process.env.DEEPSEEK_API_KEY || null;
     this.forcedProvider = options.forcedProvider || process.env.AI_PROVIDER || null;
     this.usageRecords = [];
     this.userDailyUsage = new Map(); // userId:date -> count
+    this.poolEntries = new Map(); // id -> pool entry
+    this.onPoolEvent = typeof options.onPoolEvent === 'function' ? options.onPoolEvent : null;
+    this._roundRobinCursor = 0;
+
+    this._syncDefaultEnvEntries();
+  }
+
+  _syncDefaultEnvEntries() {
+    const defaults = [
+      { id: 'prov-gemini', providerId: 'google_gemini', name: 'Google Gemini 2.5 Flash & Pro', providerType: AI_PROVIDERS.GEMINI, apiKey: this.geminiKey, priority: 10 },
+      { id: 'prov-openai', providerId: 'openai_gpt4o', name: 'OpenAI GPT-4o & GPT-4o mini', providerType: AI_PROVIDERS.OPENAI, apiKey: this.openaiKey, priority: 20 },
+      { id: 'prov-claude', providerId: 'anthropic_claude', name: 'Anthropic Claude 3.5 Sonnet', providerType: AI_PROVIDERS.ANTHROPIC, apiKey: this.anthropicKey, priority: 30 },
+      { id: 'prov-groq', providerId: 'groq_lpu', name: 'Groq LPU (Llama 3.3)', providerType: AI_PROVIDERS.GROQ, apiKey: this.groqKey, priority: 40 },
+      { id: 'prov-deepseek', providerId: 'deepseek_ai', name: 'DeepSeek AI', providerType: AI_PROVIDERS.DEEPSEEK, apiKey: this.deepseekKey, priority: 50 },
+    ];
+    for (const d of defaults) {
+      const existing = this.poolEntries.get(d.id);
+      if (isRealApiKey(d.apiKey)) {
+        this.poolEntries.set(d.id, {
+          id: d.id,
+          providerId: d.providerId,
+          name: existing?.name || d.name,
+          providerType: d.providerType,
+          apiKey: d.apiKey.trim(),
+          baseUrl: existing?.baseUrl || defaultBaseUrlForType(d.providerType),
+          model: existing?.model || defaultModelForType(d.providerType),
+          isEnabled: existing?.isEnabled !== undefined ? existing.isEnabled : true,
+          isPrimary: existing?.isPrimary !== undefined ? existing.isPrimary : d.providerType === AI_PROVIDERS.GEMINI,
+          priority: existing?.priority ?? d.priority,
+          cooldownUntil: existing?.cooldownUntil || null,
+          totalRequests: existing?.totalRequests || 0,
+          failedRequests: existing?.failedRequests || 0,
+          lastUsedAt: existing?.lastUsedAt || 0,
+          lastError: existing?.lastError || null,
+        });
+      }
+    }
+  }
+
+  upsertPoolEntry(entry) {
+    if (!entry || !entry.id) return;
+    const providerType = entry.providerType || inferProviderType(`${entry.providerId || ''} ${entry.name || ''} ${entry.baseUrl || ''}`);
+    if (providerType === AI_PROVIDERS.MOCK) return;
+    const existing = this.poolEntries.get(entry.id) || {};
+    const merged = {
+      ...existing,
+      ...entry,
+      providerType,
+      baseUrl: entry.baseUrl || existing.baseUrl || defaultBaseUrlForType(providerType),
+      model: entry.model || existing.model || defaultModelForType(providerType),
+      isEnabled: entry.isEnabled !== undefined ? Boolean(entry.isEnabled) : (existing.isEnabled ?? true),
+      isPrimary: entry.isPrimary !== undefined ? Boolean(entry.isPrimary) : Boolean(existing.isPrimary),
+      priority: Number.isFinite(Number(entry.priority)) ? Number(entry.priority) : (existing.priority ?? 100),
+      cooldownUntil: entry.cooldownUntil !== undefined ? entry.cooldownUntil : (existing.cooldownUntil || null),
+      totalRequests: existing.totalRequests || 0,
+      failedRequests: existing.failedRequests || 0,
+      lastUsedAt: existing.lastUsedAt || 0,
+      lastError: entry.lastError !== undefined ? entry.lastError : (existing.lastError || null),
+    };
+    if (merged.isPrimary) {
+      for (const [, other] of this.poolEntries.entries()) {
+        if (other.id !== merged.id) other.isPrimary = false;
+      }
+    }
+    this.poolEntries.set(entry.id, merged);
+  }
+
+  removePoolEntry(id) {
+    this.poolEntries.delete(id);
+  }
+
+  setPrimaryPoolEntry(id) {
+    let found = false;
+    for (const [k, entry] of this.poolEntries.entries()) {
+      if (k === id || entry.providerId === id) {
+        entry.isPrimary = true;
+        entry.cooldownUntil = null;
+        found = true;
+      } else {
+        entry.isPrimary = false;
+      }
+    }
+    return found;
   }
 
   setGeminiKey(key) {
     this.geminiKey = key && key.trim() ? key.trim() : null;
+    if (isRealApiKey(this.geminiKey)) {
+      this.upsertPoolEntry({
+        id: 'prov-gemini',
+        providerId: 'google_gemini',
+        name: 'Google Gemini 2.5 Flash & Pro (AI Studio)',
+        providerType: AI_PROVIDERS.GEMINI,
+        apiKey: this.geminiKey,
+        isEnabled: true,
+        priority: 10,
+      });
+    } else {
+      const existing = this.poolEntries.get('prov-gemini');
+      if (existing) {
+        existing.apiKey = null;
+        existing.isEnabled = false;
+      }
+    }
   }
 
   setOpenAiKey(key) {
     this.openaiKey = key && key.trim() ? key.trim() : null;
+    if (isRealApiKey(this.openaiKey)) {
+      this.upsertPoolEntry({
+        id: 'prov-openai',
+        providerId: 'openai_gpt4o',
+        name: 'OpenAI GPT-4o & GPT-4o mini',
+        providerType: AI_PROVIDERS.OPENAI,
+        apiKey: this.openaiKey,
+        isEnabled: true,
+        priority: 20,
+      });
+    } else {
+      const existing = this.poolEntries.get('prov-openai');
+      if (existing) {
+        existing.apiKey = null;
+        existing.isEnabled = false;
+      }
+    }
   }
 
   setAnthropicKey(key) {
     this.anthropicKey = key && key.trim() ? key.trim() : null;
+    if (isRealApiKey(this.anthropicKey)) {
+      this.upsertPoolEntry({
+        id: 'prov-claude',
+        providerId: 'anthropic_claude',
+        name: 'Anthropic Claude 3.5 Sonnet',
+        providerType: AI_PROVIDERS.ANTHROPIC,
+        apiKey: this.anthropicKey,
+        isEnabled: true,
+        priority: 30,
+      });
+    } else {
+      const existing = this.poolEntries.get('prov-claude');
+      if (existing) {
+        existing.apiKey = null;
+        existing.isEnabled = false;
+      }
+    }
+  }
+
+  getOrderedCandidateEntries(preferredProvider = null) {
+    const now = Date.now();
+    const candidates = Array.from(this.poolEntries.values()).filter(
+      (e) => e.isEnabled !== false && isRealApiKey(e.apiKey)
+    );
+
+    const pref = preferredProvider ? String(preferredProvider).toLowerCase() : null;
+
+    return candidates.sort((a, b) => {
+      if (pref && pref !== 'mock') {
+        const aMatch = a.id.toLowerCase() === pref || a.providerId?.toLowerCase() === pref || a.providerType === pref;
+        const bMatch = b.id.toLowerCase() === pref || b.providerId?.toLowerCase() === pref || b.providerType === pref;
+        if (aMatch !== bMatch) return aMatch ? -1 : 1;
+      }
+      const aCooling = Boolean(a.cooldownUntil && a.cooldownUntil > now);
+      const bCooling = Boolean(b.cooldownUntil && b.cooldownUntil > now);
+      if (aCooling !== bCooling) return aCooling ? 1 : -1;
+
+      if (Boolean(a.isPrimary) !== Boolean(b.isPrimary)) return a.isPrimary ? -1 : 1;
+      if ((a.priority ?? 100) !== (b.priority ?? 100)) return (a.priority ?? 100) - (b.priority ?? 100);
+      return (a.lastUsedAt || 0) - (b.lastUsedAt || 0);
+    });
+  }
+
+  getPoolSnapshot() {
+    const now = Date.now();
+    const activeEntries = Array.from(this.poolEntries.values()).filter(
+      (e) => e.isEnabled !== false && isRealApiKey(e.apiKey)
+    );
+    const ordered = this.getOrderedCandidateEntries();
+    return {
+      totalConfiguredKeys: activeEntries.length,
+      autoSwitchEnabled: activeEntries.length > 1,
+      primaryEntryId: ordered[0]?.id || null,
+      primaryProviderType: ordered[0]?.providerType || 'mock',
+      primaryName: ordered[0]?.name || 'BNW Deterministic Mock',
+      entries: Array.from(this.poolEntries.values()).map((e) => ({
+        id: e.id,
+        providerId: e.providerId,
+        name: e.name,
+        providerType: e.providerType,
+        model: e.model,
+        isEnabled: e.isEnabled,
+        isPrimary: Boolean(e.isPrimary),
+        priority: e.priority,
+        inCooldown: Boolean(e.cooldownUntil && e.cooldownUntil > now),
+        cooldownRemainingSec: e.cooldownUntil && e.cooldownUntil > now ? Math.ceil((e.cooldownUntil - now) / 1000) : 0,
+        totalRequests: e.totalRequests || 0,
+        failedRequests: e.failedRequests || 0,
+        lastError: e.lastError || null,
+      })),
+    };
   }
 
   /**
    * Returns list of configured providers and their health statuses.
    */
   getProvidersStatus() {
-    const isRealKey = (key) => Boolean(key && typeof key === 'string' && !key.includes('Fake') && !key.includes('DEMO') && key.length > 15);
-    const hasGemini = isRealKey(this.geminiKey);
-    const hasClaude = isRealKey(this.anthropicKey);
-    const hasOpenAI = isRealKey(this.openaiKey);
+    const entries = Array.from(this.poolEntries.values());
+    const hasEntryOfType = (type) =>
+      entries.some((e) => e.providerType === type && e.isEnabled !== false && isRealApiKey(e.apiKey));
 
-    return [
+    const hasGemini = isRealApiKey(this.geminiKey) || hasEntryOfType(AI_PROVIDERS.GEMINI);
+    const hasClaude = isRealApiKey(this.anthropicKey) || hasEntryOfType(AI_PROVIDERS.ANTHROPIC);
+    const hasOpenAI = isRealApiKey(this.openaiKey) || hasEntryOfType(AI_PROVIDERS.OPENAI);
+    const hasGroq = isRealApiKey(this.groqKey) || hasEntryOfType(AI_PROVIDERS.GROQ);
+    const hasDeepSeek = isRealApiKey(this.deepseekKey) || hasEntryOfType(AI_PROVIDERS.DEEPSEEK);
+    const hasCustom = hasEntryOfType(AI_PROVIDERS.CUSTOM);
+    const anyReal = hasGemini || hasClaude || hasOpenAI || hasGroq || hasDeepSeek || hasCustom;
+
+    const ordered = this.getOrderedCandidateEntries();
+    const activePrimaryType = ordered[0]?.providerType || null;
+
+    const list = [
       {
         id: AI_PROVIDERS.GEMINI,
         name: 'Google Gemini',
         models: [AI_MODELS.GEMINI_FLASH, AI_MODELS.GEMINI_PRO],
         configured: hasGemini,
         status: hasGemini ? 'active' : 'unconfigured',
-        isPrimary: hasGemini || (!hasClaude && !hasOpenAI),
+        isPrimary: activePrimaryType === AI_PROVIDERS.GEMINI || (!anyReal),
+        poolKeysCount: entries.filter((e) => e.providerType === AI_PROVIDERS.GEMINI && e.isEnabled && isRealApiKey(e.apiKey)).length,
       },
       {
         id: AI_PROVIDERS.ANTHROPIC,
@@ -95,7 +364,8 @@ export class ProviderPoolManager {
         models: [AI_MODELS.CLAUDE_SONNET],
         configured: hasClaude,
         status: hasClaude ? 'active' : 'unconfigured',
-        isPrimary: false,
+        isPrimary: activePrimaryType === AI_PROVIDERS.ANTHROPIC,
+        poolKeysCount: entries.filter((e) => e.providerType === AI_PROVIDERS.ANTHROPIC && e.isEnabled && isRealApiKey(e.apiKey)).length,
       },
       {
         id: AI_PROVIDERS.OPENAI,
@@ -103,17 +373,52 @@ export class ProviderPoolManager {
         models: [AI_MODELS.GPT_4O_MINI, AI_MODELS.GPT_4O],
         configured: hasOpenAI,
         status: hasOpenAI ? 'active' : 'unconfigured',
-        isPrimary: false,
+        isPrimary: activePrimaryType === AI_PROVIDERS.OPENAI,
+        poolKeysCount: entries.filter((e) => e.providerType === AI_PROVIDERS.OPENAI && e.isEnabled && isRealApiKey(e.apiKey)).length,
       },
       {
-        id: AI_PROVIDERS.MOCK,
-        name: 'BNW Deterministic Mock',
-        models: [AI_MODELS.MOCK_NEWSROOM],
-        configured: true,
-        status: 'active',
-        isPrimary: !hasGemini && !hasClaude && !hasOpenAI,
+        id: AI_PROVIDERS.GROQ,
+        name: 'Groq LPU',
+        models: [AI_MODELS.GROQ_LLAMA],
+        configured: hasGroq,
+        status: hasGroq ? 'active' : 'unconfigured',
+        isPrimary: activePrimaryType === AI_PROVIDERS.GROQ,
+        poolKeysCount: entries.filter((e) => e.providerType === AI_PROVIDERS.GROQ && e.isEnabled && isRealApiKey(e.apiKey)).length,
+      },
+      {
+        id: AI_PROVIDERS.DEEPSEEK,
+        name: 'DeepSeek AI',
+        models: [AI_MODELS.DEEPSEEK_CHAT],
+        configured: hasDeepSeek,
+        status: hasDeepSeek ? 'active' : 'unconfigured',
+        isPrimary: activePrimaryType === AI_PROVIDERS.DEEPSEEK,
+        poolKeysCount: entries.filter((e) => e.providerType === AI_PROVIDERS.DEEPSEEK && e.isEnabled && isRealApiKey(e.apiKey)).length,
       },
     ];
+
+    if (hasCustom) {
+      list.push({
+        id: AI_PROVIDERS.CUSTOM,
+        name: 'Custom LLM Endpoint',
+        models: ['custom'],
+        configured: true,
+        status: 'active',
+        isPrimary: activePrimaryType === AI_PROVIDERS.CUSTOM,
+        poolKeysCount: entries.filter((e) => e.providerType === AI_PROVIDERS.CUSTOM && e.isEnabled && isRealApiKey(e.apiKey)).length,
+      });
+    }
+
+    list.push({
+      id: AI_PROVIDERS.MOCK,
+      name: 'BNW Deterministic Mock',
+      models: [AI_MODELS.MOCK_NEWSROOM],
+      configured: true,
+      status: 'active',
+      isPrimary: !anyReal,
+      poolKeysCount: 1,
+    });
+
+    return list;
   }
 
   /**
@@ -146,9 +451,6 @@ export class ProviderPoolManager {
     };
   }
 
-  /**
-   * Increments user daily quota counter.
-   */
   incrementUserQuota(user) {
     if (!user) return;
     const todayStr = new Date().toISOString().split('T')[0];
@@ -157,9 +459,6 @@ export class ProviderPoolManager {
     this.userDailyUsage.set(key, current + 1);
   }
 
-  /**
-   * Estimates tokens for a given string (approx 4 chars per token for English, 1.5 chars per token for Hindi).
-   */
   estimateTokens(text = '', language = 'hi') {
     if (!text) return 0;
     if (language === 'hi' || /[\u0900-\u097F]/.test(text)) {
@@ -168,8 +467,52 @@ export class ProviderPoolManager {
     return Math.ceil(text.length / 4);
   }
 
+  async _callPoolEntry(entry, { systemPrompt, userPrompt, model, timeoutMs = 22000, temperature = 0.25, maxTokens = 2200, responseMimeType = null }) {
+    switch (entry.providerType) {
+      case AI_PROVIDERS.GEMINI:
+        return this._callGemini({
+          apiKey: entry.apiKey,
+          baseUrl: entry.baseUrl,
+          systemPrompt,
+          userPrompt,
+          model: model || entry.model || AI_MODELS.GEMINI_FLASH,
+          timeoutMs,
+          temperature,
+          maxTokens,
+          responseMimeType,
+        });
+      case AI_PROVIDERS.ANTHROPIC:
+        return this._callAnthropic({
+          apiKey: entry.apiKey,
+          baseUrl: entry.baseUrl,
+          systemPrompt,
+          userPrompt,
+          model: model || entry.model || AI_MODELS.CLAUDE_SONNET,
+          timeoutMs,
+          temperature,
+          maxTokens,
+        });
+      case AI_PROVIDERS.OPENAI:
+      case AI_PROVIDERS.GROQ:
+      case AI_PROVIDERS.DEEPSEEK:
+      case AI_PROVIDERS.CUSTOM:
+      default:
+        return this._callOpenAICompatible({
+          apiKey: entry.apiKey,
+          baseUrl: entry.baseUrl || defaultBaseUrlForType(entry.providerType),
+          systemPrompt,
+          userPrompt,
+          model: model || entry.model || defaultModelForType(entry.providerType),
+          timeoutMs,
+          temperature,
+          maxTokens,
+          responseMimeType,
+        });
+    }
+  }
+
   /**
-   * Centralized execution method with timeout, retries, and fallback.
+   * Centralized execution method with multi-key failover, timeout, retries, and mock fallback.
    */
   async executeAiRequest({
     module,
@@ -177,12 +520,11 @@ export class ProviderPoolManager {
     userPrompt,
     inputData = {},
     user = null,
-    timeoutMs = 15000,
+    timeoutMs = 20000,
     preferredProvider = null,
     preferredModel = null,
     mockGenerator = null,
   }) {
-    // 1. Quota Check
     const quota = this.checkUserQuota(user);
     if (!quota.allowed) {
       return {
@@ -197,57 +539,54 @@ export class ProviderPoolManager {
     }
 
     const startTime = Date.now();
-    let provider = preferredProvider || this.forcedProvider;
-    let model = preferredModel;
+    const candidates = (preferredProvider === AI_PROVIDERS.MOCK || this.forcedProvider === AI_PROVIDERS.MOCK)
+      ? []
+      : this.getOrderedCandidateEntries(preferredProvider || this.forcedProvider);
 
-    // Determine initial provider based on key availability
-    if (!provider) {
-      if (this.geminiKey) {
-        provider = AI_PROVIDERS.GEMINI;
-        model = model || AI_MODELS.GEMINI_FLASH;
-      } else if (this.openaiKey) {
-        provider = AI_PROVIDERS.OPENAI;
-        model = model || AI_MODELS.GPT_4O_MINI;
-      } else if (this.anthropicKey) {
-        provider = AI_PROVIDERS.ANTHROPIC;
-        model = model || AI_MODELS.CLAUDE_SONNET;
-      } else {
-        provider = AI_PROVIDERS.MOCK;
-        model = AI_MODELS.MOCK_NEWSROOM;
+    let result = null;
+    let provider = AI_PROVIDERS.MOCK;
+    let model = AI_MODELS.MOCK_NEWSROOM;
+    let usedEntryId = null;
+    let fallbackOccurred = false;
+    let errorMessage = null;
+    const failoverTrail = [];
+
+    for (const entry of candidates) {
+      try {
+        const callRes = await this._callPoolEntry(entry, {
+          systemPrompt,
+          userPrompt,
+          model: preferredModel || entry.model,
+          timeoutMs,
+        });
+        result = callRes;
+        provider = entry.providerType;
+        model = callRes.model || entry.model;
+        usedEntryId = entry.id;
+        entry.lastUsedAt = Date.now();
+        entry.totalRequests = (entry.totalRequests || 0) + 1;
+        entry.cooldownUntil = null;
+        entry.lastError = null;
+        break;
+      } catch (err) {
+        fallbackOccurred = true;
+        errorMessage = err.message;
+        failoverTrail.push({ id: entry.id, name: entry.name, error: err.message });
+        entry.failedRequests = (entry.failedRequests || 0) + 1;
+        entry.lastError = err.message;
+        const isAuthErr = /\(401|\(403/.test(err.message);
+        entry.cooldownUntil = Date.now() + (isAuthErr ? 5 * 60 * 1000 : 60 * 1000);
+        this.onPoolEvent?.({ type: 'FAILOVER', entryId: entry.id, error: err.message });
       }
     }
 
-    let result = null;
-    let fallbackOccurred = false;
-    let errorMessage = null;
-
-    // Attempt generation with active provider
-    try {
-      if (provider === AI_PROVIDERS.MOCK || !this.geminiKey && provider === AI_PROVIDERS.GEMINI) {
-        // Execute deterministic mock generator
-        if (typeof mockGenerator === 'function') {
-          result = await mockGenerator(inputData);
-        } else {
-          result = { text: 'मॉक जनरेटेड सामग्री।' };
-        }
-      } else if (provider === AI_PROVIDERS.GEMINI && this.geminiKey) {
-        result = await this._callGemini({
-          systemPrompt,
-          userPrompt,
-          model: model || AI_MODELS.GEMINI_FLASH,
-          timeoutMs,
-        });
-      }
-    } catch (err) {
-      // Automatic fallback to mock provider on error
-      fallbackOccurred = true;
-      errorMessage = err.message;
+    if (!result) {
       provider = AI_PROVIDERS.MOCK;
       model = AI_MODELS.MOCK_NEWSROOM;
       if (typeof mockGenerator === 'function') {
         result = await mockGenerator(inputData);
       } else {
-        result = { text: 'मॉक बैकअप सामग्री।' };
+        result = { text: 'मॉक जनरेटेड सामग्री।' };
       }
     }
 
@@ -257,16 +596,24 @@ export class ProviderPoolManager {
     const completionTokens = this.estimateTokens(outputString);
     const totalTokens = promptTokens + completionTokens;
 
-    // Calculate cost
     const pricing = TOKEN_PRICING[model] || TOKEN_PRICING['bnw-mock-v1'];
     const estimatedCostUsd = Number(
       ((promptTokens / 1000) * pricing.input + (completionTokens / 1000) * pricing.output).toFixed(6)
     );
 
-    // Update user quota
+    if (usedEntryId) {
+      this.onPoolEvent?.({
+        type: 'SUCCESS',
+        entryId: usedEntryId,
+        tokens: totalTokens,
+        inputTokens: promptTokens,
+        outputTokens: completionTokens,
+        latencyMs,
+      });
+    }
+
     this.incrementUserQuota(user);
 
-    // Record usage
     const usageRecord = {
       id: `ai-use-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
       userId: user?.id || 'usr-desk',
@@ -274,13 +621,15 @@ export class ProviderPoolManager {
       userRole: (user?.roles?.[0] || user?.role || 'EDITOR').toUpperCase(),
       module: module || 'GENERAL',
       provider,
+      providerEntryId: usedEntryId,
       model: model || 'default',
       promptTokens,
       completionTokens,
       totalTokens,
       estimatedCostUsd,
       latencyMs,
-      status: fallbackOccurred ? 'FALLBACK' : 'SUCCESS',
+      status: fallbackOccurred && provider === AI_PROVIDERS.MOCK ? 'FALLBACK' : 'SUCCESS',
+      failoverTrail,
       timestamp: new Date().toISOString(),
     };
     this.usageRecords.unshift(usageRecord);
@@ -290,6 +639,7 @@ export class ProviderPoolManager {
       data: result,
       meta: {
         provider,
+        providerEntryId: usedEntryId,
         model,
         latencyMs,
         tokens: {
@@ -300,48 +650,170 @@ export class ProviderPoolManager {
         estimatedCostUsd,
         fallbackOccurred,
         fallbackReason: errorMessage,
+        failoverTrail,
         remainingDailyQuota: quota.remaining - 1,
       },
     };
   }
 
   /**
-   * Internal call to Google Gemini API
+   * Internal call to Google Gemini API (Google AI Studio v1beta REST)
    */
-  async _callGemini({ systemPrompt, userPrompt, model, timeoutMs }) {
+  async _callGemini({ apiKey, baseUrl = 'https://generativelanguage.googleapis.com/v1beta', systemPrompt, userPrompt, model, timeoutMs = 20000, temperature = 0.2, maxTokens = 2048, responseMimeType = null }) {
+    const keyToUse = apiKey || this.geminiKey;
+    const cleanBase = String(baseUrl || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
+    const candidateModels = [...new Set([model || AI_MODELS.GEMINI_FLASH, AI_MODELS.GEMINI_FLASH_LATEST])];
+    let lastErr = null;
+
+    for (const targetModel of candidateModels) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const url = `${cleanBase}/models/${targetModel}:generateContent?key=${encodeURIComponent(keyToUse)}`;
+        const generationConfig = {
+          temperature,
+          maxOutputTokens: maxTokens,
+        };
+        if (responseMimeType) {
+          generationConfig.responseMimeType = responseMimeType;
+        }
+        const payload = {
+          ...(systemPrompt ? { system_instruction: { parts: [{ text: systemPrompt }] } } : {}),
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: userPrompt || '' }],
+            },
+          ],
+          generationConfig,
+        };
+
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          lastErr = new Error(`Gemini API Error (${res.status} on ${targetModel}): ${errText.slice(0, 220)}`);
+          if (res.status === 404) {
+            continue;
+          }
+          throw lastErr;
+        }
+
+        const json = await res.json();
+        const candidate = json.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+        if (!candidate.trim()) {
+          throw new Error(`Gemini returned empty content on ${targetModel}`);
+        }
+        return { text: candidate, model: targetModel };
+      } catch (err) {
+        lastErr = err;
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    throw lastErr || new Error('Gemini API request failed');
+  }
+
+  /**
+   * Internal call to OpenAI-compatible APIs (OpenAI, Groq, DeepSeek, Custom)
+   */
+  async _callOpenAICompatible({ apiKey, baseUrl = 'https://api.openai.com/v1', systemPrompt, userPrompt, model, timeoutMs = 22000, temperature = 0.25, maxTokens = 2048, responseMimeType = null }) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const cleanBase = String(baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const endpoint = cleanBase.endsWith('/chat/completions') ? cleanBase : `${cleanBase}/chat/completions`;
 
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.geminiKey}`;
-      const payload = {
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 2048,
-        },
-      };
+      const messages = [];
+      if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
+      messages.push({ role: 'user', content: userPrompt || '' });
 
-      const res = await fetch(url, {
+      const payload = {
+        model: model || AI_MODELS.GPT_4O_MINI,
+        messages,
+        temperature,
+        max_tokens: maxTokens,
+      };
+      if (responseMimeType === 'application/json' && !cleanBase.includes('anthropic')) {
+        payload.response_format = { type: 'json_object' };
+      }
+
+      const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
 
       if (!res.ok) {
         const errText = await res.text();
-        throw new Error(`Gemini API Error (${res.status}): ${errText}`);
+        throw new Error(`OpenAI-Compatible API Error (${res.status} on ${model}): ${errText.slice(0, 220)}`);
       }
 
       const json = await res.json();
-      const candidate = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      return { text: candidate };
+      const text = json.choices?.[0]?.message?.content || '';
+      if (!String(text).trim()) {
+        throw new Error(`Provider returned empty completion on ${model}`);
+      }
+      return { text, model: json.model || model };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  /**
+   * Internal call to Anthropic Claude Messages API
+   */
+  async _callAnthropic({ apiKey, baseUrl = 'https://api.anthropic.com/v1', systemPrompt, userPrompt, model, timeoutMs = 22000, temperature = 0.25, maxTokens = 2048 }) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const cleanBase = String(baseUrl || 'https://api.anthropic.com/v1').replace(/\/+$/, '');
+    const endpoint = cleanBase.endsWith('/messages') ? cleanBase : `${cleanBase}/messages`;
+    const targetModel = model === 'claude-3-5-sonnet' ? 'claude-3-5-sonnet-latest' : (model || 'claude-3-5-sonnet-latest');
+
+    try {
+      const payload = {
+        model: targetModel,
+        max_tokens: maxTokens,
+        temperature,
+        ...(systemPrompt ? { system: systemPrompt } : {}),
+        messages: [{ role: 'user', content: userPrompt || '' }],
+      };
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Anthropic API Error (${res.status} on ${targetModel}): ${errText.slice(0, 220)}`);
+      }
+
+      const json = await res.json();
+      const text = Array.isArray(json.content)
+        ? json.content.map((c) => c.text || '').join('')
+        : '';
+      if (!text.trim()) {
+        throw new Error(`Anthropic returned empty content on ${targetModel}`);
+      }
+      return { text, model: json.model || targetModel };
     } finally {
       clearTimeout(timeout);
     }
@@ -352,14 +824,16 @@ export class ProviderPoolManager {
   }
 
   getProviderStatus() {
+    const snapshot = this.getPoolSnapshot();
     return {
-      activeProvider: this.geminiKey ? 'gemini' : (this.forcedProvider || 'mock'),
+      activeProvider: snapshot.primaryProviderType || (this.forcedProvider || 'mock'),
+      poolSummary: snapshot,
       providers: this.getProvidersStatus(),
     };
   }
 
   /**
-   * Universal Prompt Execution Router
+   * Universal Prompt Execution Router with Automatic Multi-Key / Multi-Provider Failover
    */
   async executePrompt({
     providerName = null,
@@ -368,62 +842,106 @@ export class ProviderPoolManager {
     taskPrompt = '',
     userPrompt = '',
     temperature = 0.2,
-    maxTokens = 1500,
+    maxTokens = 2200,
+    responseMimeType = null,
     userId = 'system',
     userRole = 'REPORTER',
     inputData = {},
   } = {}) {
     const startTime = Date.now();
-    let provider = providerName || this.forcedProvider;
-    let model = 'gemini-1.5-flash';
+    const promptBody = taskPrompt || userPrompt;
+    const requestedProvider = providerName || this.forcedProvider;
 
-    if (!provider) {
-      if (this.geminiKey) {
-        provider = AI_PROVIDERS.GEMINI;
-        model = AI_MODELS.GEMINI_FLASH;
-      } else {
-        provider = AI_PROVIDERS.MOCK;
-        model = AI_MODELS.MOCK_NEWSROOM;
+    if (requestedProvider !== AI_PROVIDERS.MOCK) {
+      const candidates = this.getOrderedCandidateEntries(requestedProvider);
+      const failoverTrail = [];
+
+      for (const entry of candidates) {
+        try {
+          const callRes = await this._callPoolEntry(entry, {
+            systemPrompt,
+            userPrompt: promptBody,
+            model: entry.model,
+            timeoutMs: 24000,
+            temperature,
+            maxTokens,
+            responseMimeType,
+          });
+          const latencyMs = Date.now() - startTime;
+          const resolvedModel = callRes.model || entry.model;
+          const promptTokens = this.estimateTokens(`${systemPrompt} ${promptBody}`);
+          const completionTokens = this.estimateTokens(callRes.text || '');
+          const totalTokens = promptTokens + completionTokens;
+          const pricing = TOKEN_PRICING[resolvedModel] || TOKEN_PRICING['gemini-2.5-flash'];
+
+          entry.lastUsedAt = Date.now();
+          entry.totalRequests = (entry.totalRequests || 0) + 1;
+          entry.cooldownUntil = null;
+          entry.lastError = null;
+
+          this.onPoolEvent?.({
+            type: 'SUCCESS',
+            entryId: entry.id,
+            tokens: totalTokens,
+            inputTokens: promptTokens,
+            outputTokens: completionTokens,
+            latencyMs,
+          });
+
+          this.usageRecords.unshift({
+            id: `ai-use-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+            userId,
+            userName: 'संपादकीय डेस्क',
+            userRole: String(userRole || 'EDITOR').toUpperCase(),
+            module: promptCategory,
+            provider: entry.providerType,
+            providerEntryId: entry.id,
+            providerName: entry.name,
+            model: resolvedModel,
+            promptTokens,
+            completionTokens,
+            totalTokens,
+            estimatedCostUsd: Number(((promptTokens / 1000) * pricing.input + (completionTokens / 1000) * pricing.output).toFixed(6)),
+            latencyMs,
+            status: 'SUCCESS',
+            failoverTrail,
+            timestamp: new Date().toISOString(),
+          });
+
+          return {
+            content: callRes.text,
+            provider: entry.providerType,
+            providerName: entry.name,
+            providerEntryId: entry.id,
+            model: resolvedModel,
+            executionTimeMs: latencyMs,
+            switchedFrom: failoverTrail.length > 0 ? failoverTrail : undefined,
+          };
+        } catch (err) {
+          failoverTrail.push({ id: entry.id, name: entry.name, error: err.message });
+          entry.failedRequests = (entry.failedRequests || 0) + 1;
+          entry.lastError = err.message;
+          const isAuthErr = /\(401|\(403/.test(err.message);
+          entry.cooldownUntil = Date.now() + (isAuthErr ? 5 * 60 * 1000 : 60 * 1000);
+          this.onPoolEvent?.({ type: 'FAILOVER', entryId: entry.id, error: err.message });
+        }
       }
     }
 
-    // Call real Gemini if configured
-    if (provider === AI_PROVIDERS.GEMINI && this.geminiKey) {
-      try {
-        const geminiRes = await this._callGemini({
-          systemPrompt,
-          userPrompt: taskPrompt || userPrompt,
-          model,
-          timeoutMs: 15000,
-        });
-        const latencyMs = Date.now() - startTime;
-        return {
-          content: geminiRes.text,
-          provider: 'gemini',
-          model,
-          executionTimeMs: latencyMs,
-        };
-      } catch (err) {
-        // Fallback to mock on timeout or failure
-        provider = AI_PROVIDERS.MOCK;
-        model = AI_MODELS.MOCK_NEWSROOM;
-      }
-    }
-
-    // High-fidelity regional mock provider for test & development
+    // High-fidelity regional mock provider for test & offline fallback
     const latencyMs = Math.max(10, Date.now() - startTime);
-    const mockContent = this._generateMockContent(promptCategory, taskPrompt || userPrompt);
+    const mockContent = this._generateMockContent(promptCategory, promptBody);
 
     return {
       content: mockContent,
       provider: 'mock',
+      providerName: 'BNW Deterministic Mock',
       model: 'bnw-newsroom-v1',
       executionTimeMs: latencyMs,
     };
   }
 
   _generateMockContent(category, promptText = '') {
-    // Extract district and title clues if present
     const distMatch = promptText.match(/जिला(?:[/:])\s*([^\n]+)/);
     const district = distMatch ? distMatch[1].trim() : 'भोपाल';
 

@@ -1,0 +1,296 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { ProviderPoolManager } from '../src/server/ai/providerPool.js';
+import { rewriteExtractedNewsItem } from '../src/server/ai/editorialRewriterAgent.js';
+import { handleApiRequest, setApiEngineAdapter, signToken } from '../src/server/apiEngine.js';
+import { setupIsolatedTestPersistence } from './testIsolationHelper.js';
+import { parseMasterNewsScript, buildChatGptPromptForArticle } from '../src/utils/masterInputParser.ts';
+
+process.env.NODE_ENV = 'test';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
+
+function createHarness() {
+  let server;
+  let baseUrl;
+  return {
+    async start() {
+      server = http.createServer(async (req, res) => {
+        try {
+          await handleApiRequest(req, res);
+        } catch (err) {
+          res.statusCode = 500;
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+      await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+      baseUrl = `http://127.0.0.1:${server.address().port}`;
+      return baseUrl;
+    },
+    async stop() {
+      if (server) {
+        server.closeAllConnections?.();
+        await new Promise((resolve) => server.close(resolve));
+      }
+    },
+    async request(method, reqPath, body = null, headers = {}) {
+      const res = await fetch(`${baseUrl}${reqPath}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const text = await res.text();
+      return { status: res.status, body: JSON.parse(text) };
+    },
+  };
+}
+
+test('1. ProviderPoolManager: Multi-key automatic failover switches from failing Gemini key to backup OpenAI/Gemini key', async () => {
+  const pool = new ProviderPoolManager({ geminiKey: 'AIzaSyPrimaryKeyForFailoverTest12345' });
+  pool.upsertPoolEntry({
+    id: 'prov-openai-backup',
+    providerId: 'openai-backup',
+    name: 'OpenAI Backup Key',
+    providerType: 'openai',
+    apiKey: 'sk-backup-openai-key-123456789012345',
+    priority: 25,
+    isEnabled: true,
+    isPrimary: false,
+  });
+
+  const originalFetch = global.fetch;
+  const calledUrls = [];
+  global.fetch = async (url, init) => {
+    const sUrl = String(url);
+    calledUrls.push(sUrl);
+    if (sUrl.includes('generativelanguage.googleapis.com')) {
+      return new Response('Quota exceeded', { status: 429 });
+    }
+    if (sUrl.includes('api.openai.com')) {
+      return new Response(
+        JSON.stringify({
+          model: 'gpt-4o-mini',
+          choices: [{ message: { content: '{"headline":"भोपाल में नई पहल","subheadline":"विकास कार्यों को गति"}' } }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+    return originalFetch(url, init);
+  };
+
+  try {
+    const res = await pool.executePrompt({
+      promptCategory: 'NEWS_WRITER',
+      systemPrompt: 'Test system',
+      taskPrompt: 'Test prompt',
+    });
+
+    assert.equal(res.provider, 'openai');
+    assert.equal(res.providerEntryId, 'prov-openai-backup');
+    assert.ok(Array.isArray(res.switchedFrom) && res.switchedFrom.length === 1);
+    assert.equal(res.switchedFrom[0].id, 'prov-gemini');
+    assert.ok(calledUrls.some((u) => u.includes('generativelanguage.googleapis.com')));
+    assert.ok(calledUrls.some((u) => u.includes('api.openai.com')));
+
+    const snap = pool.getPoolSnapshot();
+    assert.equal(snap.totalConfiguredKeys, 2);
+    assert.equal(snap.autoSwitchEnabled, true);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('2. API Pool HTTP E2E: Master Admin can add multiple keys & switch primary without credential leak', async (t) => {
+  const isolation = setupIsolatedTestPersistence({ prefix: 'api_pool_multi_' });
+  setApiEngineAdapter(isolation.adapter);
+  const harness = createHarness();
+  await harness.start();
+
+  t.after(async () => {
+    await harness.stop();
+    isolation.cleanup();
+  });
+
+  const adminToken = signToken({
+    id: 'usr-master-pool',
+    identifier: 'riturajtomarorchha@gmail.com',
+    roles: ['MASTER_ADMIN', 'ADMIN'],
+  });
+  const headers = { Authorization: `Bearer ${adminToken}` };
+
+  const addRes1 = await harness.request(
+    'POST',
+    '/api/v1/api-pool/providers',
+    {
+      name: 'Gemini Backup Key 2',
+      providerId: 'prov-gemini-backup-2',
+      providerType: 'gemini',
+      allowDuplicate: true,
+      category: 'ai_services',
+      apiKey: 'AIzaSySecondGeminiPoolKey9876543210',
+    },
+    headers
+  );
+  assert.equal(addRes1.status, 200);
+  const newId = addRes1.body.data.id;
+  assert.equal(addRes1.body.data.apiKey, undefined, 'Plaintext key must never leak');
+  assert.ok(addRes1.body.data.maskedCredential.includes('...'));
+
+  const addRes2 = await harness.request(
+    'POST',
+    '/api/v1/api-pool/providers',
+    {
+      name: 'Groq Fast Backup',
+      providerId: 'prov-groq-backup',
+      providerType: 'groq',
+      allowDuplicate: true,
+      category: 'ai_services',
+      apiKey: 'gsk_test_groq_backup_key_1234567890',
+    },
+    headers
+  );
+  assert.equal(addRes2.status, 200);
+
+  const primaryRes = await harness.request(
+    'POST',
+    `/api/v1/api-pool/providers/${encodeURIComponent(addRes2.body.data.id)}/primary`,
+    {},
+    headers
+  );
+  assert.equal(primaryRes.status, 200);
+  assert.equal(primaryRes.body.data.isPrimary, true);
+
+  const listRes = await harness.request('GET', '/api/v1/api-pool/providers', null, headers);
+  assert.equal(listRes.status, 200);
+  assert.ok(listRes.body.data.providers.some((p) => p.id === newId));
+  assert.ok(listRes.body.data.poolStatus.totalConfiguredKeys >= 2);
+});
+
+test('3. Newsroom Rewriter & NONE-Strip: Never outputs NONE: prefix & populates full fields via /api/v1/ai/newsroom-rewrite', async (t) => {
+  const isolation = setupIsolatedTestPersistence({ prefix: 'newsroom_rewrite_' });
+  setApiEngineAdapter(isolation.adapter);
+  const harness = createHarness();
+  await harness.start();
+
+  t.after(async () => {
+    await harness.stop();
+    isolation.cleanup();
+  });
+
+  const rewritten = await rewriteExtractedNewsItem(
+    {
+      title: 'NONE: मध्य प्रदेश: MP BJP News: नारी वंदन व परिसीमन बिल का महत्व बताने 2 करोड़ महिलाओं तक पहुंचेगी पार्टी',
+      summary: 'नारी शक्ति वंदन और परिसीमन विधेयक के महत्व की जानकारी देने भाजपा अभियान चलाएगी।',
+      content: 'भोपाल।। भाजपा प्रदेश में नारी शक्ति वंदन और परिसीमन बिल के बारे में जागरूकता अभियान शुरू कर रही है। प्रदेश अध्यक्ष ने बताया कि पांच बड़े कार्यक्रम आयोजित किए जाएंगे।',
+    },
+    { stateName: 'मध्य प्रदेश', districtId: 'NONE', districtName: 'NONE', useAi: false }
+  );
+
+  assert.equal(rewritten.title.startsWith('NONE:'), false, 'Headline must never start with NONE:');
+  assert.equal(rewritten.districtName, '', 'State-only districtName must stay empty');
+  assert.ok(rewritten.seoTitle && rewritten.seoTitle.length > 5);
+  assert.ok(Array.isArray(rewritten.hashtags) && rewritten.hashtags.length > 0);
+
+  const editorToken = signToken({
+    id: 'usr-editor-rewrite',
+    roles: ['MASTER_ADMIN', 'EDITOR'],
+  });
+  const apiRes = await harness.request(
+    'POST',
+    '/api/v1/ai/newsroom-rewrite',
+    {
+      headline: 'NONE: इंदौर में स्वच्छता अभियान तेज',
+      content: 'इंदौर में नगर निगम ने विशेष स्वच्छता अभियान की शुरुआत की है। महापौर ने अधिकारियों को निर्देश दिए।',
+      stateName: 'मध्य प्रदेश',
+      districtName: 'NONE',
+      districtId: 'NONE',
+      categoryName: 'मध्य प्रदेश',
+    },
+    { Authorization: `Bearer ${editorToken}` }
+  );
+  assert.equal(apiRes.status, 200);
+  assert.equal(apiRes.body.data.headline.startsWith('NONE:'), false);
+  assert.ok(apiRes.body.data.subheadline.length > 5);
+  assert.ok(apiRes.body.data.content.length > 20);
+  assert.ok(Array.isArray(apiRes.body.data.tags) && apiRes.body.data.tags.length > 0);
+  assert.ok(Array.isArray(apiRes.body.data.hashtags) && apiRes.body.data.hashtags.length > 0);
+  assert.ok(apiRes.body.data.seoTitle.length > 5);
+  assert.ok(apiRes.body.data.seoDescription.length > 5);
+});
+
+test('4. Master Input Parser: Parses ChatGPT structured output, JSON output, and plain Markdown script into all columns', () => {
+  const labeledScript = `
+**Headline:** भोपाल में मेट्रो विस्तार के दूसरे चरण को मिली कैबिनेट की मंजूरी
+**Subheadline:** 18 किलोमीटर नए कॉरिडोर से पुराने शहर और नए भोपाल की कनेक्टिविटी होगी आसान
+**Content Body:**
+**भोपाल (बीएनडब्ल्यू न्यूज़ डेस्क)।** राजधानी भोपाल में मेट्रो रेल परियोजना के दूसरे चरण को राज्य मंत्रिपरिषद ने हरी झंडी दे दी है।
+
+## 8 नए स्टेशन होंगे तैयार
+इस चरण में कुल 8 नए एलिवेटेड और अंडरग्राउंड स्टेशन बनाए जाएंगे जिससे यात्रियों का समय बचेगा।
+**Official Statement:** नगरीय विकास मंत्री ने कहा कि निर्धारित समय सीमा के भीतर निर्माण कार्य पूर्ण किया जाएगा।
+**Tags:** भोपाल मेट्रो, मध्य प्रदेश विकास, कैबिनेट फैसला, परिवहन
+**Hashtags:** #BhopalMetro #MPNews #BreakingNewsWala
+**SEO Title:** भोपाल मेट्रो फेज-2 को कैबिनेट की मंजूरी, बनेंगे 8 नए स्टेशन
+**Meta Description:** मध्य प्रदेश कैबिनेट ने भोपाल मेट्रो के दूसरे चरण को स्वीकृति दी है। जानें नए रूट और स्टेशनों का पूरा विवरण।
+`;
+
+  const parsed = parseMasterNewsScript(labeledScript);
+  assert.equal(parsed.headline, 'भोपाल में मेट्रो विस्तार के दूसरे चरण को मिली कैबिनेट की मंजूरी');
+  assert.equal(parsed.subheadline, '18 किलोमीटर नए कॉरिडोर से पुराने शहर और नए भोपाल की कनेक्टिविटी होगी आसान');
+  assert.ok(parsed.content.includes('## 8 नए स्टेशन होंगे तैयार'));
+  assert.ok(parsed.officialStatement.includes('नगरीय विकास मंत्री'));
+  assert.deepEqual(parsed.tags, ['भोपाल मेट्रो', 'मध्य प्रदेश विकास', 'कैबिनेट फैसला', 'परिवहन']);
+  assert.deepEqual(parsed.hashtags, ['#BhopalMetro', '#MPNews', '#BreakingNewsWala']);
+  assert.equal(parsed.seoTitle, 'भोपाल मेट्रो फेज-2 को कैबिनेट की मंजूरी, बनेंगे 8 नए स्टेशन');
+  assert.ok(parsed.seoDescription.includes('भोपाल मेट्रो के दूसरे चरण'));
+
+  const naturalScript = `# इंदौर: डिजिटल ई-पेपर व स्मार्ट ट्रैफिक प्रणाली का शुभारंभ
+
+शहर के प्रमुख चौराहों पर एआई आधारित ट्रैफिक सिग्नल शुरू किए गए।
+
+इंदौर में यातायात को सुगम बनाने के लिए नगर निगम और ट्रैफिक पुलिस ने नया कमांड सेंटर शुरू किया है।
+
+इससे प्रमुख मार्गों पर जाम की समस्या में 40 प्रतिशत तक कमी आने की उम्मीद है।
+
+#IndoreNews #SmartTraffic #BreakingNewsWala`;
+
+  const parsedNatural = parseMasterNewsScript(naturalScript);
+  assert.equal(parsedNatural.headline, 'इंदौर: डिजिटल ई-पेपर व स्मार्ट ट्रैफिक प्रणाली का शुभारंभ');
+  assert.equal(parsedNatural.subheadline, 'शहर के प्रमुख चौराहों पर एआई आधारित ट्रैफिक सिग्नल शुरू किए गए।');
+  assert.ok(parsedNatural.content.includes('कमांड सेंटर शुरू किया है'));
+  assert.ok(parsedNatural.hashtags.includes('#IndoreNews'));
+  assert.ok(parsedNatural.seoTitle.length > 5);
+  assert.ok(parsedNatural.seoDescription.length > 5);
+
+  const prompt = buildChatGptPromptForArticle({
+    title: 'परीक्षण खबर',
+    content: 'यह परीक्षण सामग्री है।',
+    stateName: 'मध्य प्रदेश',
+    districtName: 'भोपाल',
+  });
+  assert.ok(prompt.includes('Headline:') && prompt.includes('SEO Title:') && prompt.includes('Meta Description:'));
+});
+
+test('5. UI Audit: Newsroom AI Rewrite button, removed source-photo bar button, photo delete, Master Input, and clean Masthead', () => {
+  const newsroom = fs.readFileSync(path.join(ROOT_DIR, 'src/screens/NewsroomDeskScreen.tsx'), 'utf8');
+  const masthead = fs.readFileSync(path.join(ROOT_DIR, 'src/components/BnwMasthead.tsx'), 'utf8');
+  const admin = fs.readFileSync(path.join(ROOT_DIR, 'src/screens/AdminControlScreen.tsx'), 'utf8');
+
+  assert.equal(newsroom.includes('वेबसाइट से और फ़ोटो लाएं'), false, 'Top bar must remove वेबसाइट से और फ़ोटो लाएं button');
+  assert.ok(newsroom.includes('AI से पूरी खबर रीराइट करें'), 'Top bar must include AI rewrite button');
+  assert.ok(newsroom.includes('मास्टर इनपुट (Master Input)'), 'Editor must include Master Input box');
+  assert.ok(newsroom.includes('handleDeleteSourcePhoto'), 'Editor must support deleting extracted source photos');
+
+  assert.equal(masthead.includes('मास्टर लॉगिन'), false);
+  assert.equal(masthead.includes('Google लॉगिन'), false);
+
+  assert.ok(admin.includes('handleSetPrimaryProvider'), 'Admin API Pool must support primary switching');
+  assert.ok(admin.includes('AUTO-SWITCH ACTIVE'), 'Admin API Pool must show Auto-Switch pool status');
+});

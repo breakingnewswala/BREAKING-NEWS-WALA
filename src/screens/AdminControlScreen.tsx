@@ -138,6 +138,7 @@ interface AdminControlScreenProps {
   categories: CategoryItem[];
   currentRole?: AppRole;
   accountRole?: AppRole;
+  authEmail?: string;
   onSwitchPersona?: (role: AppRole, targetTab?: NavTab) => void;
   onNavigateTab?: (tab: NavTab) => void;
   onApproveArticle: (
@@ -189,6 +190,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
   categories,
   currentRole = 'MASTER_ADMIN',
   accountRole = currentRole,
+  authEmail,
   onSwitchPersona,
   onNavigateTab,
   onApproveArticle,
@@ -457,28 +459,49 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
     }
   };
 
+  const handleSetPrimaryProvider = async (id: string, name: string) => {
+    try {
+      await apiClient.integrations.setPrimaryProvider(id);
+      setIntegrationMsg({ text: `⭐ "${name}" को प्राथमिक AI प्रोवाइडर सेट किया गया! अन्य सक्रिय कुंजियाँ ऑटो-स्विच बैकअप के रूप में कार्य करेंगी।` });
+      loadIntegrationData();
+    } catch (err: any) {
+      setIntegrationMsg({ text: err.message || 'प्राथमिक प्रोवाइडर सेट करने में विफल', isError: true });
+    }
+  };
+
   const handleAddProviderSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProvName.trim() || !newProvKey.trim()) return;
     try {
+      const typeMap: Record<string, string> = {
+        GEMINI: 'gemini',
+        CLAUDE: 'claude',
+        OPENAI: 'openai',
+        GROQ: 'groq',
+        DEEPSEEK: 'deepseek',
+        CUSTOM: 'custom',
+      };
+      const resolvedType = typeMap[newProvType] || 'custom';
       const created = await apiClient.integrations.registerProvider({
         name: newProvName.trim(),
         providerId: `prov-${newProvType.toLowerCase()}-${Date.now()}`,
+        providerType: resolvedType,
+        allowDuplicate: true,
         category: 'ai_services',
         apiKey: newProvKey.trim(),
         baseUrl: newProvBaseUrl.trim() || undefined,
         dailyQuotaLimit: Number(newProvDailyLimit) || 100000,
         monthlyQuotaLimit: (Number(newProvDailyLimit) || 100000) * 30,
-        rateLimitInfo: '60 RPM, 1000 TPM',
+        rateLimitInfo: 'Auto-Failover Pool Tier',
         costPer1kInputTokensUsd: 0.0015,
         costPer1kOutputTokensUsd: 0.002,
       });
-      setLiveProviders((prev) => [created, ...prev]);
       setShowAddProviderModal(false);
       setNewProvName('');
       setNewProvKey('');
       setNewProvBaseUrl('');
-      setIntegrationMsg({ text: `नया API प्रोवाइडर "${created.name}" सफलतापूर्वक जोड़ दिया गया!` });
+      setIntegrationMsg({ text: `✨ नया API प्रोवाइडर "${created.name}" पूल में जोड़कर सक्रिय कर दिया गया!` });
+      loadIntegrationData();
     } catch (err: any) {
       setIntegrationMsg({ text: `प्रोवाइडर जोड़ने में त्रुटि: ${err.message}`, isError: true });
     }
@@ -863,7 +886,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span className="text-slate-300 font-medium">मास्टर एडमिनिस्ट्रेटर सत्र सक्रिय:</span>
-            <span className="font-bold text-amber-400 font-mono">breakingnewswala.com@gmail.com</span>
+            <span className="font-bold text-amber-400 font-mono">{authEmail || 'breakingnewswala.com@gmail.com'}</span>
             <span className="text-[10px] bg-red-700 text-white px-2 py-0.5 rounded font-extrabold">SUPER ADMIN</span>
           </div>
 
@@ -3136,6 +3159,98 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                   </div>
                 )}
 
+                {/* Multi-Key Auto-Failover Pool Status Banner */}
+                {liveUsage?.poolStatus && (
+                  <div className="p-3.5 rounded-xl bg-slate-900 text-white border border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                    <div className="flex items-center gap-2.5">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                        liveUsage.poolStatus.autoSwitchEnabled ? 'bg-emerald-500 text-slate-950' : 'bg-amber-400 text-slate-950'
+                      }`}>
+                        {liveUsage.poolStatus.autoSwitchEnabled ? '⚡ AUTO-SWITCH ACTIVE' : 'SINGLE KEY MODE'}
+                      </span>
+                      <div>
+                        <span className="font-bold">
+                          प्राथमिक इंजन: {liveUsage.poolStatus.primaryName}
+                        </span>
+                        <span className="text-slate-300 ml-2">
+                          ({liveUsage.poolStatus.totalConfiguredKeys} सक्रिय AI कुंजियाँ पूल में जुड़ी हैं — लिमिट/त्रुटि आने पर स्वतः स्विच होगा)
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddProviderModal(true)}
+                      className="px-3 py-1 bg-white/10 hover:bg-white/20 text-amber-300 border border-amber-400/40 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer"
+                    >
+                      + बैकअप API Key जोड़ें
+                    </button>
+                  </div>
+                )}
+
+                {/* Google AI Studio / Gemini Quick Activation Banner */}
+                {(() => {
+                  const geminiProv = liveProviders.find((p) => p.providerId === 'google_gemini' || p.id === 'prov-gemini');
+                  const isGeminiReady = Boolean(geminiProv && geminiProv.isEnabled && geminiProv.configStatus === 'configured');
+                  return (
+                    <div className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      isGeminiReady
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                        : 'bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-900 border-indigo-700 text-white'
+                    }`}>
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <Sparkles className={`w-4 h-4 ${isGeminiReady ? 'text-emerald-600' : 'text-amber-300'}`} />
+                          <span className="font-black text-sm">
+                            {isGeminiReady
+                              ? 'Google Gemini AI (AI Studio) सक्रिय है ✓'
+                              : 'Google Gemini AI (AI Studio) को सक्रिय करने के लिए API Key जोड़ें'}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                            isGeminiReady ? 'bg-emerald-600 text-white' : 'bg-amber-400 text-slate-950'
+                          }`}>
+                            {isGeminiReady ? 'ACTIVE • gemini-2.5-flash' : 'KEY REQUIRED'}
+                          </span>
+                        </div>
+                        <p className={`text-[11px] ${isGeminiReady ? 'text-emerald-800' : 'text-indigo-200'}`}>
+                          {isGeminiReady
+                            ? `वर्तमान की: ${geminiProv?.maskedCredential || 'Configured'} • RSS, वेब लिंक और न्यूज़ एडिटर AI रीराइटिंग लाइव सक्रिय हैं।`
+                            : 'Google AI Studio से प्राप्त Gemini API Key यहाँ दर्ज करें ताकि हर RSS व वेब लिंक से असली न्यूज़ व फ़ोटो निकालकर प्रोफेशनल न्यूज़ एडिटर की तरह रीराइट किया जा सके।'}
+                        </p>
+                      </div>
+                      {geminiProv && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedProviderForEdit(geminiProv);
+                              setEditKeyInput('');
+                              setShowUpdateKeyModal(true);
+                            }}
+                            className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-sm transition-all ${
+                              isGeminiReady
+                                ? 'bg-white text-emerald-900 border border-emerald-300 hover:bg-emerald-100'
+                                : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                            }`}
+                          >
+                            <Key className="w-3.5 h-3.5" />
+                            <span>{isGeminiReady ? 'Gemini Key बदलें' : 'Gemini API Key जोड़ें'}</span>
+                          </button>
+                          {isGeminiReady && (
+                            <button
+                              type="button"
+                              onClick={() => handleTestProviderHealth(geminiProv.id)}
+                              className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+                            >
+                              <Activity className="w-3.5 h-3.5" />
+                              <span>लाइव टेस्ट</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* Provider Cards Header with Add Button */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-200">
                   <div>
@@ -3171,7 +3286,17 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                             <span className="text-[11px] text-slate-500 font-mono">{prov.baseUrl || prov.providerId}</span>
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                            {prov.isPrimary && (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-400 text-slate-950">
+                                ⭐ PRIMARY
+                              </span>
+                            )}
+                            {prov.inCooldown && (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-orange-500 text-white">
+                                Cooldown {prov.cooldownRemainingSec || 60}s
+                              </span>
+                            )}
                             <span
                               className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${prov.healthStatus === 'healthy'
                                 ? 'bg-emerald-600 text-white'
@@ -3232,7 +3357,17 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                             {prov.isEnabled ? 'प्रोवाइडर निष्क्रिय करें' : 'सक्रिय करें'}
                           </button>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                            {prov.category === 'ai_services' && prov.configStatus === 'configured' && !prov.isPrimary && (
+                              <button
+                                type="button"
+                                onClick={() => handleSetPrimaryProvider(prov.id, prov.name)}
+                                className="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 rounded-lg text-[11px] font-bold cursor-pointer transition-colors"
+                                title="इसे प्राथमिक AI इंजन बनाएं"
+                              >
+                                ⭐ प्राथमिक बनाएं
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => {

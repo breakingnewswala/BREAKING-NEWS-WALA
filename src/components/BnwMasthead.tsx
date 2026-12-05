@@ -26,7 +26,9 @@ interface BnwMastheadProps {
   currentRole: AppRole;
   accountRole?: AppRole;
   isAuthenticated?: boolean;
-  onQuickMasterLogin?: () => void;
+  onGoogleLogin?: () => void;
+  userDisplayName?: string;
+  userPhotoUrl?: string;
   pendingQueueCount?: number;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
@@ -42,13 +44,16 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
   currentRole,
   accountRole = currentRole,
   isAuthenticated = false,
-  onQuickMasterLogin,
+  onGoogleLogin,
+  userDisplayName,
+  userPhotoUrl,
   pendingQueueCount = 0,
   isCollapsed = false,
   onToggleCollapse,
   onNotificationClick,
 }) => {
   const isMasterAccount = accountRole === 'MASTER_ADMIN';
+  const isStaff = ['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'REPORTER'].includes(currentRole);
 
   const getRoleBadge = () => {
     switch (currentRole) {
@@ -224,21 +229,11 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
         </nav>
 
         {/* Right Header Controls */}
-        <div className="flex items-center gap-2 shrink-0">
-          {!isAuthenticated && onQuickMasterLogin && (
-            <button
-              onClick={onQuickMasterLogin}
-              title="प्रीव्यू मोड में मास्टर एडमिन के रूप में तुरंत लॉगिन करें"
-              className="text-[10px] sm:text-[11px] px-2.5 py-1 rounded-full whitespace-nowrap cursor-pointer bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold transition-colors shadow-2xs"
-            >
-              मास्टर लॉगिन
-            </button>
-          )}
-
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {roleBadge && (
             <button
               onClick={onProfileClick}
-              title="मास्टर एडमिन डैशबोर्ड खोलें"
+              title="डैशबोर्ड / प्रोफ़ाइल खोलें"
               className={`text-[10px] sm:text-[11px] px-2.5 py-1 rounded-full whitespace-nowrap cursor-pointer transition-opacity hover:opacity-90 ${roleBadge.color}`}
             >
               {roleBadge.label}
@@ -253,23 +248,25 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
             <Search className="w-4 h-4" />
           </button>
 
-          {/* Notification Alert Bell */}
-          <button
-            onClick={onNotificationClick}
-            title={pendingQueueCount > 0 ? `${pendingQueueCount} खबरें समीक्षा कतार में अनुमोदन हेतु प्रतीक्षारत हैं!` : 'संपादकीय सूचनाएं व अलर्ट'}
-            className="relative p-1.5 sm:p-2 text-slate-700 hover:text-red-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
-            aria-label="सूचनाएं व अलर्ट्स"
-          >
-            <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
-            {pendingQueueCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 bg-red-600 text-white text-[9px] font-black rounded-full h-4 min-w-[16px] px-1 flex items-center justify-center animate-pulse shadow-xs">
-                {pendingQueueCount}
-              </span>
-            )}
-          </button>
+          {/* Notification Alert Bell (Staff / Editorial Queue Alerts) */}
+          {isStaff && (
+            <button
+              onClick={onNotificationClick}
+              title={pendingQueueCount > 0 ? `${pendingQueueCount} खबरें समीक्षा कतार में अनुमोदन हेतु प्रतीक्षारत हैं!` : 'संपादकीय सूचनाएं व अलर्ट'}
+              className="relative p-1.5 sm:p-2 text-slate-700 hover:text-red-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+              aria-label="सूचनाएं व अलर्ट्स"
+            >
+              <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
+              {pendingQueueCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 bg-red-600 text-white text-[9px] font-black rounded-full h-4 min-w-[16px] px-1 flex items-center justify-center animate-pulse shadow-xs">
+                  {pendingQueueCount}
+                </span>
+              )}
+            </button>
+          )}
 
-          {/* Header Collapse Toggle Button */}
-          {onToggleCollapse && (
+          {/* Header Collapse Toggle Button (Staff / Admin Studio workspaces) */}
+          {isAdminActive && onToggleCollapse && (
             <button
               onClick={onToggleCollapse}
               title="हेडर छिपाएं (कार्यक्षेत्र में फुल स्क्रीन स्पेस पाएं)"
@@ -282,15 +279,19 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
 
           <button
             onClick={onProfileClick}
-            aria-label="प्रोफ़ाइल / मास्टर एडमिन कंट्रोल"
-            title="मास्टर एडमिन डैशबोर्ड खोलें"
-            className={`flex p-1.5 sm:p-2 rounded-full transition-colors cursor-pointer ${
+            aria-label="प्रोफ़ाइल / खाता"
+            title={userDisplayName ? `${userDisplayName} — प्रोफ़ाइल खोलें` : 'प्रोफ़ाइल खोलें'}
+            className={`hidden lg:flex items-center gap-1.5 p-1.5 rounded-full transition-colors cursor-pointer ${
               activeTab === 'profile' || activeTab === 'admin'
                 ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-400'
                 : 'text-slate-700 hover:text-red-600 hover:bg-slate-100'
             }`}
           >
-            <User className="w-4 h-4 sm:w-5 sm:h-5" />
+            {userPhotoUrl ? (
+              <img src={userPhotoUrl} alt={userDisplayName || 'प्रोफ़ाइल'} className="w-6 h-6 rounded-full object-cover border border-slate-300" />
+            ) : (
+              <User className="w-4 h-4 sm:w-5 sm:h-5" />
+            )}
           </button>
         </div>
       </div>

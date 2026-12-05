@@ -1389,6 +1389,46 @@ export const apiClient = {
       throw new Error(res.error?.message || 'AI पुनर्लेखन में त्रुटि हुई।');
     },
 
+    async newsroomRewrite(payload: {
+      headline?: string;
+      subheadline?: string;
+      content?: string;
+      sourceUrl?: string;
+      stateName?: string;
+      districtName?: string;
+      districtId?: string | null;
+      categoryName?: string;
+      provider?: string;
+    }): Promise<{
+      headline: string;
+      subheadline: string;
+      content: string;
+      officialStatement: string;
+      tags: string[];
+      hashtags: string[];
+      seoTitle: string;
+      seoDescription: string;
+      stateName: string;
+      districtName: string;
+      categoryName: string;
+      isAiAssisted: boolean;
+      isExclusive: boolean;
+      exclusiveNote?: string;
+      isInsufficientInfo: boolean;
+      insufficientInfoReason?: string;
+      provider: string;
+      model: string;
+    }> {
+      const res = await request<any>('/ai/newsroom-rewrite', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (res.success && res.data) {
+        return res.data;
+      }
+      throw new Error(res.error?.message || 'AI से पूरी खबर रीराइट करने में त्रुटि हुई।');
+    },
+
     async performFactCheck(payload: AiFactCheckRequest): Promise<AiFactCheckResponse> {
       const res = await request<AiFactCheckResponse>('/ai/fact-check', {
         method: 'POST',
@@ -1594,6 +1634,14 @@ export const apiClient = {
       throw new Error(res.error?.message || 'हेल्थ टेस्ट विफल रहा।');
     },
 
+    async setPrimaryProvider(id: string): Promise<IntegrationProviderItem> {
+      const res = await request<IntegrationProviderItem>(`/api-pool/providers/${encodeURIComponent(id)}/primary`, {
+        method: 'POST',
+      });
+      if (res.success && res.data) return res.data;
+      throw new Error(res.error?.message || 'प्राथमिक प्रोवाइडर सेट करने में त्रुटि हुई।');
+    },
+
     async deleteProvider(id: string): Promise<boolean> {
       const res = await request<any>(`/api-pool/providers/${encodeURIComponent(id)}`, {
         method: 'DELETE',
@@ -1706,6 +1754,22 @@ export const apiClient = {
       });
       if (res.success && res.data) return res.data;
       throw new Error(res.error?.message || 'URL को RSS में कनवर्ट करने में त्रुटि हुई।');
+    },
+
+    async quickExtract(payload: {
+      url: string;
+      stateName?: string;
+      districtId?: string;
+      district?: string;
+      category?: string;
+      sendToReviewQueue?: boolean;
+    }): Promise<{ extracted: any; article: ArticleDetail | null; savedToRssSources: boolean }> {
+      const res = await request<{ extracted: any; article: ArticleDetail | null; savedToRssSources: boolean }>('/rss/quick-extract', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (res.success && res.data) return res.data;
+      throw new Error(res.error?.message || 'वेब लिंक से समाचार निकालने में त्रुटि हुई।');
     },
 
     async listItems(params?: { sourceId?: string; status?: string; search?: string; page?: number; limit?: number }): Promise<{

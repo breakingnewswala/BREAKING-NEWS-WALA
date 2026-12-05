@@ -40,3 +40,4 @@ Thumbs.db
 
 # Local persistence & development scratch
 .data/
+data/

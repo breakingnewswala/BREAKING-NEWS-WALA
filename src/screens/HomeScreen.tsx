@@ -10,15 +10,15 @@ import {
   Clock,
   Eye,
   Share2,
-  Play,
   Newspaper,
   ChevronRight,
-  SlidersHorizontal,
   Wheat,
-  ShieldAlert,
+  Search,
+  Zap,
+  RotateCcw,
 } from 'lucide-react';
 import { AdBannerItem, ArticleDetail, ArticleItem, CategoryItem, DistrictItem, MandiRateItem } from '../types';
-import { NewsCard } from '../components/NewsCard';
+import { NewsCard, formatNewsTimestamp } from '../components/NewsCard';
 import { BreakingNewsTicker } from '../components/BreakingNewsTicker';
 import { AscAdBanner } from '../components/AscAdBanner';
 
@@ -38,6 +38,8 @@ interface HomeScreenProps {
   onEarnCoins: (amount: number, reason: string) => void;
   onNavigateEpaper?: () => void;
 }
+
+const PRIORITY_DISTRICTS = ['भोपाल', 'इंदौर', 'ग्वालियर', 'जबलपुर', 'उज्जैन', 'निवाड़ी', 'सागर', 'रीवा', 'सतना', 'देवास'];
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   articles,
@@ -71,67 +73,88 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }, [initialDistrictId]);
 
+  // All published articles sorted newest-first
+  const publishedArticles = useMemo(() => {
+    return articles.filter((a) => a.status === 'PUBLISHED');
+  }, [articles]);
+
   // Top Breaking story for the ticker
   const topBreaking = useMemo(() => {
-    return articles.find((a) => a.isBreaking && a.status === 'PUBLISHED') || articles[0];
-  }, [articles]);
+    return publishedArticles.find((a) => a.isBreaking) || publishedArticles[0];
+  }, [publishedArticles]);
+
+  // District article count map for left MP coverage rail
+  const districtArticleCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const art of publishedArticles) {
+      if (art.districtId) {
+        counts.set(art.districtId, (counts.get(art.districtId) || 0) + 1);
+      }
+      if (art.districtName) {
+        counts.set(art.districtName, (counts.get(art.districtName) || 0) + 1);
+      }
+    }
+    return counts;
+  }, [publishedArticles]);
 
   // Filtered articles
   const filteredArticles = useMemo(() => {
-    return articles.filter((article) => {
-      if (article.status !== 'PUBLISHED') return false;
-
+    return publishedArticles.filter((article) => {
       if (showOnlyBookmarks && !bookmarkedIds.includes(article.id)) {
         return false;
       }
 
       if (selectedCategoryId && article.categoryId !== selectedCategoryId) {
-        return false;
+        const selectedCat = categories.find((c) => c.id === selectedCategoryId);
+        if (!selectedCat || article.categoryName !== selectedCat.nameHi) {
+          return false;
+        }
       }
 
-      if (selectedDistrictId && article.districtId !== selectedDistrictId) {
-        return false;
+      if (selectedDistrictId) {
+        const selectedDist = districts.find((d) => d.id === selectedDistrictId);
+        const matchesId = article.districtId === selectedDistrictId;
+        const matchesName = selectedDist && article.districtName === selectedDist.nameHi;
+        if (!matchesId && !matchesName) {
+          return false;
+        }
       }
 
       return true;
     });
-  }, [articles, selectedCategoryId, selectedDistrictId, showOnlyBookmarks, bookmarkedIds]);
+  }, [publishedArticles, selectedCategoryId, selectedDistrictId, showOnlyBookmarks, bookmarkedIds, categories, districts]);
 
-  // Lead anchor story (featured) and secondary stories
+  // Editorial distribution (ABP + NaiDunia + India TV mix)
   const leadStory = filteredArticles[0];
-  const secondaryStories = filteredArticles.slice(1, 5);
-  const remainingStories = filteredArticles.slice(5);
+  const heroBullets = filteredArticles.slice(1, 6);
+  const stripFourStories = filteredArticles.slice(6, 10);
+  const centerGridStories = filteredArticles.slice(10, 14);
+  const fatafatStories = filteredArticles.slice(14, 22);
+  const remainingStories = filteredArticles.slice(22);
 
   // Trending / Most read stories
   const trendingStories = useMemo(() => {
-    return [...articles]
-      .filter((a) => a.status === 'PUBLISHED')
-      .sort((a, b) => b.viewCount - a.viewCount)
+    return [...publishedArticles]
+      .sort((a, b) => (b.viewCount || 0) - (a.viewCount || 0))
       .slice(0, 5);
-  }, [articles]);
+  }, [publishedArticles]);
 
-  // Filter districts for quick chip selector
-  const filteredDistrictChips = useMemo(() => {
-    if (!searchDistrictQuery.trim()) return districts;
-    const q = searchDistrictQuery.toLowerCase();
-    return districts.filter(
-      (d) => d.nameHi.includes(q) || d.nameEn.toLowerCase().includes(q)
-    );
+  // Ordered districts: priority cities first, then remaining MP districts
+  const orderedDistricts = useMemo(() => {
+    const q = searchDistrictQuery.trim().toLowerCase();
+    const filtered = q
+      ? districts.filter((d) => d.nameHi.includes(q) || d.nameEn.toLowerCase().includes(q))
+      : districts;
+
+    return [...filtered].sort((a, b) => {
+      const aPri = PRIORITY_DISTRICTS.indexOf(a.nameHi);
+      const bPri = PRIORITY_DISTRICTS.indexOf(b.nameHi);
+      if (aPri !== -1 && bPri !== -1) return aPri - bPri;
+      if (aPri !== -1) return -1;
+      if (bPri !== -1) return 1;
+      return a.nameHi.localeCompare(b.nameHi, 'hi');
+    });
   }, [districts, searchDistrictQuery]);
-
-  // Hyperlocal MP Categories
-  const mpStateArticles = useMemo(
-    () => articles.filter((a) => a.status === 'PUBLISHED' && a.categoryId === 'cat-mp'),
-    [articles]
-  );
-  const agriArticles = useMemo(
-    () => articles.filter((a) => a.status === 'PUBLISHED' && a.categoryId === 'cat-agri'),
-    [articles]
-  );
-  const businessArticles = useMemo(
-    () => articles.filter((a) => a.status === 'PUBLISHED' && a.categoryId === 'cat-business'),
-    [articles]
-  );
 
   const activeAds = useMemo(() => (ads || []).filter((a) => a.isActive !== false), [ads]);
   const leaderboardAd = useMemo(
@@ -143,6 +166,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [activeAds]
   );
   const activeMandiRates = Array.isArray(mandiRates) ? mandiRates : [];
+
+  const activeDistrictObj = selectedDistrictId ? districts.find((d) => d.id === selectedDistrictId) : null;
+  const activeCategoryObj = selectedCategoryId ? categories.find((c) => c.id === selectedCategoryId) : null;
+
+  const handleDistrictSelect = (distId: string | null) => {
+    setSelectedDistrictId(distId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div className="pb-24 md:pb-12 bg-slate-50">
@@ -157,7 +188,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* 2. Top Leaderboard Banner Ad (compact wrapper) */}
       {leaderboardAd && (
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-1">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-1.5">
           <AscAdBanner
             adId={leaderboardAd.id}
             creativeUrl={leaderboardAd.imageUrl}
@@ -169,13 +200,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       )}
 
-      {/* 3. Category Filter Navigation Bar (tight sticky strip) */}
+      {/* 3. Sticky Category & Header Quick-Utility Bar (Web + Mobile) */}
       <div className="bg-white border-b border-slate-200 sticky top-[56px] z-30 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1.5">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2 flex-1 min-w-0">
             <button
               onClick={() => setSelectedCategoryId(null)}
-              className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                 selectedCategoryId === null
                   ? 'bg-[#ED1727] text-white shadow-xs'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -189,7 +220,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <button
                   key={cat.id}
                   onClick={() => setSelectedCategoryId(cat.id)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
+                  className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-[#ED1727] text-white shadow-xs'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -200,37 +231,47 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               );
             })}
           </div>
-        </div>
-      </div>
 
-      {/* 4. District Selector Bar (compact inline row on desktop) */}
-      <div className="bg-slate-100/80 border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-1.5 flex flex-col md:flex-row md:items-center gap-1.5 md:gap-2.5">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-700 shrink-0">
-            <span className="flex items-center gap-1 whitespace-nowrap">
-              <MapPin className="w-3.5 h-3.5 text-red-600" />
-              <span>55 ज़िले:</span>
-            </span>
-            {selectedDistrictId && (
-              <button
-                onClick={() => setSelectedDistrictId(null)}
-                className="md:hidden text-[#344FD6] text-[11px] hover:underline font-bold"
-              >
-                फ़िल्टर हटाएं
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 min-w-0">
+          {/* Desktop Quick Coins & Saved Buttons in Header Bar */}
+          <div className="hidden md:flex items-center gap-1.5 shrink-0">
+            <div
+              title="समाचार पढ़ने पर मिले सिक्के"
+              className="flex items-center gap-1 px-2.5 py-1 bg-amber-50 border border-amber-200 rounded-full text-amber-900 text-[11px] font-bold"
+            >
+              <Sparkles className="w-3 h-3 text-amber-500" />
+              <span>{userCoins}</span>
+            </div>
             <button
-              onClick={() => setSelectedDistrictId(null)}
-              className={`px-2.5 py-0.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+              onClick={() => setShowOnlyBookmarks(!showOnlyBookmarks)}
+              className={`flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
+                showOnlyBookmarks
+                  ? 'bg-red-50 border-red-300 text-red-700 font-bold'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 font-medium'
+              }`}
+            >
+              {showOnlyBookmarks ? <BookmarkCheck className="w-3 h-3" /> : <Bookmark className="w-3 h-3" />}
+              <span>सहेजे ({bookmarkedIds.length})</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 4. Compact Header District Strip (Always on Mobile/Tablet + Quick Top Cities on Desktop) */}
+        <div className="bg-slate-100/90 border-t border-slate-200">
+          <div className="max-w-7xl mx-auto px-3 sm:px-4 py-1.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
+            <span className="flex items-center gap-1 text-[11px] font-black text-slate-700 shrink-0 whitespace-nowrap">
+              <MapPin className="w-3.5 h-3.5 text-[#ED1727]" />
+              <span>म.प्र. ज़िले:</span>
+            </span>
+
+            <button
+              onClick={() => handleDistrictSelect(null)}
+              className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                 selectedDistrictId === null
-                  ? 'bg-slate-900 text-white shadow-xs'
+                  ? 'bg-slate-900 text-white shadow-2xs'
                   : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
               }`}
             >
-              📍 पूरा मध्य प्रदेश
+              पूरा मध्य प्रदेश
             </button>
 
             <input
@@ -238,187 +279,290 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               value={searchDistrictQuery}
               onChange={(e) => setSearchDistrictQuery(e.target.value)}
               placeholder="ज़िला खोजें..."
-              className="w-24 sm:w-28 px-2 py-0.5 text-[11px] bg-white border border-slate-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-blue-500 shrink-0"
+              aria-label="ज़िला खोजें"
+              className="lg:hidden w-24 px-2 py-0.5 text-[11px] bg-white border border-slate-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-blue-500 shrink-0"
             />
 
-            {filteredDistrictChips.map((dist) => {
-              const isSelected = selectedDistrictId === dist.id;
-              return (
-                <button
-                  key={dist.id}
-                  onClick={() => setSelectedDistrictId(dist.id)}
-                  className={`px-2.5 py-0.5 rounded-md text-xs whitespace-nowrap transition-colors ${
-                    isSelected
-                      ? 'bg-[#344FD6] text-white font-bold shadow-xs'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium'
-                  }`}
-                >
-                  {dist.nameHi}
-                </button>
-              );
-            })}
-          </div>
+            {/* On Mobile show all filtered districts; on Desktop show top priority quick chips while all 55 live in Left Rail */}
+            <div className="flex items-center gap-1.5 lg:hidden">
+              {orderedDistricts.map((dist) => {
+                const isSelected = selectedDistrictId === dist.id;
+                return (
+                  <button
+                    key={dist.id}
+                    onClick={() => handleDistrictSelect(dist.id)}
+                    className={`px-2.5 py-0.5 rounded-md text-[11px] whitespace-nowrap transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#344FD6] text-white font-bold shadow-2xs'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium'
+                    }`}
+                  >
+                    {dist.nameHi}
+                  </button>
+                );
+              })}
+            </div>
 
-          {selectedDistrictId && (
-            <button
-              onClick={() => setSelectedDistrictId(null)}
-              className="hidden md:inline-block shrink-0 text-[#344FD6] text-[11px] hover:underline font-bold"
-            >
-              रीसेट
-            </button>
-          )}
+            <div className="hidden lg:flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto no-scrollbar">
+              {orderedDistricts.slice(0, 12).map((dist) => {
+                const isSelected = selectedDistrictId === dist.id;
+                return (
+                  <button
+                    key={dist.id}
+                    onClick={() => handleDistrictSelect(dist.id)}
+                    className={`px-2.5 py-0.5 rounded-md text-[11px] whitespace-nowrap transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#344FD6] text-white font-bold shadow-2xs'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium'
+                    }`}
+                  >
+                    {dist.nameHi}
+                  </button>
+                );
+              })}
+              <span className="text-[10px] text-slate-500 font-semibold whitespace-nowrap pl-1">
+                (+{Math.max(0, districts.length - 12)} अन्य ज़िले बाईं ओर)
+              </span>
+            </div>
+
+            {(selectedDistrictId || selectedCategoryId || showOnlyBookmarks) && (
+              <button
+                onClick={() => {
+                  setSelectedDistrictId(null);
+                  setSelectedCategoryId(null);
+                  setShowOnlyBookmarks(false);
+                }}
+                className="shrink-0 flex items-center gap-1 text-[#ED1727] text-[11px] font-bold hover:underline cursor-pointer pl-1"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>रीसेट</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* 5. Sub-header: Compact Feed Stats & Reader Coins */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2 flex items-center justify-between border-b border-slate-200/80">
+      {/* 5. Active Filter Context Bar */}
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-3 pb-1 flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
-          <span className="text-xs sm:text-sm font-news-editorial font-bold text-slate-900 flex items-center gap-1.5">
-            <Flame className="w-4 h-4 text-red-600" />
+          <span className="w-1.5 h-5 bg-[#ED1727] rounded-full inline-block" />
+          <h1 className="text-sm sm:text-base font-news-editorial font-bold text-slate-900">
             {showOnlyBookmarks
               ? 'सहेजे गए समाचार (Saved)'
-              : selectedDistrictId
-              ? `${districts.find((d) => d.id === selectedDistrictId)?.nameHi || ''} का ताज़ा समाचार प्रवाह`
-              : 'प्रमुख डिजिटल समाचार प्रवाह'}
-          </span>
-          <span className="text-[11px] bg-slate-200 text-slate-700 font-bold px-2 py-0.5 rounded-full">
-            {filteredArticles.length}
+              : activeDistrictObj
+              ? `${activeDistrictObj.nameHi} ज़िले की ताज़ा खबरें`
+              : activeCategoryObj
+              ? `${activeCategoryObj.nameHi} — विशेष कवरेज`
+              : 'मध्य प्रदेश प्रमुख समाचार डेस्क'}
+          </h1>
+          <span className="text-[11px] bg-slate-200 text-slate-800 font-bold px-2 py-0.5 rounded-full">
+            {filteredArticles.length} खबरें
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Reader Coins Indicator */}
-          <div
-            title="समाचार पढ़ने पर मिले सिक्के"
-            className="flex items-center gap-1 px-2.5 py-0.5 bg-amber-50 border border-amber-200 rounded-full text-amber-900 text-xs font-bold shadow-2xs"
-          >
+        {/* Mobile Saved + Coins */}
+        <div className="flex md:hidden items-center gap-1.5">
+          <div className="flex items-center gap-1 px-2 py-0.5 bg-amber-50 border border-amber-200 rounded-full text-amber-900 text-[11px] font-bold">
             <Sparkles className="w-3 h-3 text-amber-500" />
-            <span>{userCoins} सिक्के</span>
+            <span>{userCoins}</span>
           </div>
-
-          {/* Bookmarks Toggle */}
           <button
             onClick={() => setShowOnlyBookmarks(!showOnlyBookmarks)}
-            className={`flex items-center gap-1 text-xs px-2.5 py-0.5 rounded-full border transition-colors ${
+            className={`flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border ${
               showOnlyBookmarks
                 ? 'bg-red-50 border-red-300 text-red-700 font-bold'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 font-medium'
+                : 'bg-white border-slate-200 text-slate-700 font-medium'
             }`}
           >
-            {showOnlyBookmarks ? (
-              <BookmarkCheck className="w-3 h-3" />
-            ) : (
-              <Bookmark className="w-3 h-3" />
-            )}
-            <span>सहेजे गए ({bookmarkedIds.length})</span>
+            <Bookmark className="w-3 h-3" />
+            <span>{bookmarkedIds.length}</span>
           </button>
         </div>
       </div>
 
-      {/* 6. PRIMARY EDITORIAL HERO SECTION (12-Column Grid: 8-col Main + 4-col Sidebar) */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-3.5">
+      {/* 6. MAIN 3-COLUMN NEWSPAPER PORTAL WORKSPACE (Left MP Districts Rail + Center Breaking/Grid + Right Trending/E-Paper) */}
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-3 space-y-6">
         {filteredArticles.length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-xl border border-slate-200 my-4 p-8">
-            <Layers className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h4 className="text-base font-bold text-slate-800">
-              {showOnlyBookmarks
-                ? 'कोई सहेजा गया समाचार नहीं मिला'
-                : 'इस चयन के लिए वर्तमान में समाचार उपलब्ध नहीं हैं'}
-            </h4>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-              {showOnlyBookmarks
-                ? 'समाचार कार्ड पर बुकमार्क आइकन दबाकर अपनी पसंदीदा खबरें यहाँ सुरक्षित करें।'
-                : 'कृपया अन्य ज़िला या श्रेणी का चयन करें अथवा फ़िल्टर रीसेट करें।'}
-            </p>
-            <button
-              onClick={() => {
-                setSelectedCategoryId(null);
-                setSelectedDistrictId(null);
-                setShowOnlyBookmarks(false);
-              }}
-              className="mt-4 px-4 py-2 bg-[#ED1727] text-white text-xs font-bold rounded-lg shadow-xs hover:bg-red-700 transition-colors"
-            >
-              सभी समाचार देखें
-            </button>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Keep Left Districts Rail accessible on desktop even when a specific filter returns 0 */}
+            <aside className="hidden lg:block lg:col-span-3 xl:col-span-2">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-3 sticky top-[156px] space-y-2.5">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <h2 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#ED1727]" />
+                    <span>MP 55 ज़िले</span>
+                  </h2>
+                  <span className="text-[10px] font-bold bg-blue-50 text-[#344FD6] px-1.5 py-0.5 rounded">कवरेज</span>
+                </div>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchDistrictQuery}
+                    onChange={(e) => setSearchDistrictQuery(e.target.value)}
+                    placeholder="ज़िला खोजें..."
+                    className="w-full pl-7 pr-2 py-1.5 text-[11px] bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-[#344FD6]"
+                  />
+                </div>
+                <div className="max-h-[420px] overflow-y-auto space-y-1 pr-1">
+                  <button
+                    onClick={() => handleDistrictSelect(null)}
+                    className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-between cursor-pointer ${
+                      selectedDistrictId === null
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span>पूरा मध्य प्रदेश</span>
+                    <span className="text-[10px] opacity-80">{publishedArticles.length}</span>
+                  </button>
+                  {orderedDistricts.map((d) => {
+                    const count = districtArticleCounts.get(d.id) || districtArticleCounts.get(d.nameHi) || 0;
+                    const isSel = selectedDistrictId === d.id;
+                    return (
+                      <button
+                        key={d.id}
+                        onClick={() => handleDistrictSelect(d.id)}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                          isSel
+                            ? 'bg-[#344FD6] text-white font-bold'
+                            : 'text-slate-700 hover:bg-red-50 hover:text-[#ED1727] font-medium'
+                        }`}
+                      >
+                        <span className="truncate">{d.nameHi}</span>
+                        {count > 0 && (
+                          <span className={`text-[10px] px-1.5 rounded-full font-bold ${isSel ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                            {count}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </aside>
+
+            <div className="lg:col-span-9 xl:col-span-10">
+              <div className="text-center py-14 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs">
+                <Layers className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+                <h4 className="text-base font-bold text-slate-800">
+                  {showOnlyBookmarks
+                    ? 'कोई सहेजा गया समाचार नहीं मिला'
+                    : 'इस चयन के लिए वर्तमान में समाचार उपलब्ध नहीं हैं'}
+                </h4>
+                <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                  {showOnlyBookmarks
+                    ? 'समाचार कार्ड पर बुकमार्क आइकन दबाकर अपनी पसंदीदा खबरें यहाँ सुरक्षित करें।'
+                    : 'कृपया अन्य ज़िला या श्रेणी का चयन करें अथवा फ़िल्टर रीसेट करके सभी लाइव समाचार देखें।'}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    onClick={() => {
+                      setSelectedCategoryId(null);
+                      setSelectedDistrictId(null);
+                      setShowOnlyBookmarks(false);
+                    }}
+                    className="px-4 py-2 bg-[#ED1727] text-white text-xs font-bold rounded-lg shadow-xs hover:bg-red-700 transition-colors cursor-pointer"
+                  >
+                    सभी समाचार देखें
+                  </button>
+                  {onNavigateEpaper && (
+                    <button
+                      onClick={onNavigateEpaper}
+                      className="px-4 py-2 bg-slate-900 text-amber-300 text-xs font-bold rounded-lg shadow-xs hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Newspaper className="w-3.5 h-3.5" />
+                      <span>आज का ई-पेपर पढ़ें</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* LEFT 8 COLUMNS: Lead Story + Secondary 2x2 Grid */}
-            <div className="lg:col-span-8 space-y-6">
-              {/* Anchor Lead Story */}
+          <>
+            {/* A. TOP ABP + INDIA TV BREAKING HERO BAND (Lead Photo + Crimson Bullet Panel) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              {/* Left 8 cols: Anchor Lead Story */}
               {leadStory && (
                 <div
                   onClick={() => onArticleClick(leadStory.id)}
-                  className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition-shadow cursor-pointer group flex flex-col"
+                  className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition-shadow cursor-pointer group flex flex-col"
                 >
-                  <div className="relative aspect-video sm:aspect-21/9 w-full overflow-hidden">
+                  <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
                     <img
                       src={leadStory.featuredImage || leadStory.imageUrl || 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&auto=format&fit=crop&q=80'}
                       alt={leadStory.title}
-                      className="w-full h-full object-cover group-hover:scale-102 transition duration-500"
+                      onError={(e) => {
+                        e.currentTarget.src = 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&auto=format&fit=crop&q=80';
+                      }}
+                      className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-500"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
 
                     {/* Floating Badges */}
-                    <div className="absolute top-3 left-3 flex items-center gap-2">
-                      <span className="bg-[#ED1727] text-white text-xs font-news-stylish px-2.5 py-1 rounded shadow-sm tracking-wide">
+                    <div className="absolute top-3 left-3 flex items-center gap-2 flex-wrap">
+                      <span className="bg-[#ED1727] text-white text-xs font-news-stylish px-2.5 py-1 rounded shadow-sm tracking-wide flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
                         बड़ी खबर
                       </span>
-                      <span className="bg-black/60 backdrop-blur-xs text-amber-300 text-xs font-bold px-2 py-0.5 rounded flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-red-400" />
-                        {leadStory.districtName || 'मध्य प्रदेश'}
-                      </span>
+                      {(leadStory.districtName || leadStory.stateName) && (
+                        <span className="bg-black/70 backdrop-blur-xs text-[#FDE900] text-xs font-bold px-2.5 py-0.5 rounded flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-red-400" />
+                          {leadStory.districtName || leadStory.stateName}
+                        </span>
+                      )}
                       {leadStory.categoryName && (
-                        <span className="bg-white/90 text-slate-800 text-[11px] font-bold px-2 py-0.5 rounded">
+                        <span className="bg-white/95 text-slate-900 text-[11px] font-bold px-2 py-0.5 rounded">
                           {leadStory.categoryName}
                         </span>
                       )}
                     </div>
 
-                    {/* Overlay Text */}
-                    <div className="absolute bottom-3 left-3 right-3 text-white">
-                      <h2 className="font-news-hero text-xl sm:text-2xl md:text-3xl leading-snug drop-shadow-md group-hover:text-amber-300 transition-colors">
+                    {/* Overlay Headline */}
+                    <div className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 text-white">
+                      <h2 className="font-news-hero text-lg sm:text-2xl md:text-3xl leading-snug drop-shadow-md group-hover:text-[#FDE900] transition-colors">
                         {leadStory.title}
                       </h2>
-                      {leadStory.summary && (
+                      {(leadStory.subheadline || leadStory.summary) && (
                         <p className="hidden sm:block font-news-body text-xs sm:text-sm text-slate-200 mt-1.5 line-clamp-2 drop-shadow-xs">
-                          {leadStory.summary}
+                          {leadStory.subheadline || leadStory.summary}
                         </p>
                       )}
                     </div>
                   </div>
 
-                  {/* Lead Story Bottom Bar */}
-                  <div className="p-3.5 bg-white flex items-center justify-between text-xs text-slate-600 border-t border-slate-100">
-                    <div className="flex items-center gap-4">
+                  {/* Lead Story Meta Bar */}
+                  <div className="px-3.5 py-2.5 bg-white flex items-center justify-between text-xs text-slate-600 border-t border-slate-100 mt-auto">
+                    <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
                       <span className="font-bold text-slate-900">
-                        संवाददाता: {leadStory.authorName || 'बीएनडब्ल्यू ब्यूरो'}
+                        {leadStory.authorName || 'बीएनडब्ल्यू न्यूज़ डेस्क'}
                       </span>
                       <span className="flex items-center gap-1 text-slate-500">
                         <Clock className="w-3.5 h-3.5" />
-                        {leadStory.publishedAt || leadStory.createdAt}
+                        {formatNewsTimestamp(leadStory.publishedAt || leadStory.createdAt)}
                       </span>
-                      <span className="flex items-center gap-1 text-slate-500">
+                      <span className="hidden sm:flex items-center gap-1 text-slate-500">
                         <Eye className="w-3.5 h-3.5" />
-                        {leadStory.viewCount} व्यूज
+                        {leadStory.viewCount || 0}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       <button
                         onClick={(e) => onBookmarkToggle(leadStory.id, e)}
-                        className="p-1.5 text-slate-500 hover:text-red-600 rounded-full hover:bg-slate-100 transition-colors"
+                        className="p-1.5 text-slate-500 hover:text-[#ED1727] rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
                         title="बुकमार्क"
                       >
                         {bookmarkedIds.includes(leadStory.id) ? (
-                          <BookmarkCheck className="w-4 h-4 text-red-600" />
+                          <BookmarkCheck className="w-4 h-4 text-[#ED1727]" />
                         ) : (
                           <Bookmark className="w-4 h-4" />
                         )}
                       </button>
                       <button
                         onClick={(e) => onShareArticle(leadStory, e)}
-                        className="p-1.5 text-slate-500 hover:text-blue-600 rounded-full hover:bg-slate-100 transition-colors"
+                        className="p-1.5 text-slate-500 hover:text-[#344FD6] rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
                         title="शेयर करें"
                       >
                         <Share2 className="w-4 h-4" />
@@ -428,199 +572,413 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </div>
               )}
 
-              {/* Secondary Stories 2-Column Grid */}
-              {secondaryStories.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {secondaryStories.map((story) => (
-                    <NewsCard
-                      key={story.id}
-                      article={story}
-                      isBookmarked={bookmarkedIds.includes(story.id)}
-                      onArticleClick={onArticleClick}
-                      onBookmarkToggle={onBookmarkToggle}
-                      onShareClick={onShareArticle}
-                    />
-                  ))}
+              {/* Right 4 cols: ABP-style Crimson Top Headlines Bullet Rail */}
+              <div className="lg:col-span-4 bg-gradient-to-b from-[#B91C1C] via-[#991B1B] to-[#7F1D1D] text-white rounded-2xl p-4 shadow-md border border-red-800 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between border-b border-red-400/30 pb-2.5 mb-2.5">
+                    <h3 className="text-sm font-black tracking-wide flex items-center gap-1.5">
+                      <Zap className="w-4 h-4 text-[#FDE900]" />
+                      <span>ताज़ा व प्रमुख बुलेटिन</span>
+                    </h3>
+                    <span className="text-[10px] font-black bg-[#FDE900] text-slate-950 px-2 py-0.5 rounded-full">
+                      LIVE DESK
+                    </span>
+                  </div>
+
+                  {heroBullets.length > 0 ? (
+                    <ul className="divide-y divide-red-400/20">
+                      {heroBullets.map((item) => (
+                        <li
+                          key={item.id}
+                          onClick={() => onArticleClick(item.id)}
+                          className="py-2.5 first:pt-1 last:pb-1 cursor-pointer group flex items-start gap-2.5"
+                        >
+                          <span className="w-2 h-2 rounded-full bg-[#FDE900] shrink-0 mt-1.5 group-hover:scale-125 transition-transform" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs sm:text-[13px] font-bold leading-snug text-white group-hover:text-[#FDE900] transition-colors line-clamp-2">
+                              {item.title}
+                            </p>
+                            <div className="flex items-center gap-2 text-[10px] text-red-100/80 mt-1">
+                              <span>{item.districtName || item.stateName || 'मध्य प्रदेश'}</span>
+                              <span>•</span>
+                              <span>{formatNewsTimestamp(item.publishedAt || item.createdAt)}</span>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-red-100/80 py-6 text-center">
+                      अन्य ताज़ा समाचार शीघ्र ही अपडेट होंगे।
+                    </p>
+                  )}
                 </div>
-              )}
+
+                {onNavigateEpaper && (
+                  <button
+                    onClick={onNavigateEpaper}
+                    className="mt-3 w-full py-2 bg-white/15 hover:bg-white/25 border border-white/20 rounded-xl text-xs font-extrabold text-white flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Newspaper className="w-3.5 h-3.5 text-[#FDE900]" />
+                    <span>आज का डिजिटल ई-पेपर देखें →</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* RIGHT 4 COLUMNS: Trending Stories, E-Paper Promo, Sidebar Ad */}
-            <div className="lg:col-span-4 space-y-6">
-              {/* 1. Trending Stories Box */}
-              <div className="bg-white p-4.5 rounded-2xl border border-slate-200 shadow-xs space-y-3.5">
-                <h3 className="text-base font-news-editorial font-bold text-slate-900 flex items-center justify-between pb-2.5 border-b border-slate-200">
-                  <span className="flex items-center gap-2">
-                    <TrendingUp className="w-4 h-4 text-emerald-600" />
-                    सबसे ज्यादा पढ़े गए समाचार
-                  </span>
-                  <span className="text-[10px] font-news-stylish bg-red-100 text-red-700 px-2 py-0.5 rounded-full">
-                    ट्रेंडिंग
-                  </span>
-                </h3>
+            {/* B. 4-CARD HORIZONTAL NEWS STRIP (ABP Style below Hero) */}
+            {stripFourStories.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                {stripFourStories.map((story) => (
+                  <NewsCard
+                    key={story.id}
+                    article={story}
+                    isBookmarked={bookmarkedIds.includes(story.id)}
+                    onArticleClick={onArticleClick}
+                    onBookmarkToggle={onBookmarkToggle}
+                    onShareClick={onShareArticle}
+                  />
+                ))}
+              </div>
+            )}
 
-                <div className="space-y-3">
-                  {trendingStories.map((story, idx) => (
-                    <div
-                      key={story.id}
-                      onClick={() => onArticleClick(story.id)}
-                      className="flex items-start gap-3 p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition-colors group"
+            {/* C. MAIN 3-COLUMN BODY: LEFT (MP 55 DISTRICTS RAIL) + CENTER (FEATURED & FATAFAT) + RIGHT (TRENDING & E-PAPER) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* LEFT RAIL (Desktop 2-3 cols): MP 55 Districts Coverage + Quick Utilities */}
+              <aside className="hidden lg:block lg:col-span-3 xl:col-span-2 space-y-4 sticky top-[156px]">
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-3 space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <h2 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#ED1727]" />
+                      <span>MP 55 ज़िले</span>
+                    </h2>
+                    <span className="text-[10px] font-bold bg-blue-50 text-[#344FD6] px-1.5 py-0.5 rounded">कवरेज</span>
+                  </div>
+
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={searchDistrictQuery}
+                      onChange={(e) => setSearchDistrictQuery(e.target.value)}
+                      placeholder="ज़िला खोजें..."
+                      className="w-full pl-7 pr-2 py-1.5 text-[11px] bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-[#344FD6]"
+                    />
+                  </div>
+
+                  <div className="max-h-[380px] overflow-y-auto space-y-1 pr-1">
+                    <button
+                      onClick={() => handleDistrictSelect(null)}
+                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-between cursor-pointer ${
+                        selectedDistrictId === null
+                          ? 'bg-slate-900 text-white'
+                          : 'text-slate-700 hover:bg-slate-100'
+                      }`}
                     >
-                      <span
-                        className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
-                          idx === 0
-                            ? 'bg-[#ED1727] text-white shadow-xs'
-                            : idx === 1
-                            ? 'bg-amber-500 text-white shadow-xs'
-                            : 'bg-slate-200 text-slate-700'
-                        }`}
-                      >
-                        {idx + 1}
+                      <span>📍 पूरा म.प्र.</span>
+                      <span className="text-[10px] opacity-80">{publishedArticles.length}</span>
+                    </button>
+
+                    {orderedDistricts.map((d) => {
+                      const count = districtArticleCounts.get(d.id) || districtArticleCounts.get(d.nameHi) || 0;
+                      const isSel = selectedDistrictId === d.id;
+                      return (
+                        <button
+                          key={d.id}
+                          onClick={() => handleDistrictSelect(d.id)}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                            isSel
+                              ? 'bg-[#344FD6] text-white font-bold shadow-2xs'
+                              : 'text-slate-700 hover:bg-red-50 hover:text-[#ED1727] font-medium'
+                          }`}
+                        >
+                          <span className="truncate">{d.nameHi}</span>
+                          {count > 0 && (
+                            <span
+                              className={`text-[10px] px-1.5 rounded-full font-bold ${
+                                isSel ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Quick Utility Box */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-3 space-y-1.5 text-xs font-bold">
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider px-1 block">
+                    त्वरित अनुभाग
+                  </span>
+                  {onNavigateEpaper && (
+                    <button
+                      onClick={onNavigateEpaper}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-blue-50 text-slate-800 hover:text-[#344FD6] flex items-center justify-between cursor-pointer"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Newspaper className="w-3.5 h-3.5 text-[#344FD6]" />
+                        <span>दैनिक ई-पेपर</span>
                       </span>
-                      <div className="min-w-0">
-                        <h4 className="font-news-editorial text-xs sm:text-sm font-bold text-slate-900 group-hover:text-red-600 line-clamp-2 leading-snug">
-                          {story.title}
-                        </h4>
-                        <div className="flex items-center gap-2 text-[10px] text-slate-500 mt-1">
-                          <span className="font-semibold text-blue-700">{story.districtName}</span>
-                          <span>•</span>
-                          <span>{story.viewCount} व्यूज</span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setShowOnlyBookmarks(!showOnlyBookmarks)}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-red-50 text-slate-800 hover:text-[#ED1727] flex items-center justify-between cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Bookmark className="w-3.5 h-3.5 text-[#ED1727]" />
+                      <span>सहेजे समाचार ({bookmarkedIds.length})</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  </button>
+                </div>
+              </aside>
+
+              {/* CENTER COLUMN (6-7 cols): 2-Column Featured Stories + NaiDunia Fatafat Compact Feed */}
+              <div className="lg:col-span-6 xl:col-span-7 space-y-5">
+                {centerGridStories.length > 0 && (
+                  <section className="space-y-3">
+                    <div className="flex items-center justify-between border-b-2 border-[#ED1727] pb-1.5">
+                      <h3 className="font-news-editorial font-bold text-base text-slate-900 flex items-center gap-1.5">
+                        <Flame className="w-4 h-4 text-[#ED1727]" />
+                        <span>प्रमुख खबरें (Top Stories)</span>
+                      </h3>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {centerGridStories.map((story) => (
+                        <NewsCard
+                          key={story.id}
+                          article={story}
+                          featured={true}
+                          isBookmarked={bookmarkedIds.includes(story.id)}
+                          onArticleClick={onArticleClick}
+                          onBookmarkToggle={onBookmarkToggle}
+                          onShareClick={onShareArticle}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {fatafatStories.length > 0 && (
+                  <section className="space-y-3">
+                    <div className="flex items-center justify-between border-b border-slate-300 pb-1.5">
+                      <h3 className="font-news-editorial font-bold text-base text-slate-900 flex items-center gap-1.5">
+                        <Zap className="w-4 h-4 text-amber-500" />
+                        <span>फटाफट खबरें व क्षेत्रीय अपडेट</span>
+                      </h3>
+                      <span className="text-[11px] font-bold text-slate-500">{fatafatStories.length} रिपोर्ट्स</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {fatafatStories.map((story) => (
+                        <NewsCard
+                          key={story.id}
+                          article={story}
+                          compact={true}
+                          isBookmarked={bookmarkedIds.includes(story.id)}
+                          onArticleClick={onArticleClick}
+                          onBookmarkToggle={onBookmarkToggle}
+                          onShareClick={onShareArticle}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </div>
+
+              {/* RIGHT COLUMN (3 cols): Trending Stories + E-Paper + Sidebar Ad */}
+              <aside className="lg:col-span-3 space-y-5">
+                {/* 1. Trending Stories Box */}
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+                  <h3 className="text-sm font-news-editorial font-bold text-slate-900 flex items-center justify-between pb-2 border-b border-slate-200">
+                    <span className="flex items-center gap-1.5">
+                      <TrendingUp className="w-4 h-4 text-emerald-600" />
+                      <span>सबसे ज्यादा पढ़ी गईं</span>
+                    </span>
+                    <span className="text-[10px] font-news-stylish bg-red-100 text-red-700 px-2 py-0.5 rounded-full">
+                      ट्रेंडिंग
+                    </span>
+                  </h3>
+
+                  <div className="space-y-2.5">
+                    {trendingStories.map((story, idx) => (
+                      <div
+                        key={story.id}
+                        onClick={() => onArticleClick(story.id)}
+                        className="flex items-start gap-2.5 p-1.5 rounded-xl hover:bg-slate-50 cursor-pointer transition-colors group"
+                      >
+                        <span
+                          className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
+                            idx === 0
+                              ? 'bg-[#ED1727] text-white shadow-xs'
+                              : idx === 1
+                              ? 'bg-amber-500 text-white shadow-xs'
+                              : 'bg-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <h4 className="font-news-editorial text-xs font-bold text-slate-900 group-hover:text-[#ED1727] line-clamp-2 leading-snug">
+                            {story.title}
+                          </h4>
+                          <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mt-1">
+                            <span className="font-semibold text-[#344FD6]">{story.districtName || 'मध्य प्रदेश'}</span>
+                            <span>•</span>
+                            <span>{story.viewCount || 0} व्यूज</span>
+                          </div>
                         </div>
                       </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 2. E-Paper Digital Edition Promotion Card */}
+                <div className="bg-gradient-to-br from-slate-900 to-blue-950 text-white p-4 rounded-2xl shadow-md space-y-3 border border-slate-800">
+                  <div className="flex items-center justify-between">
+                    <span className="bg-[#ED1727] text-white text-[10px] font-news-stylish px-2 py-0.5 rounded tracking-wider">
+                      दैनिक ई-पेपर
+                    </span>
+                    <span className="text-[11px] text-[#FDE900] font-bold">आज का डिजिटल संस्करण</span>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <div className="w-14 h-18 rounded bg-slate-800 border border-slate-700 overflow-hidden shrink-0 shadow-sm">
+                      <img
+                        src="https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=300&auto=format&fit=crop&q=80"
+                        alt="Epaper Thumbnail"
+                        className="w-full h-full object-cover"
+                      />
                     </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* 2. E-Paper Digital Edition Promotion Card */}
-              <div className="bg-gradient-to-br from-slate-900 to-blue-950 text-white p-5 rounded-2xl shadow-md space-y-3 border border-slate-800">
-                <div className="flex items-center justify-between">
-                  <span className="bg-[#ED1727] text-white text-[10px] font-news-stylish px-2 py-0.5 rounded tracking-wider">
-                    दैनिक ई-पेपर
-                  </span>
-                  <span className="text-xs text-amber-300 font-bold">आज का डिजिटल संस्करण</span>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <div className="w-16 h-20 rounded bg-slate-800 border border-slate-700 overflow-hidden shrink-0 shadow-sm">
-                    <img
-                      src="https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=300&auto=format&fit=crop&q=80"
-                      alt="Epaper Thumbnail"
-                      className="w-full h-full object-cover"
-                    />
+                    <div className="space-y-1">
+                      <h4 className="font-news-editorial font-bold text-xs text-white leading-tight">
+                        भोपाल, इंदौर, ग्वालियर, जबलपुर व निवाड़ी संस्करण
+                      </h4>
+                      <p className="text-[11px] text-slate-300">
+                        प्रिंट लेआउट में सभी पृष्ठों की प्रामाणिक डिजिटल कॉपी।
+                      </p>
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <h4 className="font-news-editorial font-bold text-sm text-white leading-tight">
-                      भोपाल, इंदौर, ग्वालियर, जबलपुर व निवाड़ी संस्करण
-                    </h4>
-                    <p className="text-[11px] text-slate-300">
-                      प्रिंट लेआउट में सभी 8 पृष्ठों की प्रामाणिक डिजिटल कॉपी।
-                    </p>
-                  </div>
+
+                  <button
+                    onClick={() => {
+                      if (onNavigateEpaper) onNavigateEpaper();
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="w-full py-2 bg-[#FDE900] hover:bg-amber-300 text-slate-950 font-extrabold text-xs rounded-lg transition-colors flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    <Newspaper className="w-4 h-4" />
+                    <span>डिजिटल ई-पेपर पढ़ें</span>
+                  </button>
                 </div>
 
-                <button
-                  onClick={() => {
-                    if (onNavigateEpaper) onNavigateEpaper();
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="w-full py-2 bg-amber-400 hover:bg-amber-500 text-slate-950 font-extrabold text-xs rounded-lg transition-colors flex items-center justify-center gap-1.5 shadow-xs"
-                >
-                  <Newspaper className="w-4 h-4" />
-                  <span>डिजिटल ई-पेपर पढ़ें (Read E-Paper)</span>
-                </button>
-              </div>
-
-              {/* 3. Hyperlocal Sidebar Ad Banner */}
-              {sidebarAd && (
-                <AscAdBanner
-                  adId={sidebarAd.id}
-                  creativeUrl={sidebarAd.imageUrl}
-                  headline={sidebarAd.title}
-                  advertiserName={sidebarAd.advertiserName}
-                  targetUrl={sidebarAd.targetUrl}
-                />
-              )}
+                {/* 3. Hyperlocal Sidebar Ad Banner */}
+                {sidebarAd && (
+                  <AscAdBanner
+                    adId={sidebarAd.id}
+                    creativeUrl={sidebarAd.imageUrl}
+                    headline={sidebarAd.title}
+                    advertiserName={sidebarAd.advertiserName}
+                    targetUrl={sidebarAd.targetUrl}
+                  />
+                )}
+              </aside>
             </div>
-          </div>
+          </>
         )}
       </div>
 
       {/* 7. MIDDLE SECTION: Real-time Mandi Rates & Agriculture Desk */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <div className="p-2 bg-emerald-100 text-emerald-800 rounded-lg">
-                <Wheat className="w-5 h-5 text-emerald-700" />
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-3">
+        {activeMandiRates.length > 0 ? (
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-emerald-100 text-emerald-800 rounded-lg">
+                  <Wheat className="w-5 h-5 text-emerald-700" />
+                </div>
+                <div>
+                  <h3 className="font-news-editorial text-base sm:text-lg font-bold text-slate-900">
+                    मध्य प्रदेश कृषि उपज मंडी भाव (लाइव ब्यूरो अपडेट)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    मध्य प्रदेश की {activeMandiRates.length} प्रमुख कृषि मंडियों के ताज़ा जिंस भाव
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-news-editorial text-base sm:text-lg font-bold text-slate-900">
-                  मध्य प्रदेश कृषि उपज मंडी भाव (लाइव ब्यूरो अपडेट)
-                </h3>
-                <p className="text-xs text-slate-500">
-                  मध्य प्रदेश की {activeMandiRates.length} प्रमुख कृषि मंडियों के ताज़ा जिंस भाव
-                </p>
-              </div>
+
+              <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 self-start sm:self-auto">
+                {activeMandiRates.length} मंडियां सक्रिय
+              </span>
             </div>
 
-            <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-              {activeMandiRates.length} मंडियां सक्रिय
+            <div className="overflow-x-auto max-h-96 overflow-y-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider border-b border-slate-200 sticky top-0">
+                  <tr>
+                    <th className="py-2.5 px-3">फसल / जिंस</th>
+                    <th className="py-2.5 px-3">मंडी का नाम</th>
+                    <th className="py-2.5 px-3">ज़िला</th>
+                    <th className="py-2.5 px-3">मॉडल भाव (औसत)</th>
+                    <th className="py-2.5 px-3">न्यूनतम - अधिकतम</th>
+                    <th className="py-2.5 px-3 text-right">अपडेट समय</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activeMandiRates.map((mandi) => (
+                    <tr key={mandi.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3 px-3 font-bold text-slate-900">{mandi.commodityName}</td>
+                      <td className="py-3 px-3 text-slate-700">{mandi.mandiName}</td>
+                      <td className="py-3 px-3 font-semibold text-blue-700">{mandi.districtName}</td>
+                      <td className="py-3 px-3">
+                        <span className="font-extrabold text-emerald-700 text-sm">
+                          ₹ {mandi.modalPrice.toLocaleString('hi-IN')}
+                        </span>
+                        <span className="text-[10px] text-slate-500 ml-1">/ क्विंटल</span>
+                      </td>
+                      <td className="py-3 px-3 text-slate-600 font-medium">
+                        ₹ {mandi.minPrice} - ₹ {mandi.maxPrice}
+                      </td>
+                      <td className="py-3 px-3 text-right text-slate-400 text-[11px]">
+                        {mandi.updatedAt}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
+          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-slate-700 font-bold">
+              <Wheat className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>मध्य प्रदेश कृषि उपज मंडी भाव डेस्क</span>
+            </div>
+            <span className="text-[11px] text-slate-500">
+              ताज़ा मंडी भाव ब्यूरो अपडेट शीघ्र प्रकाशित होंगे।
             </span>
           </div>
-
-          <div className="overflow-x-auto max-h-96 overflow-y-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider border-b border-slate-200 sticky top-0">
-                <tr>
-                  <th className="py-2.5 px-3">फसल / जिंस</th>
-                  <th className="py-2.5 px-3">मंडी का नाम</th>
-                  <th className="py-2.5 px-3">ज़िला</th>
-                  <th className="py-2.5 px-3">मॉडल भाव (औसत)</th>
-                  <th className="py-2.5 px-3">न्यूनतम - अधिकतम</th>
-                  <th className="py-2.5 px-3 text-right">अपडेट समय</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {activeMandiRates.map((mandi) => (
-                  <tr key={mandi.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-3 px-3 font-bold text-slate-900">{mandi.commodityName}</td>
-                    <td className="py-3 px-3 text-slate-700">{mandi.mandiName}</td>
-                    <td className="py-3 px-3 font-semibold text-blue-700">{mandi.districtName}</td>
-                    <td className="py-3 px-3">
-                      <span className="font-extrabold text-emerald-700 text-sm">
-                        ₹ {mandi.modalPrice.toLocaleString('hi-IN')}
-                      </span>
-                      <span className="text-[10px] text-slate-500 ml-1">/ क्विंटल</span>
-                    </td>
-                    <td className="py-3 px-3 text-slate-600 font-medium">
-                      ₹ {mandi.minPrice} - ₹ {mandi.maxPrice}
-                    </td>
-                    <td className="py-3 px-3 text-right text-slate-400 text-[11px]">
-                      {mandi.updatedAt}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* 8. LOWER SECTION: Extended Categorized Feeds (MP State, Business, Crime, Agriculture) */}
+      {/* 8. LOWER SECTION: Extended Categorized Feeds */}
       {remainingStories.length > 0 && (
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-5 space-y-6">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-5 space-y-5">
           <div className="flex items-center justify-between pb-2 border-b-2 border-slate-900">
             <h3 className="font-news-hero text-lg sm:text-xl text-slate-950 flex items-center gap-2">
-              <Layers className="w-5 h-5 text-red-600" />
-              ताज़ा डिजिटल ग्राउंड रिपोर्ट्स
+              <Layers className="w-5 h-5 text-[#ED1727]" />
+              <span>ताज़ा डिजिटल ग्राउंड रिपोर्ट्स</span>
             </h3>
             <span className="text-xs text-slate-500 font-bold">
               कुल {filteredArticles.length} खबरें
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {remainingStories.map((story) => (
               <NewsCard
                 key={story.id}

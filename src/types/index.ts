@@ -1772,6 +1772,8 @@ export type ProviderHealthStatus =
 export interface IntegrationProviderItem {
   id: string;
   providerId: string;
+  providerType?: string;
+  model?: string;
   name: string;
   category: IntegrationCategory;
   documentationUrl?: string;
@@ -1783,6 +1785,12 @@ export interface IntegrationProviderItem {
   connectionStatus: ProviderConnectionStatus;
   healthStatus: ProviderHealthStatus;
   isEnabled: boolean;
+  isPrimary?: boolean;
+  priority?: number;
+  inCooldown?: boolean;
+  cooldownRemainingSec?: number;
+  totalRequests?: number;
+  failedRequests?: number;
   rateLimitInfo?: string;
   dailyQuotaLimit?: number;
   dailyQuotaUsed?: number;
@@ -1802,6 +1810,8 @@ export interface IntegrationProviderItem {
 
 export interface CreateIntegrationProviderDto {
   providerId: string;
+  providerType?: string;
+  model?: string;
   name: string;
   category: IntegrationCategory;
   documentationUrl?: string;
@@ -1817,6 +1827,9 @@ export interface CreateIntegrationProviderDto {
   costPer1kInputTokensUsd?: number;
   costPer1kOutputTokensUsd?: number;
   isEnabled?: boolean;
+  isPrimary?: boolean;
+  priority?: number;
+  allowDuplicate?: boolean;
 }
 
 export type RssSourceStatus =
@@ -2100,6 +2113,13 @@ export interface ApiPoolUsageSummary {
   totalEstimatedCostUsd: number;
   totalEstimatedCostInr: number;
   currency: 'INR' | 'USD';
+  poolStatus?: {
+    totalConfiguredKeys: number;
+    autoSwitchEnabled: boolean;
+    primaryEntryId: string | null;
+    primaryProviderType: string;
+    primaryName: string;
+  };
   providers: Array<{
     id: string;
     name: string;

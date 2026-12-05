@@ -47,7 +47,6 @@ interface NavDrawerProps {
   onSelectCategory?: (categoryId: string) => void;
   onSelectDistrict?: (districtId: string) => void;
   onLogout?: () => void;
-  onQuickMasterLogin?: () => void;
   isAuthenticated?: boolean;
 }
 
@@ -72,7 +71,6 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
   onSelectCategory,
   onSelectDistrict,
   onLogout,
-  onQuickMasterLogin,
   isAuthenticated = false,
 }) => {
   const [drawerTab, setDrawerTab] = useState<DrawerSectionTab>('menu');
