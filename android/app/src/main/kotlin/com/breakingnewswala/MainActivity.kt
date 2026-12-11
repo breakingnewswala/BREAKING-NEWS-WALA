@@ -5,10 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EditNote
@@ -16,32 +13,33 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -49,9 +47,17 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.breakingnewswala.ai.BnwAiService
 import com.breakingnewswala.auth.GoogleAuthManager
+import com.breakingnewswala.data.SeedNewsData
+import com.breakingnewswala.data.WeatherService
+import com.breakingnewswala.data.WeatherSnapshot
+import com.breakingnewswala.data.model.UserRole
 import com.breakingnewswala.data.repository.NewsRepository
 import com.breakingnewswala.firebase.configureAppCheck
+import com.breakingnewswala.ui.components.AppDrawerContent
+import com.breakingnewswala.ui.components.BnwBottomNavBar
+import com.breakingnewswala.ui.components.BnwBottomTabSpec
 import com.breakingnewswala.ui.components.BrandHeader
+import com.breakingnewswala.ui.components.NotificationsBottomSheet
 import com.breakingnewswala.ui.screens.ArticleDetailScreen
 import com.breakingnewswala.ui.screens.AuthScreen
 import com.breakingnewswala.ui.screens.DeskScreen
@@ -59,10 +65,15 @@ import com.breakingnewswala.ui.screens.EpaperScreen
 import com.breakingnewswala.ui.screens.HomeScreen
 import com.breakingnewswala.ui.screens.ProfileScreen
 import com.breakingnewswala.ui.screens.SearchScreen
-import com.breakingnewswala.ui.theme.BrandRed
 import com.breakingnewswala.ui.theme.BreakingNewsWalaTheme
+import com.breakingnewswala.ui.theme.NavTabDeskColor
+import com.breakingnewswala.ui.theme.NavTabEpaperColor
+import com.breakingnewswala.ui.theme.NavTabHomeColor
+import com.breakingnewswala.ui.theme.NavTabProfileColor
+import com.breakingnewswala.ui.theme.NavTabSearchColor
 import com.breakingnewswala.viewmodel.ArticleDetailViewModel
 import com.breakingnewswala.viewmodel.DeskViewModel
+import com.breakingnewswala.viewmodel.HomeFeedData
 import com.breakingnewswala.viewmodel.MainViewModel
 import com.breakingnewswala.viewmodel.UiState
 import com.google.firebase.auth.FirebaseUser
@@ -76,34 +87,55 @@ import kotlinx.serialization.Serializable
 @Serializable data object ProfileRoute
 @Serializable data class ArticleDetailRoute(val articleId: String)
 
-private data class BottomTabItem(
-    val route: Any,
-    val labelRes: Int,
-    val icon: ImageVector,
-    val testTag: String
-)
-
 private const val MASTER_ADMIN_EMAIL = "breakingnewswala.com@gmail.com"
+
+private fun NavHostController.navigateToTopTab(route: Any) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+private fun selectedIndexFor(destination: NavDestination?): Int = when {
+    destination?.hasRoute<HomeRoute>() == true -> 0
+    destination?.hasRoute<SearchRoute>() == true -> 1
+    destination?.hasRoute<EpaperRoute>() == true -> 2
+    destination?.hasRoute<DeskRoute>() == true -> 3
+    destination?.hasRoute<ProfileRoute>() == true -> 4
+    else -> 0
+}
+
+private fun buildBottomTabs(deskBadgeCount: Int = 0): List<BnwBottomTabSpec> = listOf(
+    BnwBottomTabSpec(HomeRoute, R.string.tab_home, Icons.Default.Home, NavTabHomeColor, "nav_tab_home"),
+    BnwBottomTabSpec(SearchRoute, R.string.tab_search, Icons.Default.Search, NavTabSearchColor, "nav_tab_search"),
+    BnwBottomTabSpec(EpaperRoute, R.string.tab_epaper, Icons.Default.MenuBook, NavTabEpaperColor, "nav_tab_epaper"),
+    BnwBottomTabSpec(DeskRoute, R.string.tab_desk, Icons.Default.EditNote, NavTabDeskColor, "nav_tab_desk", badgeCount = deskBadgeCount),
+    BnwBottomTabSpec(ProfileRoute, R.string.tab_profile, Icons.Default.Person, NavTabProfileColor, "nav_tab_profile")
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         // STEP 1: Configure App Check with launch intent BEFORE setContent or ViewModels
         configureAppCheck(this, intent)
-
-        enableEdgeToEdge()
 
         val authManager = GoogleAuthManager(applicationContext)
 
         setContent {
             BreakingNewsWalaTheme {
-                val currentUser by authManager.authStateFlow()
-                    .collectAsStateWithLifecycle(initialValue = null)
+                val authFlow = remember(authManager) { authManager.authStateFlow() }
+                val initialUser = remember(authManager) { authManager.currentUser }
+                val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = initialUser)
 
                 val user = currentUser
                 if (user == null) {
-                    AuthScreen(authManager = authManager)
+                    // Open public Home feed directly with bundled headlines (zero Firestore queries until signed in)
+                    GuestMainApp(authManager = authManager)
                 } else {
                     // Key authenticated subtree by uid so account switches cleanly reset ViewModels & listeners
                     key(user.uid) {
@@ -115,6 +147,236 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GuestMainApp(
+    authManager: GoogleAuthManager
+) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = backStackEntry?.destination
+    val isDetailRoute = currentDestination?.hasRoute<ArticleDetailRoute>() == true
+
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    var selectedCategory by remember { mutableStateOf("सभी") }
+    var selectedDistrict by remember { mutableStateOf("सभी जिले") }
+    var searchQuery by remember { mutableStateOf("") }
+    var fontScale by remember { mutableFloatStateOf(1.0f) }
+
+    var weather by remember { mutableStateOf(WeatherSnapshot("भोपाल", null, "मौसम अपडेट")) }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
+    var notificationsRead by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedDistrict) {
+        weather = WeatherService.fetchWeather(selectedDistrict)
+    }
+
+    val allArticles = remember { SeedNewsData.curatedArticles }
+    val epaperEditions = remember { SeedNewsData.epaperEditions }
+
+    val feedState = remember(allArticles, selectedCategory, selectedDistrict) {
+        val filtered = allArticles.filter { article ->
+            val catMatch = when (selectedCategory) {
+                "सभी" -> true
+                "ब्रेकिंग" -> article.breaking || article.live
+                else -> article.category == selectedCategory
+            }
+            val distMatch = selectedDistrict == "सभी जिले" || article.district == selectedDistrict
+            catMatch && distMatch
+        }
+        val breaking = allArticles.filter { it.breaking || it.live }.ifEmpty { allArticles.take(3) }
+        UiState.Success(
+            HomeFeedData(
+                allArticles = allArticles,
+                filteredArticles = filtered,
+                breakingHeadlines = breaking,
+                selectedCategory = selectedCategory,
+                selectedDistrict = selectedDistrict
+            )
+        )
+    }
+
+    val breakingArticles = feedState.data.breakingHeadlines
+    val unreadNotificationsCount = if (notificationsRead) 0 else breakingArticles.size
+
+    val searchState = remember(allArticles, searchQuery, selectedDistrict) {
+        val q = searchQuery.trim().lowercase()
+        val filtered = allArticles.filter { article ->
+            val distOk = selectedDistrict == "सभी जिले" || article.district == selectedDistrict
+            val queryOk = q.isEmpty() ||
+                article.title.lowercase().contains(q) ||
+                article.summary.lowercase().contains(q) ||
+                article.district.lowercase().contains(q) ||
+                article.category.lowercase().contains(q) ||
+                article.state.lowercase().contains(q)
+            distOk && queryOk
+        }
+        UiState.Success(filtered)
+    }
+
+    val promptSignIn: (String) -> Unit = { message ->
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = "साइन इन",
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                navController.navigateToTopTab(ProfileRoute)
+            }
+        }
+    }
+
+    val tabs = remember { buildBottomTabs(deskBadgeCount = 0) }
+    val selectedTabIndex = selectedIndexFor(currentDestination)
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = !isDetailRoute,
+        drawerContent = {
+            AppDrawerContent(
+                userName = "अतिथि पाठक",
+                userRole = UserRole.READER,
+                userCoins = 0,
+                isSignedIn = false,
+                weather = weather,
+                onClose = { scope.launch { drawerState.close() } },
+                onNavigateHome = { navController.navigateToTopTab(HomeRoute) },
+                onNavigateSearch = { navController.navigateToTopTab(SearchRoute) },
+                onNavigateEpaper = { navController.navigateToTopTab(EpaperRoute) },
+                onNavigateDesk = { navController.navigateToTopTab(DeskRoute) },
+                onNavigateProfile = { navController.navigateToTopTab(ProfileRoute) },
+                onSelectCategory = { cat ->
+                    selectedCategory = cat
+                    navController.navigateToTopTab(HomeRoute)
+                },
+                onSelectDistrict = { dist ->
+                    selectedDistrict = dist
+                    navController.navigateToTopTab(HomeRoute)
+                },
+                onSignOutOrSignIn = { navController.navigateToTopTab(ProfileRoute) }
+            )
+        }
+    ) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            topBar = {
+                if (!isDetailRoute) {
+                    BrandHeader(
+                        weather = weather,
+                        unreadNotificationsCount = unreadNotificationsCount,
+                        onMenuClick = { scope.launch { drawerState.open() } },
+                        onNotificationClick = { showNotificationsSheet = true },
+                        onLogoClick = { navController.navigateToTopTab(HomeRoute) }
+                    )
+                }
+            },
+            bottomBar = {
+                if (!isDetailRoute) {
+                    BnwBottomNavBar(
+                        tabs = tabs,
+                        selectedIndex = selectedTabIndex,
+                        onSelectTab = { tab -> navController.navigateToTopTab(tab.route) }
+                    )
+                }
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = HomeRoute
+                ) {
+                    composable<HomeRoute> {
+                        HomeScreen(
+                            feedState = feedState,
+                            bookmarkedIds = emptySet(),
+                            onSelectCategory = { selectedCategory = it },
+                            onSelectDistrict = { selectedDistrict = it },
+                            onArticleClick = { id ->
+                                navController.navigate(ArticleDetailRoute(id))
+                            },
+                            onToggleBookmark = { _, _ ->
+                                promptSignIn("बुकमार्क सेव करने के लिए Google से साइन इन करें।")
+                            },
+                            onOpenEpaper = { navController.navigateToTopTab(EpaperRoute) }
+                        )
+                    }
+
+                    composable<SearchRoute> {
+                        SearchScreen(
+                            query = searchQuery,
+                            searchState = searchState,
+                            bookmarkedIds = emptySet(),
+                            onQueryChange = { searchQuery = it },
+                            onArticleClick = { id ->
+                                navController.navigate(ArticleDetailRoute(id))
+                            },
+                            onToggleBookmark = { _, _ ->
+                                promptSignIn("बुकमार्क सेव करने के लिए Google से साइन इन करें।")
+                            }
+                        )
+                    }
+
+                    composable<EpaperRoute> {
+                        EpaperScreen(editions = epaperEditions)
+                    }
+
+                    composable<DeskRoute> {
+                        AuthScreen(authManager = authManager, embedded = true)
+                    }
+
+                    composable<ProfileRoute> {
+                        AuthScreen(authManager = authManager, embedded = true)
+                    }
+
+                    composable<ArticleDetailRoute> { entry ->
+                        val route = entry.toRoute<ArticleDetailRoute>()
+                        val article = allArticles.firstOrNull { it.id == route.articleId }
+
+                        ArticleDetailScreen(
+                            article = article,
+                            isBookmarked = false,
+                            fontScale = fontScale,
+                            aiSummaryState = null,
+                            onBack = { navController.popBackStack() },
+                            onToggleBookmark = {
+                                promptSignIn("बुकमार्क सेव करने के लिए Google से साइन इन करें।")
+                            },
+                            onIncreaseFont = { fontScale = (fontScale + 0.1f).coerceAtMost(1.5f) },
+                            onDecreaseFont = { fontScale = (fontScale - 0.1f).coerceAtLeast(0.8f) },
+                            onGenerateAiSummary = {
+                                promptSignIn("AI सारांश देखने के लिए कृपया Google से साइन इन करें।")
+                            },
+                            onTrackView = { /* No unauthenticated Firestore writes */ }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showNotificationsSheet) {
+        NotificationsBottomSheet(
+            breakingArticles = breakingArticles,
+            weather = weather,
+            onDismiss = { showNotificationsSheet = false },
+            onMarkAllRead = {
+                notificationsRead = true
+                showNotificationsSheet = false
+            },
+            onArticleClick = { id ->
+                navController.navigate(ArticleDetailRoute(id))
+            }
+        )
     }
 }
 
@@ -178,6 +440,7 @@ private fun MainAuthenticatedApp(
     val currentDestination = backStackEntry?.destination
     val isDetailRoute = currentDestination?.hasRoute<ArticleDetailRoute>() == true
 
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -195,6 +458,26 @@ private fun MainAuthenticatedApp(
     val factCheckState by deskViewModel.factCheckState.collectAsStateWithLifecycle()
     val isSubmitting by deskViewModel.isSubmitting.collectAsStateWithLifecycle()
     val deskMessage by deskViewModel.deskMessage.collectAsStateWithLifecycle()
+
+    val profile = (userProfileState as? UiState.Success)?.data
+    val feedData = (feedState as? UiState.Success)?.data
+    val effectiveRole = when {
+        isMasterAdmin -> UserRole.ADMIN
+        profile != null -> profile.userRole
+        else -> UserRole.READER
+    }
+
+    val activeDistrict = feedData?.selectedDistrict?.takeIf { it != "सभी जिले" }
+        ?: profile?.district?.takeIf { it.isNotBlank() && it != "सभी जिले" }
+        ?: "भोपाल"
+
+    var weather by remember { mutableStateOf(WeatherSnapshot(activeDistrict, null, "मौसम अपडेट")) }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
+    var notificationsRead by remember { mutableStateOf(false) }
+
+    LaunchedEffect(activeDistrict) {
+        weather = WeatherService.fetchWeather(activeDistrict)
+    }
 
     LaunchedEffect(statusMessage) {
         val msg = statusMessage
@@ -218,201 +501,219 @@ private fun MainAuthenticatedApp(
             .toSet()
     }
 
-    val tabs = remember {
-        listOf(
-            BottomTabItem(HomeRoute, R.string.tab_home, Icons.Default.Home, "nav_tab_home"),
-            BottomTabItem(SearchRoute, R.string.tab_search, Icons.Default.Search, "nav_tab_search"),
-            BottomTabItem(EpaperRoute, R.string.tab_epaper, Icons.Default.MenuBook, "nav_tab_epaper"),
-            BottomTabItem(DeskRoute, R.string.tab_desk, Icons.Default.EditNote, "nav_tab_desk"),
-            BottomTabItem(ProfileRoute, R.string.tab_profile, Icons.Default.Person, "nav_tab_profile")
-        )
+    val breakingArticles = feedData?.breakingHeadlines ?: emptyList()
+    val unreadNotificationsCount = if (notificationsRead) 0 else breakingArticles.size
+
+    val pendingBadgeCount = if (effectiveRole == UserRole.ADMIN) {
+        ((pendingArticlesState as? UiState.Success)?.data ?: emptyList()).size
+    } else {
+        0
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            if (!isDetailRoute) {
-                BrandHeader()
-            }
-        },
-        bottomBar = {
-            if (!isDetailRoute) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    windowInsets = WindowInsets.navigationBars,
-                    modifier = Modifier.testTag("bottom_navigation_bar")
-                ) {
-                    tabs.forEach { tab ->
-                        val selected = when (tab.route) {
-                            HomeRoute -> currentDestination?.hasRoute<HomeRoute>() == true
-                            SearchRoute -> currentDestination?.hasRoute<SearchRoute>() == true
-                            EpaperRoute -> currentDestination?.hasRoute<EpaperRoute>() == true
-                            DeskRoute -> currentDestination?.hasRoute<DeskRoute>() == true
-                            ProfileRoute -> currentDestination?.hasRoute<ProfileRoute>() == true
-                            else -> false
-                        }
+    val tabs = remember(pendingBadgeCount) { buildBottomTabs(deskBadgeCount = pendingBadgeCount) }
+    val selectedTabIndex = selectedIndexFor(currentDestination)
 
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = !isDetailRoute,
+        drawerContent = {
+            AppDrawerContent(
+                userName = profile?.displayName?.ifBlank { currentUser.displayName ?: "पाठक" }
+                    ?: (currentUser.displayName ?: "पाठक"),
+                userRole = effectiveRole,
+                userCoins = profile?.coins ?: 0,
+                isSignedIn = true,
+                weather = weather,
+                onClose = { scope.launch { drawerState.close() } },
+                onNavigateHome = { navController.navigateToTopTab(HomeRoute) },
+                onNavigateSearch = { navController.navigateToTopTab(SearchRoute) },
+                onNavigateEpaper = { navController.navigateToTopTab(EpaperRoute) },
+                onNavigateDesk = { navController.navigateToTopTab(DeskRoute) },
+                onNavigateProfile = { navController.navigateToTopTab(ProfileRoute) },
+                onSelectCategory = { cat ->
+                    mainViewModel.selectCategory(cat)
+                    navController.navigateToTopTab(HomeRoute)
+                },
+                onSelectDistrict = { dist ->
+                    mainViewModel.selectDistrict(dist)
+                    navController.navigateToTopTab(HomeRoute)
+                },
+                onSignOutOrSignIn = {
+                    scope.launch {
+                        authManager.signOut()
+                    }
+                }
+            )
+        }
+    ) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            topBar = {
+                if (!isDetailRoute) {
+                    BrandHeader(
+                        weather = weather,
+                        unreadNotificationsCount = unreadNotificationsCount,
+                        onMenuClick = { scope.launch { drawerState.open() } },
+                        onNotificationClick = { showNotificationsSheet = true },
+                        onLogoClick = { navController.navigateToTopTab(HomeRoute) }
+                    )
+                }
+            },
+            bottomBar = {
+                if (!isDetailRoute) {
+                    BnwBottomNavBar(
+                        tabs = tabs,
+                        selectedIndex = selectedTabIndex,
+                        onSelectTab = { tab -> navController.navigateToTopTab(tab.route) }
+                    )
+                }
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = HomeRoute
+                ) {
+                    composable<HomeRoute> {
+                        HomeScreen(
+                            feedState = feedState,
+                            bookmarkedIds = bookmarkedArticleIds,
+                            onSelectCategory = mainViewModel::selectCategory,
+                            onSelectDistrict = mainViewModel::selectDistrict,
+                            onArticleClick = { id ->
+                                detailViewModel.resetSummary()
+                                navController.navigate(ArticleDetailRoute(id))
+                            },
+                            onToggleBookmark = mainViewModel::toggleBookmark,
+                            onOpenEpaper = { navController.navigateToTopTab(EpaperRoute) }
+                        )
+                    }
+
+                    composable<SearchRoute> {
+                        SearchScreen(
+                            query = searchQuery,
+                            searchState = searchState,
+                            bookmarkedIds = bookmarkedArticleIds,
+                            onQueryChange = mainViewModel::updateSearchQuery,
+                            onArticleClick = { id ->
+                                detailViewModel.resetSummary()
+                                navController.navigate(ArticleDetailRoute(id))
+                            },
+                            onToggleBookmark = mainViewModel::toggleBookmark
+                        )
+                    }
+
+                    composable<EpaperRoute> {
+                        val epaperUiState by mainViewModel.epaperEditionsState.collectAsStateWithLifecycle()
+                        val editions = (epaperUiState as? UiState.Success)?.data ?: mainViewModel.epaperEditions
+                        EpaperScreen(editions = editions)
+                    }
+
+                    composable<DeskRoute> {
+                        DeskScreen(
+                            userProfile = profile,
+                            isMasterAdmin = isMasterAdmin,
+                            publishedArticles = feedData?.allArticles ?: emptyList(),
+                            myArticlesState = myArticlesState,
+                            pendingArticlesState = pendingArticlesState,
+                            allUsersState = allUsersState,
+                            aiDraftState = aiDraftState,
+                            factCheckState = factCheckState,
+                            isSubmitting = isSubmitting,
+                            onGenerateDraft = deskViewModel::generateReporterDraft,
+                            onApplyDraft = deskViewModel::clearAiDraft,
+                            onSubmitArticle = { title, summary, content, category, district, pub, brk, lv, onDone ->
+                                val effectiveProfile = profile ?: return@DeskScreen
+                                deskViewModel.submitNewsReport(
+                                    title = title,
+                                    summary = summary,
+                                    content = content,
+                                    category = category,
+                                    district = district,
+                                    profile = effectiveProfile,
+                                    publishImmediately = pub,
+                                    breaking = brk,
+                                    live = lv,
+                                    onSuccess = onDone
+                                )
+                            },
+                            onRunFactCheck = deskViewModel::runAiFactCheck,
+                            onModerateArticle = deskViewModel::moderateArticle,
+                            onAssignRole = deskViewModel::assignUserRole,
+                            onOpenEpaper = { navController.navigateToTopTab(EpaperRoute) }
+                        )
+                    }
+
+                    composable<ProfileRoute> {
+                        ProfileScreen(
+                            userProfileState = userProfileState,
+                            isMasterAdmin = isMasterAdmin,
+                            bookmarksState = bookmarksState,
+                            onUpdateDistrict = mainViewModel::updatePreferredDistrict,
+                            onBookmarkClick = { id ->
+                                detailViewModel.resetSummary()
+                                navController.navigate(ArticleDetailRoute(id))
+                            },
+                            onSignOut = {
+                                scope.launch {
+                                    authManager.signOut()
+                                }
+                            }
+                        )
+                    }
+
+                    composable<ArticleDetailRoute> { entry ->
+                        val route = entry.toRoute<ArticleDetailRoute>()
+                        val article = mainViewModel.findArticleById(route.articleId)
+                        val fontScale by detailViewModel.fontScale.collectAsStateWithLifecycle()
+                        val aiSummaryState by detailViewModel.aiSummaryState.collectAsStateWithLifecycle()
+
+                        ArticleDetailScreen(
+                            article = article,
+                            isBookmarked = article != null && bookmarkedArticleIds.contains(article.id),
+                            fontScale = fontScale,
+                            aiSummaryState = aiSummaryState,
+                            onBack = { navController.popBackStack() },
+                            onToggleBookmark = {
+                                if (article != null) {
+                                    mainViewModel.toggleBookmark(
+                                        article,
+                                        bookmarkedArticleIds.contains(article.id)
+                                    )
                                 }
                             },
-                            icon = {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = stringResource(tab.labelRes)
-                                )
+                            onIncreaseFont = detailViewModel::increaseFont,
+                            onDecreaseFont = detailViewModel::decreaseFont,
+                            onGenerateAiSummary = {
+                                if (article != null) {
+                                    detailViewModel.generateSummary(article)
+                                }
                             },
-                            label = {
-                                Text(
-                                    text = stringResource(tab.labelRes),
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = BrandRed,
-                                selectedTextColor = BrandRed,
-                                indicatorColor = BrandRed.copy(alpha = 0.12f)
-                            ),
-                            modifier = Modifier.testTag(tab.testTag)
+                            onTrackView = detailViewModel::trackViewIfNeeded
                         )
                     }
                 }
             }
         }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            NavHost(
-                navController = navController,
-                startDestination = HomeRoute
-            ) {
-                composable<HomeRoute> {
-                    HomeScreen(
-                        feedState = feedState,
-                        bookmarkedIds = bookmarkedArticleIds,
-                        onSelectCategory = mainViewModel::selectCategory,
-                        onSelectDistrict = mainViewModel::selectDistrict,
-                        onArticleClick = { id ->
-                            detailViewModel.resetSummary()
-                            navController.navigate(ArticleDetailRoute(id))
-                        },
-                        onToggleBookmark = mainViewModel::toggleBookmark
-                    )
-                }
+    }
 
-                composable<SearchRoute> {
-                    SearchScreen(
-                        query = searchQuery,
-                        searchState = searchState,
-                        bookmarkedIds = bookmarkedArticleIds,
-                        onQueryChange = mainViewModel::updateSearchQuery,
-                        onArticleClick = { id ->
-                            detailViewModel.resetSummary()
-                            navController.navigate(ArticleDetailRoute(id))
-                        },
-                        onToggleBookmark = mainViewModel::toggleBookmark
-                    )
-                }
-
-                composable<EpaperRoute> {
-                    val epaperUiState by mainViewModel.epaperEditionsState.collectAsStateWithLifecycle()
-                    val editions = (epaperUiState as? UiState.Success)?.data ?: mainViewModel.epaperEditions
-                    EpaperScreen(editions = editions)
-                }
-
-                composable<DeskRoute> {
-                    val profile = (userProfileState as? UiState.Success)?.data
-                    DeskScreen(
-                        userProfile = profile,
-                        isMasterAdmin = isMasterAdmin,
-                        myArticlesState = myArticlesState,
-                        pendingArticlesState = pendingArticlesState,
-                        allUsersState = allUsersState,
-                        aiDraftState = aiDraftState,
-                        factCheckState = factCheckState,
-                        isSubmitting = isSubmitting,
-                        onGenerateDraft = deskViewModel::generateReporterDraft,
-                        onApplyDraft = deskViewModel::clearAiDraft,
-                        onSubmitArticle = { title, summary, content, category, district, pub, brk, lv, onDone ->
-                            val effectiveProfile = profile ?: return@DeskScreen
-                            deskViewModel.submitNewsReport(
-                                title = title,
-                                summary = summary,
-                                content = content,
-                                category = category,
-                                district = district,
-                                profile = effectiveProfile,
-                                publishImmediately = pub,
-                                breaking = brk,
-                                live = lv,
-                                onSuccess = onDone
-                            )
-                        },
-                        onRunFactCheck = deskViewModel::runAiFactCheck,
-                        onModerateArticle = deskViewModel::moderateArticle,
-                        onAssignRole = deskViewModel::assignUserRole
-                    )
-                }
-
-                composable<ProfileRoute> {
-                    ProfileScreen(
-                        userProfileState = userProfileState,
-                        isMasterAdmin = isMasterAdmin,
-                        bookmarksState = bookmarksState,
-                        onUpdateDistrict = mainViewModel::updatePreferredDistrict,
-                        onBookmarkClick = { id ->
-                            detailViewModel.resetSummary()
-                            navController.navigate(ArticleDetailRoute(id))
-                        },
-                        onSignOut = {
-                            scope.launch {
-                                authManager.signOut()
-                            }
-                        }
-                    )
-                }
-
-                composable<ArticleDetailRoute> { entry ->
-                    val route = entry.toRoute<ArticleDetailRoute>()
-                    val article = mainViewModel.findArticleById(route.articleId)
-                    val fontScale by detailViewModel.fontScale.collectAsStateWithLifecycle()
-                    val aiSummaryState by detailViewModel.aiSummaryState.collectAsStateWithLifecycle()
-
-                    ArticleDetailScreen(
-                        article = article,
-                        isBookmarked = article != null && bookmarkedArticleIds.contains(article.id),
-                        fontScale = fontScale,
-                        aiSummaryState = aiSummaryState,
-                        onBack = { navController.popBackStack() },
-                        onToggleBookmark = {
-                            if (article != null) {
-                                mainViewModel.toggleBookmark(
-                                    article,
-                                    bookmarkedArticleIds.contains(article.id)
-                                )
-                            }
-                        },
-                        onIncreaseFont = detailViewModel::increaseFont,
-                        onDecreaseFont = detailViewModel::decreaseFont,
-                        onGenerateAiSummary = {
-                            if (article != null) {
-                                detailViewModel.generateSummary(article)
-                            }
-                        },
-                        onTrackView = detailViewModel::trackViewIfNeeded
-                    )
-                }
+    if (showNotificationsSheet) {
+        NotificationsBottomSheet(
+            breakingArticles = breakingArticles,
+            weather = weather,
+            onDismiss = { showNotificationsSheet = false },
+            onMarkAllRead = {
+                notificationsRead = true
+                showNotificationsSheet = false
+            },
+            onArticleClick = { id ->
+                detailViewModel.resetSummary()
+                navController.navigate(ArticleDetailRoute(id))
             }
-        }
+        )
     }
 }

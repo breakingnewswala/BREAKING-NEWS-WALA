@@ -26,15 +26,21 @@ import kotlinx.coroutines.withContext
 
 class GoogleAuthManager(private val appContext: Context) {
 
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
-    private val credentialManager: CredentialManager = CredentialManager.create(appContext)
+    private val auth: FirebaseAuth by lazy(LazyThreadSafetyMode.NONE) {
+        FirebaseAuth.getInstance()
+    }
+    private val credentialManager: CredentialManager by lazy(LazyThreadSafetyMode.NONE) {
+        CredentialManager.create(appContext)
+    }
+
+    val currentUser: FirebaseUser?
+        get() = auth.currentUser
 
     fun authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             trySend(firebaseAuth.currentUser)
         }
         auth.addAuthStateListener(listener)
-        trySend(auth.currentUser)
         awaitClose { auth.removeAuthStateListener(listener) }
     }
 

@@ -57,12 +57,15 @@ import com.breakingnewswala.auth.GoogleAuthManager
 import com.breakingnewswala.ui.theme.BrandBlue
 import com.breakingnewswala.ui.theme.BrandRed
 import com.breakingnewswala.ui.theme.BrandYellow
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
 fun AuthScreen(
     authManager: GoogleAuthManager,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    embedded: Boolean = false
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -73,6 +76,8 @@ fun AuthScreen(
 
     LaunchedEffect(activity) {
         if (activity != null) {
+            withFrameNanos { }
+            delay(450L)
             authManager.attemptAutoSignIn(activity)
                 .onFailure { error ->
                     if (error !is NoCredentialException) {
@@ -82,8 +87,20 @@ fun AuthScreen(
         }
     }
 
-    Box(
-        modifier = modifier
+    val containerModifier = if (embedded) {
+        modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        BrandYellow.copy(alpha = 0.25f),
+                        MaterialTheme.colorScheme.background,
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                    )
+                )
+            )
+    } else {
+        modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
@@ -95,7 +112,11 @@ fun AuthScreen(
                 )
             )
             .statusBarsPadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+    }
+
+    Box(
+        modifier = containerModifier,
         contentAlignment = Alignment.Center
     ) {
         Column(

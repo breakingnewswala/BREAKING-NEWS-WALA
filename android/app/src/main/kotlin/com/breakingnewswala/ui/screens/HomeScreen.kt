@@ -23,7 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,8 +45,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.breakingnewswala.data.SeedNewsData
+import com.breakingnewswala.data.model.MandiRate
 import com.breakingnewswala.data.model.NewsArticle
 import com.breakingnewswala.data.model.NewsTaxonomy
+import com.breakingnewswala.ui.theme.BrandAmber
 import com.breakingnewswala.ui.theme.BrandBlue
 import com.breakingnewswala.ui.theme.BrandEmerald
 import com.breakingnewswala.ui.theme.BrandRed
@@ -60,6 +65,8 @@ fun HomeScreen(
     onSelectDistrict: (String) -> Unit,
     onArticleClick: (String) -> Unit,
     onToggleBookmark: (NewsArticle, Boolean) -> Unit,
+    onOpenEpaper: () -> Unit = {},
+    mandiRates: List<MandiRate> = SeedNewsData.mandiRates,
     modifier: Modifier = Modifier
 ) {
     when (feedState) {
@@ -206,6 +213,147 @@ fun HomeScreen(
                                 ),
                                 modifier = Modifier.testTag("district_chip_$dist")
                             )
+                        }
+                    }
+                }
+
+                // Today's MP Mandi Rates Strip (from Web HomeScreen)
+                if (mandiRates.isNotEmpty()) {
+                    item(key = "mandi_rates_strip") {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = 680.dp)
+                                .fillMaxWidth()
+                                .padding(top = 8.dp, bottom = 4.dp)
+                                .testTag("home_mandi_strip")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.TrendingUp,
+                                        contentDescription = null,
+                                        tint = BrandEmerald,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "आज के मंडी भाव (मध्य प्रदेश)",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                    )
+                                }
+                                Text(
+                                    text = "₹/क्विंटल",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = BrandEmerald
+                                )
+                            }
+
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(mandiRates, key = { it.id }) { rate ->
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shadowElevation = 2.dp
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                        ) {
+                                            Text(
+                                                text = rate.commodityName,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = rate.mandiName,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = "₹${rate.modalPrice} (${rate.minPrice}-${rate.maxPrice})",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = BrandEmerald,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Quick E-Paper Banner Card (matching Web HomeScreen)
+                item(key = "quick_epaper_banner") {
+                    Surface(
+                        modifier = Modifier
+                            .widthIn(max = 680.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .clickable(onClick = onOpenEpaper)
+                            .testTag("home_quick_epaper_card"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = BrandBlue.copy(alpha = 0.09f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Surface(
+                                    color = BrandBlue,
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MenuBook,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.padding(8.dp).size(20.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "आज का डिजिटल ई-पेपर पढ़ें",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = BrandBlue
+                                    )
+                                    Text(
+                                        text = "भोपाल, इंदौर, मालवा व राष्ट्रीय संस्करण",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = BrandAmber,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "खोलें",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
                         }
                     }
                 }

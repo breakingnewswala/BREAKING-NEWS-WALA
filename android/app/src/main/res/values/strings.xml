@@ -10,4 +10,8 @@
     <string name="tab_epaper">ई-पेपर</string>
     <string name="tab_desk">डेस्क</string>
     <string name="tab_profile">प्रोफ़ाइल</string>
+    <string name="cd_open_menu">मुख्य मेन्यू खोलें</string>
+    <string name="cd_notifications">सूचनाएं और ब्रेकिंग अलर्ट</string>
+    <string name="notifications_title">ताज़ा सूचनाएं व ब्रेकिंग अलर्ट</string>
+    <string name="menu_title">मुख्य मेन्यू</string>
 </resources>

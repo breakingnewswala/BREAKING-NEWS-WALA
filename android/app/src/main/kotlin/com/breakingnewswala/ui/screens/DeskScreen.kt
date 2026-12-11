@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -70,6 +71,7 @@ import com.breakingnewswala.viewmodel.UiState
 fun DeskScreen(
     userProfile: UserProfile?,
     isMasterAdmin: Boolean,
+    publishedArticles: List<NewsArticle> = emptyList(),
     myArticlesState: UiState<List<NewsArticle>>,
     pendingArticlesState: UiState<List<NewsArticle>>,
     allUsersState: UiState<List<UserProfile>>,
@@ -92,6 +94,7 @@ fun DeskScreen(
     onRunFactCheck: (NewsArticle) -> Unit,
     onModerateArticle: (NewsArticle, ArticleStatus, Boolean, Boolean, String?, Int?) -> Unit,
     onAssignRole: (String, UserRole) -> Unit,
+    onOpenEpaper: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val effectiveRole = when {
@@ -107,7 +110,7 @@ fun DeskScreen(
 
     var selectedDeskTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = if (effectiveRole == UserRole.ADMIN) {
-        listOf("खबर भेजें", "सत्यापन कतार", "रोल प्रबंधन")
+        listOf("ओवरव्यू", "खबर भेजें", "सत्यापन कतार", "रोल प्रबंधन")
     } else {
         listOf("खबर भेजें", "मेरी खबरें")
     }
@@ -116,58 +119,110 @@ fun DeskScreen(
         modifier = modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        TabRow(
-            selectedTabIndex = selectedDeskTab.coerceIn(0, tabs.lastIndex),
-            modifier = Modifier
-                .widthIn(max = 680.dp)
-                .fillMaxWidth()
-        ) {
-            tabs.forEachIndexed { index, title ->
-                Tab(
-                    selected = selectedDeskTab == index,
-                    onClick = { selectedDeskTab = index },
-                    text = {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    },
-                    modifier = Modifier.testTag("desk_tab_$index")
-                )
+        if (effectiveRole == UserRole.ADMIN) {
+            ScrollableTabRow(
+                selectedTabIndex = selectedDeskTab.coerceIn(0, tabs.lastIndex),
+                edgePadding = 12.dp,
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxWidth()
+            ) {
+                tabs.forEachIndexed { index, title ->
+                    Tab(
+                        selected = selectedDeskTab == index,
+                        onClick = { selectedDeskTab = index },
+                        text = {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        },
+                        modifier = Modifier.testTag("desk_tab_$index")
+                    )
+                }
+            }
+        } else {
+            TabRow(
+                selectedTabIndex = selectedDeskTab.coerceIn(0, tabs.lastIndex),
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxWidth()
+            ) {
+                tabs.forEachIndexed { index, title ->
+                    Tab(
+                        selected = selectedDeskTab == index,
+                        onClick = { selectedDeskTab = index },
+                        text = {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        },
+                        modifier = Modifier.testTag("desk_tab_$index")
+                    )
+                }
             }
         }
 
-        when {
-            selectedDeskTab == 0 -> {
-                ReporterComposePane(
-                    userProfile = userProfile,
-                    isAdmin = effectiveRole == UserRole.ADMIN,
-                    aiDraftState = aiDraftState,
-                    isSubmitting = isSubmitting,
-                    onGenerateDraft = onGenerateDraft,
-                    onClearDraft = onApplyDraft,
-                    onSubmitArticle = onSubmitArticle
-                )
-            }
+        if (effectiveRole == UserRole.ADMIN) {
+            when (selectedDeskTab) {
+                0 -> {
+                    AdminOverviewDashboardPane(
+                        publishedArticles = publishedArticles,
+                        pendingArticlesState = pendingArticlesState,
+                        allUsersState = allUsersState,
+                        onOpenCompose = { selectedDeskTab = 1 },
+                        onOpenQueue = { selectedDeskTab = 2 },
+                        onOpenRoles = { selectedDeskTab = 3 },
+                        onOpenEpaper = onOpenEpaper
+                    )
+                }
 
-            effectiveRole == UserRole.ADMIN && selectedDeskTab == 1 -> {
-                AdminModerationQueuePane(
-                    pendingArticlesState = pendingArticlesState,
-                    factCheckState = factCheckState,
-                    onRunFactCheck = onRunFactCheck,
-                    onModerateArticle = onModerateArticle
-                )
-            }
+                1 -> {
+                    ReporterComposePane(
+                        userProfile = userProfile,
+                        isAdmin = true,
+                        aiDraftState = aiDraftState,
+                        isSubmitting = isSubmitting,
+                        onGenerateDraft = onGenerateDraft,
+                        onClearDraft = onApplyDraft,
+                        onSubmitArticle = onSubmitArticle
+                    )
+                }
 
-            effectiveRole == UserRole.ADMIN && selectedDeskTab == 2 -> {
-                MasterAdminRoleManagerPane(
-                    allUsersState = allUsersState,
-                    onAssignRole = onAssignRole
-                )
-            }
+                2 -> {
+                    AdminModerationQueuePane(
+                        pendingArticlesState = pendingArticlesState,
+                        factCheckState = factCheckState,
+                        onRunFactCheck = onRunFactCheck,
+                        onModerateArticle = onModerateArticle
+                    )
+                }
 
-            else -> {
-                ReporterSubmissionsPane(myArticlesState = myArticlesState)
+                else -> {
+                    MasterAdminRoleManagerPane(
+                        allUsersState = allUsersState,
+                        onAssignRole = onAssignRole
+                    )
+                }
+            }
+        } else {
+            when (selectedDeskTab) {
+                0 -> {
+                    ReporterComposePane(
+                        userProfile = userProfile,
+                        isAdmin = false,
+                        aiDraftState = aiDraftState,
+                        isSubmitting = isSubmitting,
+                        onGenerateDraft = onGenerateDraft,
+                        onClearDraft = onApplyDraft,
+                        onSubmitArticle = onSubmitArticle
+                    )
+                }
+
+                else -> {
+                    ReporterSubmissionsPane(myArticlesState = myArticlesState)
+                }
             }
         }
     }

@@ -27,6 +27,19 @@ val BrandOutline = Color(0xFFE2E8F0)
 val BrandEmerald = Color(0xFF059669)
 val BrandAmber = Color(0xFFD97706)
 
+// Header utility strip & elevated Bottom Navigation Bar tokens
+val HeaderUtilityBg = Color(0xFF0F172A)
+val HeaderUtilityText = Color(0xFFF8FAFC)
+val HeaderWeatherAccent = Color(0xFFFDE900)
+val NavDockBackground = Color(0xFF10192D)
+val NavDockBorder = Color(0xFF243352)
+val NavTabInactive = Color(0xFF94A3B8)
+val NavTabHomeColor = Color(0xFFFF4D5A)
+val NavTabSearchColor = Color(0xFF38BDF8)
+val NavTabEpaperColor = Color(0xFFFDE047)
+val NavTabDeskColor = Color(0xFF34D399)
+val NavTabProfileColor = Color(0xFFC084FC)
+
 val NotoDevanagariFont = FontFamily(
     Font(R.font.noto_sans_devanagari, FontWeight.Normal),
     Font(R.font.noto_sans_devanagari, FontWeight.Medium),
