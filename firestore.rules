@@ -224,5 +224,16 @@ service cloud.firestore {
         && isSignedIn()
         && ((existing().authorId == request.auth.uid && existing().status in ['DRAFT', 'REJECTED']) || isAdmin());
     }
+
+    match /epaperEditions/{editionId} {
+      allow get: if isValidId(editionId)
+        && isSignedIn()
+        && (existing().status == 'PUBLISHED' || isAdmin());
+
+      allow list: if isSignedIn()
+        && (existing().status == 'PUBLISHED' || isAdmin());
+
+      allow create, update, delete: if isValidId(editionId) && isAdmin();
+    }
   }
 }

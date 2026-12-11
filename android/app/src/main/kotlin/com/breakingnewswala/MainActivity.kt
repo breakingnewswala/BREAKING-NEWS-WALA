@@ -1,7 +1,9 @@
 package com.breakingnewswala
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -119,7 +121,9 @@ private fun buildBottomTabs(deskBadgeCount: Int = 0): List<BnwBottomTabSpec> = l
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
 
         // STEP 1: Configure App Check with launch intent BEFORE setContent or ViewModels
         configureAppCheck(this, intent)

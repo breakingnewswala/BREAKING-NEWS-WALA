@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,25 +74,47 @@ import com.breakingnewswala.ui.theme.RozhaDisplayFont
 
 private const val BASE_BACKEND_URL = "https://breakingnewswala.com"
 
-private fun triggerDownloadOrOpen(context: Context, url: String, filename: String) {
+private fun resolveBackendUrl(rawUrl: String?, fallbackPath: String): String {
+    val trimmed = rawUrl?.trim().orEmpty()
+    val candidate = when {
+        trimmed.startsWith("https://") || trimmed.startsWith("http://") -> trimmed
+        trimmed.startsWith("/") -> "$BASE_BACKEND_URL$trimmed"
+        else -> "$BASE_BACKEND_URL$fallbackPath"
+    }
+    return if (candidate.startsWith("https://") || candidate.startsWith("http://")) {
+        candidate
+    } else {
+        "$BASE_BACKEND_URL$fallbackPath"
+    }
+}
+
+private fun sanitizeFileName(raw: String): String =
+    raw.replace(Regex("[^a-zA-Z0-9._\\-\\u0900-\\u097F]"), "_")
+        .replace(Regex("_+"), "_")
+        .trim('_')
+        .ifBlank { "bnw_epaper.pdf" }
+
+private fun triggerDownloadOrOpen(context: Context, rawUrl: String, filename: String) {
+    val safeUrl = resolveBackendUrl(rawUrl, "")
+    val safeFilename = sanitizeFileName(filename)
     try {
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-        if (dm != null && (url.startsWith("http://") || url.startsWith("https://"))) {
-            val request = DownloadManager.Request(Uri.parse(url))
-                .setTitle(filename)
+        if (dm != null && (safeUrl.startsWith("https://") || safeUrl.startsWith("http://"))) {
+            val request = DownloadManager.Request(Uri.parse(safeUrl))
+                .setTitle(safeFilename)
                 .setDescription("ब्रेकिंग न्यूज़ वाला ई-पेपर")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeFilename)
             dm.enqueue(request)
-            Toast.makeText(context, "$filename डाउनलोड प्रारंभ हुआ", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "$safeFilename डाउनलोड प्रारंभ हुआ", Toast.LENGTH_SHORT).show()
         } else {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
         }
     } catch (_: Exception) {
         try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
         } catch (_: Exception) {
@@ -104,6 +128,7 @@ fun EpaperScreen(
     editions: List<EpaperEdition>,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var activeViewerEdition by remember { mutableStateOf<EpaperEdition?>(null) }
 
     LazyColumn(
@@ -273,6 +298,7 @@ fun EpaperScreen(
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
+                    val pageCount = if (edition.pagesCount > 0) edition.pagesCount else 12
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -283,11 +309,18 @@ fun EpaperScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = BrandRed),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("ई-पेपर पढ़ें (12 पृष्ठ)", color = Color.White)
+                            Text("ई-पेपर पढ़ें ($pageCount पृष्ठ)", color = Color.White)
                         }
 
                         OutlinedButton(
-                            onClick = { activeViewerEdition = edition },
+                            onClick = {
+                                val pdfUrl = resolveBackendUrl(
+                                    edition.pdfUrl,
+                                    "/api/v1/epaper/editions/${edition.id}/export/pdf"
+                                )
+                                val filename = "${edition.cityOrEdition}_${pageCount}Pages.pdf"
+                                triggerDownloadOrOpen(context, pdfUrl, filename)
+                            },
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Icon(
@@ -325,13 +358,16 @@ fun EpaperBroadsheetViewerDialog(
     val pagePngUrl = remember(edition.id, selectedPage) {
         "$BASE_BACKEND_URL/api/v1/epaper/editions/${edition.id}/pages/$selectedPage/export/png"
     }
-    val pdfDownloadUrl = remember(edition.id) {
-        edition.pdfUrl ?: "$BASE_BACKEND_URL/api/v1/epaper/editions/${edition.id}/export/pdf"
+    val pdfDownloadUrl = remember(edition.id, edition.pdfUrl) {
+        resolveBackendUrl(edition.pdfUrl, "/api/v1/epaper/editions/${edition.id}/export/pdf")
     }
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -340,6 +376,8 @@ fun EpaperBroadsheetViewerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
                     .padding(12.dp)
             ) {
                 // Top Action Bar
@@ -464,7 +502,7 @@ fun EpaperBroadsheetViewerDialog(
                 ) {
                     Button(
                         onClick = {
-                            val filename = "${edition.cityOrEdition}_12Pages.pdf".replace(" ", "_")
+                            val filename = "${edition.cityOrEdition}_${totalPages}Pages.pdf"
                             triggerDownloadOrOpen(context, pdfDownloadUrl, filename)
                         },
                         modifier = Modifier.weight(1f),
@@ -473,7 +511,7 @@ fun EpaperBroadsheetViewerDialog(
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("संपूर्ण 12 पृष्ठ PDF")
+                        Text("संपूर्ण $totalPages पृष्ठ PDF")
                     }
 
                     OutlinedButton(

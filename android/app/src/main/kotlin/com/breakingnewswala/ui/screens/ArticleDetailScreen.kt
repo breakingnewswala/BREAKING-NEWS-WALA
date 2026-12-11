@@ -1,6 +1,8 @@
 package com.breakingnewswala.ui.screens
 
 import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +58,7 @@ import com.breakingnewswala.data.model.NewsArticle
 import com.breakingnewswala.ui.theme.BrandBlue
 import com.breakingnewswala.ui.theme.BrandRed
 import com.breakingnewswala.ui.theme.BrandYellow
+import com.breakingnewswala.ui.theme.HeaderUtilityBg
 import com.breakingnewswala.viewmodel.UiState
 
 @Composable
@@ -84,17 +87,23 @@ fun ArticleDetailScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             Surface(
-                shadowElevation = 2.dp,
+                shadowElevation = 4.dp,
                 color = MaterialTheme.colorScheme.surface
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(HeaderUtilityBg)
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
@@ -147,9 +156,17 @@ fun ArticleDetailScreen(
                                             "${article.title}\n\n${article.summary}\n— ब्रेकिंग न्यूज़ वाला (${article.district})"
                                         )
                                     }
-                                    context.startActivity(
-                                        Intent.createChooser(shareIntent, "समाचार साझा करें")
-                                    )
+                                    try {
+                                        context.startActivity(
+                                            Intent.createChooser(shareIntent, "समाचार साझा करें")
+                                        )
+                                    } catch (_: Exception) {
+                                        Toast.makeText(
+                                            context,
+                                            "साझा करने के लिए कोई ऐप उपलब्ध नहीं है।",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
                                 },
                                 modifier = Modifier
                                     .size(48.dp)
@@ -159,6 +176,7 @@ fun ArticleDetailScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }
