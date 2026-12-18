@@ -1,20 +1,19 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   Flame,
   Bookmark,
+  BookmarkCheck,
   Share2,
   Clock,
   MapPin,
   User,
-  Download,
-  Newspaper,
-  Image as ImageIcon,
   ArrowUpRight,
-  Eye,
-  Radio,
+  ChevronUp,
+  ChevronDown,
+  Building2,
 } from 'lucide-react';
-import { ArticleItem, GraphicItem, EpaperEditionDoc } from '../../types';
-import { apiClient } from '../../services/apiClient';
+import { ArticleItem } from '../../types';
+import { isKhabaridasDomain } from '../../utils/domainConfig';
 
 interface TazaFeedScreenProps {
   articles: ArticleItem[];
@@ -44,36 +43,11 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
   onShareArticle,
   onEarnCoins,
   onArticleClick,
-  onOpenEpaper,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [graphics, setGraphics] = useState<GraphicItem[]>([]);
-  const [epaperEditions, setEpaperEditions] = useState<EpaperEditionDoc[]>([]);
-  const [loadingExtras, setLoadingExtras] = useState<boolean>(true);
-  const [downloadToast, setDownloadToast] = useState<string | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    const loadPublicShowcase = async () => {
-      setLoadingExtras(true);
-      try {
-        const [gfxRes, epRes] = await Promise.all([
-          apiClient.graphics.fetchGraphics({ status: 'PUBLISHED', limit: 8 }).catch(() => ({ items: [] })),
-          apiClient.epaper.getEditions({ status: 'PUBLISHED', limit: 6 }).catch(() => ({ editions: [], items: [] })),
-        ]);
-        if (!mounted) return;
-        setGraphics(Array.isArray(gfxRes?.items) ? gfxRes.items : []);
-        const eds = epRes?.editions || epRes?.items || [];
-        setEpaperEditions(Array.isArray(eds) ? eds : []);
-      } finally {
-        if (mounted) setLoadingExtras(false);
-      }
-    };
-    loadPublicShowcase();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  const [activeIndex, setActiveIndex] = useState<number>(0);
+  const feedContainerRef = useRef<HTMLDivElement | null>(null);
+  const isKhabridas = isKhabaridasDomain();
 
   const filteredArticles = useMemo(() => {
     const published = articles.filter(
@@ -98,459 +72,297 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
         return cat.includes('sport') || cat.includes('खेल');
       }
       if (selectedCategory === 'entertainment') {
-        return cat.includes('entertain') || cat.includes('मनोरंजन') || cat.includes('सिनेमा');
+        return cat.includes('entertain') || cat.includes('मनोरंजन');
       }
       if (selectedCategory === 'lifestyle') {
-        return cat.includes('धर्म') || cat.includes('संस्कृति') || cat.includes('life');
+        return cat.includes('life') || cat.includes('धर्म') || cat.includes('संस्कृति');
       }
-      return false;
+      return true;
     });
   }, [articles, selectedCategory]);
 
+  const handleScroll = () => {
+    const el = feedContainerRef.current;
+    if (!el || el.clientHeight === 0) return;
+    const idx = Math.round(el.scrollTop / el.clientHeight);
+    if (idx !== activeIndex) {
+      setActiveIndex(idx);
+    }
+  };
+
+  const scrollToCard = (idx: number) => {
+    const el = feedContainerRef.current;
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(idx, filteredArticles.length - 1));
+    el.scrollTo({ top: clamped * el.clientHeight, behavior: 'smooth' });
+    setActiveIndex(clamped);
+  };
+
   const handleOpenArticle = (articleId: string) => {
-    onEarnCoins?.(1);
+    onEarnCoins?.(2);
     onArticleClick?.(articleId);
   };
 
-  const triggerDownloadUrl = async (url: string, filename: string) => {
-    if (!url) return;
-    try {
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setDownloadToast(`✓ डाउनलोड प्रारंभ: ${filename}`);
-      setTimeout(() => setDownloadToast(null), 3500);
-    } catch {
-      window.open(url, '_blank', 'noopener,noreferrer');
+  const getAttribution = (art: ArticleItem) => {
+    const rawAuthor = (art.authorName || (art as any).reporterName || '').trim();
+    const isGenericDesk =
+      !rawAuthor ||
+      rawAuthor.toLowerCase().includes('newsroom') ||
+      rawAuthor.includes('संपादकीय डेस्क') ||
+      rawAuthor.includes('न्यूज़ रूम');
+
+    if (!isGenericDesk) {
+      return {
+        isReporter: true,
+        label: `संवाददाता: ${rawAuthor}`,
+        sub: art.districtName ? `${art.districtName} ब्यूरो` : 'फ़ील्ड रिपोर्टर',
+      };
     }
+
+    return {
+      isReporter: false,
+      label: isKhabridas ? 'खबरीदास की कलम न्यूज़ रूम' : 'केंद्रीय न्यूज़ रूम • BREAKING NEWS WALA',
+      sub: art.districtName ? `${art.districtName} डेस्क` : 'संपादकीय डेस्क',
+    };
   };
 
-  const handleDownloadNewsCardImage = async (title: string, imageUrl?: string, subtitle?: string) => {
-    if (imageUrl && imageUrl.startsWith('data:image/')) {
-      triggerDownloadUrl(imageUrl, `bnw-graphic-${Date.now()}.png`);
-      return;
-    }
+  const formatDateLabel = (art: ArticleItem) => {
+    const raw = art.publishedAt || art.createdAt;
+    if (!raw) return 'ताज़ा अपडेट';
     try {
-      const canvas = document.createElement('canvas');
-      canvas.width = 1080;
-      canvas.height = 1080;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        // Branded dark newsroom backdrop
-        const grad = ctx.createLinearGradient(0, 0, 0, 1080);
-        grad.addColorStop(0, '#0f172a');
-        grad.addColorStop(1, '#1e293b');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, 1080, 1080);
-
-        // Top tri-color ribbon
-        ctx.fillStyle = '#ED1727';
-        ctx.fillRect(0, 0, 360, 16);
-        ctx.fillStyle = '#FDE900';
-        ctx.fillRect(360, 0, 360, 16);
-        ctx.fillStyle = '#344FD6';
-        ctx.fillRect(720, 0, 360, 16);
-
-        ctx.fillStyle = '#ED1727';
-        ctx.fillRect(56, 64, 340, 52);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = 'bold 28px sans-serif';
-        ctx.fillText('BREAKING NEWS WALA', 76, 100);
-
-        // Wrap headline lines
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = 'bold 46px sans-serif';
-        const words = (title || 'ताज़ा समाचार').split(' ');
-        let line = '';
-        let y = 340;
-        for (const w of words) {
-          const testLine = line ? `${line} ${w}` : w;
-          if (ctx.measureText(testLine).width > 950) {
-            ctx.fillText(line, 56, y);
-            line = w;
-            y += 66;
-          } else {
-            line = testLine;
-          }
-        }
-        if (line) ctx.fillText(line, 56, y);
-
-        if (subtitle) {
-          ctx.fillStyle = '#CBD5E1';
-          ctx.font = 'normal 28px sans-serif';
-          ctx.fillText(subtitle.slice(0, 65), 56, Math.min(y + 85, 860));
-        }
-
-        ctx.fillStyle = '#FDE900';
-        ctx.font = 'bold 24px sans-serif';
-        ctx.fillText('breakingnewswala.com • मध्य प्रदेश डिजिटल नेटवर्क', 56, 995);
-
-        const pngData = canvas.toDataURL('image/png');
-        triggerDownloadUrl(pngData, `bnw-card-${Date.now()}.png`);
-        return;
-      }
+      const d = new Date(raw);
+      return d.toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' });
     } catch {
-      // Fallback to direct image open if canvas blocked
-    }
-    if (imageUrl) {
-      triggerDownloadUrl(imageUrl, `bnw-graphic-${Date.now()}.jpg`);
+      return 'ताज़ा अपडेट';
     }
   };
 
   return (
-    <div className="w-full min-h-[calc(100dvh-56px)] bg-slate-50 text-slate-900 pb-20">
-      {/* 1. Sticky Single-Line Category Filter Strip */}
-      <div className="sticky top-[56px] z-30 bg-white border-b border-slate-200 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar whitespace-nowrap">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 bg-[#ED1727] text-white rounded-full text-[11px] font-black shrink-0 shadow-xs">
+    <div className="w-full h-[calc(100dvh-112px)] md:h-[calc(100dvh-56px)] bg-slate-100 text-slate-900 flex flex-col overflow-hidden">
+      {/* 1. Top Category Selector Strip */}
+      <div className="bg-white border-b border-slate-200 px-3 py-2 shrink-0 shadow-2xs z-20">
+        <div className="max-w-3xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#ED1727] text-white rounded-full text-[11px] font-black shrink-0">
             <Flame className="w-3.5 h-3.5 text-yellow-300" />
-            <span>ताज़ा बुलेटिन</span>
-          </div>
-
-          {TAZA_CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setSelectedCategory(cat.id)}
-              className={`px-3 py-1 rounded-full text-xs font-bold shrink-0 whitespace-nowrap transition-all cursor-pointer ${
-                selectedCategory === cat.id
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              {cat.nameHi}
-            </button>
-          ))}
+            ताज़ा
+          </span>
+          {TAZA_CATEGORIES.map((cat) => {
+            const active = selectedCategory === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setSelectedCategory(cat.id);
+                  setActiveIndex(0);
+                  feedContainerRef.current?.scrollTo({ top: 0 });
+                }}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
+                  active
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                }`}
+              >
+                {cat.nameHi}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {downloadToast && (
-        <div className="max-w-7xl mx-auto px-4 pt-3">
-          <div className="bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-sm">
-            {downloadToast}
-          </div>
-        </div>
-      )}
-
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-5 space-y-8">
-        {/* 2. Small News Cards Collage Grid */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-6 bg-[#ED1727] rounded-full" />
-              <h1 className="text-base sm:text-lg font-black text-slate-900 font-news-hero">
-                ताज़ा खबरें • न्यूज़ कोलाज
-              </h1>
-              <span className="px-2 py-0.5 bg-red-50 text-red-700 border border-red-200 rounded-full text-[11px] font-bold">
-                {filteredArticles.length} खबरें
-              </span>
-            </div>
-            <span className="text-[11px] text-slate-500 hidden sm:inline">
-              पूरी खबर पढ़ने के लिए किसी भी कार्ड पर क्लिक करें
-            </span>
-          </div>
-
-          {filteredArticles.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-2.5">
-              <Flame className="w-10 h-10 text-red-500 mx-auto" />
-              <p className="text-sm font-bold text-slate-800">इस श्रेणी में अभी कोई ताज़ा खबर उपलब्ध नहीं है</p>
-              <button
-                onClick={() => setSelectedCategory('all')}
-                className="px-4 py-1.5 bg-[#ED1727] text-white rounded-full text-xs font-bold hover:bg-red-700 transition-colors cursor-pointer"
-              >
-                सभी ताज़ा खबरें देखें
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5">
-              {filteredArticles.map((article) => {
-                const isBookmarked = bookmarkedIds.includes(article.id);
-                const imageSrc = article.featuredImage || article.imageUrl;
-
-                return (
-                  <article
-                    key={article.id}
-                    onClick={() => handleOpenArticle(article.id)}
-                    className="group bg-white border border-slate-200 hover:border-red-400 rounded-xl overflow-hidden shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="relative h-36 bg-slate-100 overflow-hidden">
-                        {imageSrc ? (
-                          <img
-                            src={imageSrc}
-                            alt={article.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-gradient-to-br from-slate-800 to-slate-900 flex items-center justify-center">
-                            <Radio className="w-8 h-8 text-red-500" />
-                          </div>
-                        )}
-                        <div className="absolute top-2 left-2 flex items-center gap-1">
-                          {article.isBreaking && (
-                            <span className="px-1.5 py-0.5 bg-[#ED1727] text-white text-[9px] font-black rounded">
-                              ब्रेकिंग
-                            </span>
-                          )}
-                          <span className="px-1.5 py-0.5 bg-slate-950/80 text-white text-[9px] font-bold rounded">
-                            {article.categoryName || 'मध्य प्रदेश'}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="p-3 space-y-1.5">
-                        <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 group-hover:text-red-700 leading-snug line-clamp-3">
-                          {article.title}
-                        </h2>
-                        <p className="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">
-                          {article.subheadline || article.summary || ''}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="px-3 py-2 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between text-[10px] text-slate-500 gap-1">
-                      <div className="flex items-center gap-2 truncate">
-                        <span className="flex items-center gap-0.5 font-semibold text-slate-700 truncate">
-                          <MapPin className="w-2.5 h-2.5 text-red-600 shrink-0" />
-                          {article.districtName || article.stateName || 'म.प्र.'}
-                        </span>
-                        <span className="flex items-center gap-0.5 truncate">
-                          <User className="w-2.5 h-2.5 shrink-0" />
-                          {article.authorName || 'संवाददाता'}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onBookmarkToggle?.(article.id);
-                          }}
-                          className={`p-1 rounded-full hover:bg-slate-200 transition-colors ${
-                            isBookmarked ? 'text-amber-600' : 'text-slate-500'
-                          }`}
-                          title="सहेजें"
-                        >
-                          <Bookmark className={`w-3 h-3 ${isBookmarked ? 'fill-current' : ''}`} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onShareArticle?.(article);
-                          }}
-                          className="p-1 rounded-full hover:bg-slate-200 text-slate-500 transition-colors"
-                          title="शेयर करें"
-                        >
-                          <Share2 className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* 3. News Graphics Gallery Section (with Download Option) */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
-            <div className="flex items-center gap-2">
-              <ImageIcon className="w-5 h-5 text-amber-600" />
-              <h2 className="text-base sm:text-lg font-black text-slate-900">
-                न्यूज़ ग्राफिक्स व शेयर करने योग्य कार्ड
-              </h2>
-            </div>
-            <span className="text-[11px] font-semibold text-slate-500">
-              सीधे मोबाइल / सिस्टम में डाउनलोड करें
-            </span>
-          </div>
-
-          {graphics.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
-              {graphics.map((gfx) => {
-                const imgUrl = gfx.previewUrl || gfx.imageUrl;
-                return (
-                  <div
-                    key={gfx.id}
-                    className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs flex flex-col justify-between"
-                  >
-                    <div className="relative aspect-square bg-slate-900 overflow-hidden">
-                      {imgUrl ? (
-                        <img src={imgUrl} alt={gfx.title} className="w-full h-full object-cover" />
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center text-white bg-gradient-to-br from-slate-900 to-red-950">
-                          <span className="text-[10px] font-black text-amber-400 mb-1">BREAKING NEWS WALA</span>
-                          <p className="text-xs font-bold line-clamp-4">{gfx.headline || gfx.title}</p>
-                        </div>
-                      )}
-                    </div>
-                    <div className="p-2.5 flex items-center justify-between gap-2 bg-slate-50 border-t border-slate-100">
-                      <span className="text-[11px] font-bold text-slate-800 truncate">
-                        {gfx.headline || gfx.title}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadNewsCardImage(gfx.headline || gfx.title, imgUrl, gfx.categoryName || gfx.districtName)}
-                        className="px-2.5 py-1 bg-slate-900 hover:bg-black text-white rounded-lg text-[10px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
-                      >
-                        <Download className="w-3 h-3" />
-                        <span>डाउनलोड</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
-              {filteredArticles.slice(0, 4).map((art) => (
-                <div
-                  key={`gfx-${art.id}`}
-                  className="bg-slate-900 text-white border border-slate-800 rounded-xl overflow-hidden shadow-sm flex flex-col justify-between"
-                >
-                  <div className="w-full flex h-[3px]">
-                    <div className="flex-1 bg-[#ED1727]" />
-                    <div className="flex-1 bg-[#FDE900]" />
-                    <div className="flex-1 bg-[#344FD6]" />
-                  </div>
-                  <div className="p-3.5 space-y-2 flex-1">
-                    <span className="inline-block px-2 py-0.5 bg-[#ED1727] text-white rounded text-[9px] font-black">
-                      न्यूज़ कार्ड • {art.districtName || 'मध्य प्रदेश'}
-                    </span>
-                    <h3 className="text-xs font-bold leading-snug line-clamp-3">{art.title}</h3>
-                  </div>
-                  <div className="px-3 py-2 bg-slate-950 border-t border-slate-800 flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenArticle(art.id)}
-                      className="text-[10px] font-bold text-amber-300 hover:underline flex items-center gap-0.5 cursor-pointer"
-                    >
-                      <span>खबर पढ़ें</span>
-                      <ArrowUpRight className="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleDownloadNewsCardImage(art.title, art.featuredImage || art.imageUrl, art.subheadline)
-                      }
-                      className="px-2.5 py-1 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg text-[10px] font-black flex items-center gap-1 cursor-pointer"
-                    >
-                      <Download className="w-3 h-3" />
-                      <span>डाउनलोड</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
-              {filteredArticles.length === 0 && !loadingExtras && (
-                <div className="col-span-full bg-white border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">
-                  प्रकाशन के साथ ही डाउनलोड करने योग्य न्यूज़ ग्राफिक्स यहाँ दिखाई देंगे।
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* 4. Digital E-Paper Section (View & Download) */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
-            <div className="flex items-center gap-2">
-              <Newspaper className="w-5 h-5 text-[#344FD6]" />
-              <h2 className="text-base sm:text-lg font-black text-slate-900">
-                दैनिक डिजिटल ई-पेपर संस्करण
-              </h2>
-            </div>
-            {onOpenEpaper && (
+      {/* 2. Vertical Snap-Scroll News Cards (Up-to-Down Swipe / Scroll) */}
+      <div className="flex-1 min-h-0 relative max-w-xl w-full mx-auto px-2 sm:px-4 py-2">
+        {filteredArticles.length === 0 ? (
+          <div className="h-full bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center justify-center p-6 text-center space-y-2">
+            <Flame className="w-10 h-10 text-[#ED1727]" />
+            <h3 className="text-sm font-black text-slate-900">
+              इस श्रेणी में अभी कोई ताज़ा खबर उपलब्ध नहीं है
+            </h3>
+            <p className="text-xs text-slate-500 max-w-xs">
+              जैसे ही न्यूज़ रूम या संवाददाताओं द्वारा वेब आर्टिकल प्रकाशित होंगे, वे यहाँ अप-टू-डाउन फ़ीड में दिखेंगे।
+            </p>
+            {selectedCategory !== 'all' && (
               <button
                 type="button"
-                onClick={onOpenEpaper}
-                className="text-xs font-bold text-[#344FD6] hover:underline flex items-center gap-1 cursor-pointer"
+                onClick={() => setSelectedCategory('all')}
+                className="mt-2 px-4 py-2 bg-[#ED1727] text-white text-xs font-bold rounded-full cursor-pointer"
               >
-                <span>पूरा ई-पेपर पोर्टल खोलें</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
+                सभी खबरें देखें
               </button>
             )}
           </div>
+        ) : (
+          <div
+            ref={feedContainerRef}
+            onScroll={handleScroll}
+            className="h-full w-full overflow-y-scroll snap-y snap-mandatory no-scrollbar space-y-3"
+          >
+            {filteredArticles.map((art, idx) => {
+              const thumbUrl = art.featuredImage || art.imageUrl || (art as any).thumbnailUrl;
+              const isBookmarked = bookmarkedIds.includes(art.id);
+              const attr = getAttribution(art);
+              const desc = (art.summary || art.subheadline || art.content || '')
+                .replace(/<[^>]+>/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
 
-          {epaperEditions.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {epaperEditions.map((ed) => (
-                <div
-                  key={ed.id}
-                  className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-col justify-between gap-3"
+              return (
+                <article
+                  key={art.id}
+                  className="snap-start h-full w-full bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden flex flex-col justify-between shrink-0"
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-bold">
-                        {ed.districtName || 'मध्य प्रदेश संस्करण'}
+                  {/* Top Primary Thumbnail Image */}
+                  <div
+                    onClick={() => handleOpenArticle(art.id)}
+                    className="relative h-[42%] sm:h-[45%] bg-slate-900 shrink-0 cursor-pointer overflow-hidden"
+                  >
+                    {thumbUrl ? (
+                      <img
+                        src={thumbUrl}
+                        alt={art.title}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-slate-900 via-red-950 to-slate-900 flex items-center justify-center p-6">
+                        <img
+                          src={isKhabridas ? '/brand/khabridas-logo.png' : '/brand/bnw-logo-transparent.png'}
+                          alt="News Thumbnail"
+                          className="h-20 w-auto object-contain opacity-90"
+                        />
+                      </div>
+                    )}
+
+                    {/* Top Overlay Badges */}
+                    <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="px-2.5 py-0.5 bg-[#ED1727] text-white text-[10px] font-black rounded-full shadow">
+                          {art.categoryName || 'ताज़ा खबर'}
+                        </span>
+                        {art.districtName && (
+                          <span className="px-2 py-0.5 bg-black/70 backdrop-blur-xs text-white text-[10px] font-bold rounded-full flex items-center gap-1">
+                            <MapPin className="w-3 h-3 text-amber-300" />
+                            {art.districtName}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onBookmarkToggle?.(art.id);
+                          }}
+                          aria-label="बुकमार्क करें"
+                          className="p-1.5 rounded-full bg-black/65 hover:bg-black text-white cursor-pointer"
+                        >
+                          {isBookmarked ? (
+                            <BookmarkCheck className="w-4 h-4 text-amber-300" />
+                          ) : (
+                            <Bookmark className="w-4 h-4" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onShareArticle?.(art);
+                          }}
+                          aria-label="शेयर करें"
+                          className="p-1.5 rounded-full bg-black/65 hover:bg-black text-white cursor-pointer"
+                        >
+                          <Share2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Branding Pill Strip overlapping bottom of image */}
+                    <div className="absolute bottom-2 left-2.5 flex items-center gap-1.5 bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-full shadow border border-slate-200">
+                      <img
+                        src={isKhabridas ? '/brand/khabridas-favicon.png' : '/brand/favicon.png'}
+                        alt="Brand"
+                        className="w-4 h-4 object-contain"
+                      />
+                      <span className="text-[10px] font-black text-slate-900">
+                        {isKhabridas ? 'खबरीदास की कलम' : 'BREAKING NEWS WALA'}
                       </span>
-                      <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                      <span className="text-[10px] text-slate-400">•</span>
+                      <span className="text-[10px] font-semibold text-slate-600 flex items-center gap-0.5">
                         <Clock className="w-3 h-3" />
-                        {ed.publicationDate || 'आज'}
+                        {formatDateLabel(art)}
                       </span>
                     </div>
-                    <h3 className="text-sm font-black text-slate-900">{ed.title}</h3>
-                    <p className="text-[11px] text-slate-500">
-                      कुल पृष्ठ: {ed.totalPages || 12} • {ed.editionType === 'SPECIAL' ? 'विशेषांक' : 'दैनिक संस्करण'}
-                    </p>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
-                    {onOpenEpaper && (
+                  {/* Middle Story Headline & Concise Description */}
+                  <div
+                    onClick={() => handleOpenArticle(art.id)}
+                    className="flex-1 px-4 py-3 flex flex-col justify-between min-h-0 cursor-pointer"
+                  >
+                    <div className="space-y-2 overflow-hidden">
+                      <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug line-clamp-3">
+                        {art.title}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-4 sm:line-clamp-5">
+                        {desc || 'विस्तृत समाचार पढ़ने के लिए नीचे दिए गए बटन पर क्लिक करें।'}
+                      </p>
+                    </div>
+
+                    <div className="pt-2 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#ED1727]">
+                        <span>पूरी खबर पढ़ें</span>
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </span>
+                      <span className="text-[10px] font-bold text-slate-400">
+                        {idx + 1} / {filteredArticles.length} • ऊपर स्क्रॉल करें
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Card Footer: Reporter or Newsroom Attribution */}
+                  <div className="px-4 py-2.5 bg-slate-950 text-white flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center shrink-0">
+                        {attr.isReporter ? (
+                          <User className="w-3.5 h-3.5 text-amber-300" />
+                        ) : (
+                          <Building2 className="w-3.5 h-3.5 text-red-400" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-extrabold text-white truncate">
+                          {attr.label}
+                        </p>
+                        <p className="text-[10px] text-slate-400 truncate">{attr.sub}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        onClick={onOpenEpaper}
-                        className="flex-1 py-1.5 px-3 bg-[#344FD6] hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                        onClick={() => scrollToCard(idx - 1)}
+                        disabled={idx === 0}
+                        aria-label="पिछली खबर"
+                        className="p-1 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 cursor-pointer"
                       >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>ई-पेपर पढ़ें</span>
+                        <ChevronUp className="w-4 h-4" />
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const pdfHref = (ed as any).pdfUrl || `/api/v1/epaper/editions/${encodeURIComponent(ed.id)}/export?format=pdf`;
-                        triggerDownloadUrl(pdfHref, `epaper-${ed.id}.pdf`);
-                      }}
-                      className="py-1.5 px-3 bg-slate-900 hover:bg-black text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>डाउनलोड</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => scrollToCard(idx + 1)}
+                        disabled={idx === filteredArticles.length - 1}
+                        aria-label="अगली खबर"
+                        className="p-1 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 cursor-pointer"
+                      >
+                        <ChevronDown className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <span className="text-[10px] font-bold text-amber-300 uppercase tracking-wider">
-                  BREAKING NEWS WALA • डिजिटल ब्रॉडशीट
-                </span>
-                <h3 className="text-base font-black">मध्य प्रदेश दैनिक डिजिटल ई-पेपर पढ़ें व डाउनलोड करें</h3>
-                <p className="text-xs text-slate-300">
-                  सभी 55 जिलों के दैनिक समाचार संस्करण एक क्लिक में ऑनलाइन पढ़ें और PDF के रूप में सहेजें।
-                </p>
-              </div>
-              {onOpenEpaper && (
-                <button
-                  type="button"
-                  onClick={onOpenEpaper}
-                  className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs rounded-xl flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-                >
-                  <Newspaper className="w-4 h-4" />
-                  <span>ई-पेपर देखें व डाउनलोड करें</span>
-                </button>
-              )}
-            </div>
-          )}
-        </section>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
