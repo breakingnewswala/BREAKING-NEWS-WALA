@@ -21,6 +21,7 @@ import { AdBannerItem, ArticleDetail, ArticleItem, CategoryItem, DistrictItem, M
 import { NewsCard, formatNewsTimestamp } from '../components/NewsCard';
 import { BreakingNewsTicker } from '../components/BreakingNewsTicker';
 import { AscAdBanner } from '../components/AscAdBanner';
+import { isKhabaridasDomain } from '../utils/domainConfig';
 
 interface HomeScreenProps {
   articles: ArticleDetail[];
@@ -374,7 +375,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               ? `${activeDistrictObj.nameHi} ज़िले की ताज़ा खबरें`
               : activeCategoryObj
               ? `${activeCategoryObj.nameHi} — विशेष कवरेज`
-              : 'मध्य प्रदेश प्रमुख समाचार डेस्क'}
+              : isKhabaridasDomain()
+              ? 'खबरीदास की कलम — मध्य प्रदेश प्रमुख समाचार डेस्क'
+              : 'BREAKING NEWS WALA — प्रमुख समाचार डेस्क'}
           </h1>
           <span className="text-[11px] bg-slate-200 text-slate-800 font-bold px-2 py-0.5 rounded-full">
             {filteredArticles.length} खबरें

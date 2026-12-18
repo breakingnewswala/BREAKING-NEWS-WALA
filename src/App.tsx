@@ -24,7 +24,7 @@ import { NavDrawer } from './components/NavDrawer';
 import { Footer } from './components/Footer';
 import { StagingBanner } from './components/common/StagingBanner';
 import { PolicySectionKey } from './types';
-import { getArticleShareUrl } from './utils/domainConfig';
+import { getArticleShareUrl, isKhabaridasDomain } from './utils/domainConfig';
 import { PwaInstallPopup } from './components/PwaInstallPrompt';
 import { OnboardingModal } from './components/OnboardingModal';
 // Performance Optimization (ME-027 / STEP 18): Code-splitting operational and content surfaces
@@ -502,6 +502,40 @@ export const App: React.FC = () => {
       window.removeEventListener('popstate', handleHashChange);
     };
   }, [currentRole, articles]);
+
+  // Dynamic Domain-Aware Browser Tab Title (khabridas.com vs breakingnewswala.com)
+  useEffect(() => {
+    const isKhabridas = isKhabaridasDomain();
+    const brandTitle = isKhabridas
+      ? 'खबरीदास की कलम (साप्ताहिक समाचार)'
+      : 'BREAKING NEWS WALA';
+
+    if (selectedArticleId) {
+      const matched = articles.find((a) => a.id === selectedArticleId);
+      document.title = matched?.title ? `${matched.title} | ${brandTitle}` : brandTitle;
+      return;
+    }
+
+    switch (activeTab) {
+      case 'epaper':
+        document.title = `खबरीदास की कलम (साप्ताहिक समाचार) — डिजिटल ई-पेपर`;
+        break;
+      case 'taza':
+        document.title = `ताज़ा खबरें | ${brandTitle}`;
+        break;
+      case 'video-feed':
+        document.title = `वीडियो समाचार | ${brandTitle}`;
+        break;
+      case 'profile':
+        document.title = `प्रोफ़ाइल | ${brandTitle}`;
+        break;
+      default:
+        document.title = isKhabridas
+          ? 'खबरीदास की कलम (साप्ताहिक समाचार) — मध्य प्रदेश न्यूज़ व ई-पेपर'
+          : 'BREAKING NEWS WALA — देश-दुनिया व मध्य प्रदेश ताज़ा खबरें';
+        break;
+    }
+  }, [activeTab, selectedArticleId, articles]);
 
   // Shared Backend Server Data Synchronizer
   useEffect(() => {

@@ -72,11 +72,8 @@ export const Footer: React.FC<FooterProps> = ({
                   }}
                 />
                 <div className="text-center md:text-left">
-                  <span className="text-base sm:text-lg font-black tracking-tight text-white font-news-hero block">
-                    BREAKING NEWS WALA
-                  </span>
-                  <span className="text-xs font-news-stylish font-bold text-cyan-300 tracking-wide block">
-                    ब्रेकिंग न्यूज़ वाला • निष्पक्ष, निर्भीक, सटीक
+                  <span className="text-xs sm:text-sm font-news-editorial font-bold text-yellow-300 tracking-wider block mt-0.5">
+                    निष्पक्ष, निर्भीक, सटीक
                   </span>
                 </div>
               </div>
@@ -96,10 +93,10 @@ export const Footer: React.FC<FooterProps> = ({
                   }}
                 />
                 <div className="text-center md:text-left">
-                  <span className="text-lg sm:text-xl font-news-stylish font-extrabold text-amber-300 tracking-wide block">
+                  <span className="text-xl sm:text-2xl font-news-hero text-amber-300 tracking-wide block">
                     खबरीदास की कलम
                   </span>
-                  <span className="text-[11px] font-bold text-slate-300 block">
+                  <span className="text-[11px] font-bold text-slate-200 block">
                     डिजिटल व प्रिंट संस्करण (साप्ताहिक समाचार)
                   </span>
                 </div>
@@ -114,25 +111,6 @@ export const Footer: React.FC<FooterProps> = ({
               <strong className="text-white">भोपाल</strong> से संपादित होकर प्रदेश के सभी जिलों की
               आवाज़ को प्रमुखता से प्रकाशित करता है।
             </p>
-
-            <div className="space-y-2.5 text-slate-300 pt-3 border-t border-slate-800 w-full flex flex-col items-center md:items-start">
-              <div className="flex flex-col sm:flex-row items-center md:items-start gap-1.5 sm:gap-2">
-                <MapPin className="w-4 h-4 text-red-500 shrink-0 sm:mt-0.5" />
-                <span>
-                  <strong>मुख्य संपादकीय कार्यालय:</strong> 1st Floor, Infront Of RKMP Railway Station, F-7, Dynasty Apartment, E-2, Arera Colony, Bhopal, Madhya Pradesh 462016
-                </span>
-              </div>
-
-              <div className="flex flex-col sm:flex-row items-center md:items-start gap-1.5 sm:gap-2">
-                <Mail className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>संपादक: editor@breakingnewswala.com | जनसंपर्क: press@khabridas.com</span>
-              </div>
-
-              <div className="flex flex-col sm:flex-row items-center md:items-start gap-1.5 sm:gap-2">
-                <Phone className="w-4 h-4 text-blue-400 shrink-0" />
-                <span>हेल्पलाइन / समाचार कक्ष: 96698-02408 / 0755-4141402</span>
-              </div>
-            </div>
           </div>
 
           {/* Col 2: Statutory Legal & Financial Policies */}
@@ -259,14 +237,50 @@ export const Footer: React.FC<FooterProps> = ({
           </div>
         </div>
 
-        {/* Bottom Legal Copyright Bar */}
-        <div className="mt-8 pt-6 border-t border-slate-900 flex flex-col md:flex-row items-center justify-between gap-3 text-center md:text-left text-slate-400 text-[11px]">
-          <div className="leading-relaxed">
+        {/* 3 Contact Boxes (Web: 3 Columns, Mobile: 3 Stacked Boxes) */}
+        <div className="mt-8 pt-6 border-t border-slate-800/80 grid grid-cols-1 md:grid-cols-3 gap-3 text-center md:text-left">
+          <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex flex-col items-center md:items-start gap-1.5">
+            <div className="flex items-center gap-1.5 text-red-400 font-bold text-xs">
+              <MapPin className="w-4 h-4 shrink-0" />
+              <span>मुख्य संपादकीय कार्यालय</span>
+            </div>
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              1st Floor, Infront Of RKMP Railway Station, F-7, Dynasty Apartment, E-2, Arera Colony, Bhopal, Madhya Pradesh 462016
+            </p>
+          </div>
+
+          <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex flex-col items-center md:items-start gap-1.5">
+            <div className="flex items-center gap-1.5 text-amber-400 font-bold text-xs">
+              <Mail className="w-4 h-4 shrink-0" />
+              <span>आधिकारिक ईमेल संपर्क</span>
+            </div>
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              संपादक: <span className="text-white font-semibold">editor@breakingnewswala.com</span>
+              <br />
+              जनसंपर्क: <span className="text-amber-300 font-semibold">press@khabridas.com</span>
+            </p>
+          </div>
+
+          <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex flex-col items-center md:items-start gap-1.5">
+            <div className="flex items-center gap-1.5 text-blue-400 font-bold text-xs">
+              <Phone className="w-4 h-4 shrink-0" />
+              <span>हेल्पलाइन / समाचार कक्ष</span>
+            </div>
+            <p className="text-[11px] text-slate-200 font-bold leading-relaxed">
+              96698-02408 / 0755-4141402
+            </p>
+            <span className="text-[10px] text-slate-400">24×7 न्यूज़ डेस्क व पाठक सहायता</span>
+          </div>
+        </div>
+
+        {/* Bottom Legal Copyright Bar (Single-Line Balanced) */}
+        <div className="mt-6 pt-5 border-t border-slate-900 flex flex-col lg:flex-row items-center justify-between gap-3 text-center lg:text-left text-slate-400 text-[11px]">
+          <div className="lg:whitespace-nowrap">
             © {new Date().getFullYear()} <strong className="text-white">BREAKING NEWS WALA</strong> एवं{' '}
             <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong>। सर्वाधिकार सुरक्षित।
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 text-[11px]">
+          <div className="flex flex-wrap lg:flex-nowrap items-center justify-center gap-2 sm:gap-3 text-[11px] lg:whitespace-nowrap">
             <button
               type="button"
               onClick={() => handleOpenPolicy('privacy')}
@@ -296,7 +310,7 @@ export const Footer: React.FC<FooterProps> = ({
               onClick={() => handleOpenPolicy('grievance')}
               className="hover:text-white underline-offset-2 hover:underline cursor-pointer"
             >
-              शिकायत निवारण (IT Rules)
+              शिकायत निवारण
             </button>
             <span>•</span>
             <button
@@ -313,14 +327,6 @@ export const Footer: React.FC<FooterProps> = ({
               className="hover:text-white underline-offset-2 hover:underline cursor-pointer"
             >
               संपर्क करें
-            </button>
-            <span>•</span>
-            <button
-              type="button"
-              onClick={() => setIsSitemapOpen(true)}
-              className="hover:text-white underline-offset-2 hover:underline cursor-pointer"
-            >
-              साइटमैप ({divisions.length} संभाग • {districts.length} जिले)
             </button>
           </div>
         </div>
