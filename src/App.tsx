@@ -24,6 +24,7 @@ import { NavDrawer } from './components/NavDrawer';
 import { Footer } from './components/Footer';
 import { StagingBanner } from './components/common/StagingBanner';
 import { PolicySectionKey } from './types';
+import { getArticleShareUrl } from './utils/domainConfig';
 // Performance Optimization (ME-027 / STEP 18): Code-splitting operational and content surfaces
 const HomeScreen = React.lazy(() => import('./screens/HomeScreen').then((m) => ({ default: m.HomeScreen })));
 const ArticleDetailScreen = React.lazy(() => import('./screens/ArticleDetailScreen').then((m) => ({ default: m.ArticleDetailScreen })));
@@ -413,6 +414,24 @@ export const App: React.FC = () => {
       const pathname = rawPath.replace('/', '');
       const target = hash || pathname;
 
+      // Deep-link support for shared article URLs (#article-<slugOrId> or /article/<slugOrId>)
+      const rawHash = window.location.hash.replace('#', '');
+      const rawCleanPath = rawPath.replace(/^\/+/, '');
+      let articleSlugOrId: string | null = null;
+      if (rawHash.toLowerCase().startsWith('article-')) {
+        articleSlugOrId = decodeURIComponent(rawHash.slice('article-'.length));
+      } else if (rawCleanPath.toLowerCase().startsWith('article/')) {
+        articleSlugOrId = decodeURIComponent(rawCleanPath.slice('article/'.length));
+      }
+
+      if (articleSlugOrId) {
+        const matched = articles.find(
+          (a) => a.id === articleSlugOrId || a.slug === articleSlugOrId
+        );
+        setSelectedArticleId(matched ? matched.id : articleSlugOrId);
+        return;
+      }
+
       if (target === 'epaper' || target === 'search' || target === 'profile' || target === 'taza' || target === 'video-feed') {
         setSelectedArticleId(null);
         setActiveTab(target as NavTab);
@@ -483,7 +502,7 @@ export const App: React.FC = () => {
     handleHashChange();
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, [currentRole]);
+  }, [currentRole, articles]);
 
   // Shared Backend Server Data Synchronizer
   useEffect(() => {
@@ -634,7 +653,7 @@ export const App: React.FC = () => {
   // Share article helper (iFrame-safe: Web Share API + Clipboard toast, never window.open)
   const handleShareArticle = (article: ArticleItem, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const articleUrl = `${window.location.origin}/#article-${article.slug || article.id}`;
+    const articleUrl = getArticleShareUrl(article.slug || article.id);
     const shareText = `${article.title}\n\nपूरी खबर पढ़ें BREAKING NEWS WALA पर:\n${articleUrl}`;
     if (navigator.share) {
       navigator
@@ -709,6 +728,9 @@ export const App: React.FC = () => {
 
   // Article Click
   const handleArticleClick = (articleId: string) => {
+    const matched = articles.find((a) => a.id === articleId);
+    const slugOrId = matched?.slug || articleId;
+    window.location.hash = `#article-${encodeURIComponent(slugOrId)}`;
     setSelectedArticleId(articleId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1615,7 +1637,12 @@ export const App: React.FC = () => {
               article={currentDetailArticle}
               isBookmarked={bookmarkedIds.includes(currentDetailArticle.id)}
               relatedArticles={articles.filter((a) => a.id !== currentDetailArticle.id)}
-              onBackClick={() => setSelectedArticleId(null)}
+              onBackClick={() => {
+                if (window.location.hash.toLowerCase().startsWith('#article-')) {
+                  window.location.hash = '';
+                }
+                setSelectedArticleId(null);
+              }}
               onBookmarkToggle={handleBookmarkToggle}
               onShareArticle={handleShareArticle}
               onRelatedArticleClick={handleArticleClick}

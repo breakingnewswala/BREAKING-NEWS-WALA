@@ -21,6 +21,7 @@ android/.gradle/
 local.properties
 *.keystore
 *.jks
+keystore.properties
 google-services.json
 
 # System and logs
@@ -40,4 +41,4 @@ Thumbs.db
 
 # Local persistence & development scratch
 .data/
-data/
+/data/

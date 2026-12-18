@@ -23,6 +23,7 @@ import {
   Newspaper,
 } from 'lucide-react';
 import { ArticleDetail, ArticleItem, CommentRecord } from '../types';
+import { getArticleShareUrl } from '../utils/domainConfig';
 import { BnwAiService } from '../services/aiService';
 import { apiClient } from '../services/apiClient';
 import { formatNewsTimestamp } from '../components/NewsCard';
@@ -303,7 +304,7 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
   };
 
   const handleCopyLink = () => {
-    const url = window.location.href;
+    const url = getArticleShareUrl(article.slug || article.id);
     navigator.clipboard.writeText(url);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
@@ -917,7 +918,7 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
           <div className="flex items-center gap-2">
             <a
               href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
-                `*${article.title}*\n\nपूरी खबर पढ़ें 'ब्रेकिंग न्यूज़ वाला' पर:\nhttps://breakingnewswala.com/article/${article.slug}`
+                `*${article.title}*\n\nपूरी खबर पढ़ें 'ब्रेकिंग न्यूज़ वाला' पर:\n${getArticleShareUrl(article.slug || article.id)}`
               )}`}
               target="_blank"
               rel="noopener noreferrer"

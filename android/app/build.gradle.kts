@@ -1,9 +1,25 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.google.services)
 }
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+val resolvedVersionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
+    ?: System.getenv("BNW_VERSION_CODE")?.toIntOrNull()
+    ?: 1
+val resolvedVersionName = (project.findProperty("versionName") as String?)?.takeIf { it.isNotBlank() }
+    ?: System.getenv("BNW_VERSION_NAME")?.takeIf { it.isNotBlank() }
+    ?: "1.0.0"
 
 android {
     namespace = "com.breakingnewswala"
@@ -13,31 +29,50 @@ android {
         applicationId = "com.breakingnewswala.news"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
-        create("release") {
-            storeFile = file("${rootDir}/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        val releaseStorePath = keystoreProperties.getProperty("storeFile")
+            ?: System.getenv("BNW_KEYSTORE_FILE")
+        val releaseStorePassword = keystoreProperties.getProperty("storePassword")
+            ?: System.getenv("BNW_KEYSTORE_PASSWORD")
+        val releaseKeyAlias = keystoreProperties.getProperty("keyAlias")
+            ?: System.getenv("BNW_KEY_ALIAS")
+        val releaseKeyPassword = keystoreProperties.getProperty("keyPassword")
+            ?: System.getenv("BNW_KEY_PASSWORD")
+
+        if (!releaseStorePath.isNullOrBlank() &&
+            !releaseStorePassword.isNullOrBlank() &&
+            !releaseKeyAlias.isNullOrBlank() &&
+            !releaseKeyPassword.isNullOrBlank()
+        ) {
+            create("release") {
+                storeFile = file(releaseStorePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release")
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
         }
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            applicationIdSuffix = ".debug"
         }
     }
 
@@ -87,7 +122,7 @@ dependencies {
     implementation(libs.firebase.auth)
     implementation(libs.firebase.ai)
     implementation(libs.firebase.appcheck)
-    implementation(libs.firebase.appcheck.debug)
+    debugImplementation(libs.firebase.appcheck.debug)
     implementation(libs.firebase.appcheck.recaptcha)
     implementation(libs.firebase.appcheck.playintegrity)
     implementation(libs.androidx.credentials)

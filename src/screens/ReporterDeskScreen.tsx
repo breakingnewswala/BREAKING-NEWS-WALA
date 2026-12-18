@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { getArticleShareUrl } from '../utils/domainConfig';
 import {
   PenTool,
   History,
@@ -152,7 +153,7 @@ export const ReporterArticleClippingModal: React.FC<ReporterArticleClippingModal
   };
 
   const handleShareWhatsApp = () => {
-    const shareText = `*${headline}*\n\n${body.slice(0, 220)}...\n\nपूरी खबर पढ़ें: https://breakingnewswala.com/article/${story.slug || story.id}\n\n— अधिकृत संवाददाता: ${reporter.name} (${reporter.badgeNumber || 'BNW-REP-0101'})\nब्रेकिंग न्यूज़ वाला (मध्य प्रदेश)`;
+    const shareText = `*${headline}*\n\n${body.slice(0, 220)}...\n\nपूरी खबर पढ़ें: ${getArticleShareUrl(story.slug || story.id)}\n\n— अधिकृत संवाददाता: ${reporter.name} (${reporter.badgeNumber || 'BNW-REP-0101'})\nब्रेकिंग न्यूज़ वाला (मध्य प्रदेश)`;
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`, '_blank');
   };
 

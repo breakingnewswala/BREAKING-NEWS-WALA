@@ -12,6 +12,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { getEpaperShareUrl } from '../../../utils/domainConfig';
 import {
   BookOpen,
   Calendar,
@@ -118,7 +119,7 @@ export const EpaperPublicHomepage: React.FC<EpaperPublicHomepageProps> = ({
 
   const handleShare = (edition: EpaperEditionDoc, e: React.MouseEvent) => {
     e.stopPropagation();
-    const shareUrl = `${window.location.origin}/epaper?editionId=${encodeURIComponent(edition.id)}`;
+    const shareUrl = getEpaperShareUrl(edition.id);
     if (navigator.share) {
       navigator.share({
         title: edition.title || 'ब्रेकिंग न्यूज़ वाला ई-पेपर',
