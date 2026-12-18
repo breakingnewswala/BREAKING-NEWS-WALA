@@ -44,6 +44,7 @@ const PolicyHubScreen = React.lazy(() => import('./screens/PolicyHubScreen').the
 const TazaFeedScreen = React.lazy(() => import('./components/taza/TazaFeedScreen').then((m) => ({ default: m.TazaFeedScreen })));
 const PublicVideoFeedScreen = React.lazy(() => import('./components/video/PublicVideoFeedScreen').then((m) => ({ default: m.PublicVideoFeedScreen })));
 import { AdminVideoManagerModal } from './components/video/AdminVideoManagerModal';
+import { QuickNewsModal } from './components/admin/QuickNewsModal';
 import { VideoPost } from './types';
 import { Radio, X, Bell, CheckCircle2, ArrowUpRight } from 'lucide-react';
 import { apiClient, AuthUser, getStoredAccessToken } from './services/apiClient';
@@ -94,7 +95,7 @@ export const App: React.FC = () => {
   const [showOpeningSplash, setShowOpeningSplash] = useState(true);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setShowOpeningSplash(false), 950);
+    const timer = window.setTimeout(() => setShowOpeningSplash(false), 1100);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -168,6 +169,7 @@ export const App: React.FC = () => {
   // URL-Based Video Feed States
   const [videoPosts, setVideoPosts] = useState<VideoPost[]>([]);
   const [isVideoManagerOpen, setIsVideoManagerOpen] = useState<boolean>(false);
+  const [isQuickNewsModalOpen, setIsQuickNewsModalOpen] = useState<boolean>(false);
 
   const resolveHighestRole = (roles: string[]): AppRole => {
     const upperRoles = roles.map((r) => String(r).toUpperCase());
@@ -1816,6 +1818,8 @@ export const App: React.FC = () => {
                 onShareArticle={handleShareArticle}
                 onEarnCoins={handleEarnCoins}
                 onNavigateEpaper={() => navigateToTab('epaper')}
+                canCreateNews={Boolean(authUser) && ['MASTER_ADMIN', 'ADMIN'].includes(currentRole)}
+                onOpenQuickNews={() => setIsQuickNewsModalOpen(true)}
               />
             )}
 
@@ -1841,6 +1845,8 @@ export const App: React.FC = () => {
                 onEarnCoins={handleEarnCoins}
                 onArticleClick={handleArticleClick}
                 onOpenEpaper={() => navigateToTab('epaper')}
+                canCreateNews={Boolean(authUser) && ['MASTER_ADMIN', 'ADMIN'].includes(currentRole)}
+                onOpenQuickNews={() => setIsQuickNewsModalOpen(true)}
               />
             )}
 
@@ -2152,8 +2158,21 @@ export const App: React.FC = () => {
         onDeleteVideoPost={handleDeleteVideoPost}
       />
 
-      {/* 8. Master Admin Notification & Pending Review Queue Alert Modal */}
-      {showPendingAlertModal && (
+      {/* 7b. Quick News Add Modal (Home & Taza FAB for Master Admin / Admin) */}
+      <QuickNewsModal
+        isOpen={isQuickNewsModalOpen}
+        onClose={() => setIsQuickNewsModalOpen(false)}
+        categories={CATEGORIES}
+        districts={DISTRICTS}
+        authorName={authUser?.fullName || (currentRole === 'MASTER_ADMIN' ? 'मास्टर एडमिन डेस्क' : 'एडमिन डेस्क')}
+        onPublishDirect={handleDirectPublishArticle}
+        onSaveToReview={handleAddPendingArticle}
+      />
+
+      {/* 8. Notification & Admin Review Queue Alert Modal (Review Queue STRICTLY Admin / Master Admin only) */}
+      {showPendingAlertModal && (() => {
+        const isAdminForQueue = Boolean(authUser) && ['MASTER_ADMIN', 'ADMIN'].includes(currentRole);
+        return (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
           <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
             <div className="bg-gradient-to-r from-red-600 to-red-800 text-white p-4 flex items-center justify-between">
@@ -2163,12 +2182,12 @@ export const App: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="font-bold text-base">
-                    {['MASTER_ADMIN', 'ADMIN', 'EDITOR'].includes(currentRole)
+                    {isAdminForQueue
                       ? 'संपादकीय अलर्ट व लाइव सूचनाएं'
                       : 'ताज़ा समाचार सूचनाएं व अलर्ट'}
                   </h3>
                   <p className="text-xs text-red-100">
-                    {['MASTER_ADMIN', 'ADMIN', 'EDITOR'].includes(currentRole)
+                    {isAdminForQueue
                       ? `${pendingStories.length} समीक्षा प्रतीक्षारत • ${inAppNotifications.length} लाइव सूचनाएं`
                       : `${inAppNotifications.length} ताज़ा अपडेट्स उपलब्ध`}
                   </p>
@@ -2176,7 +2195,8 @@ export const App: React.FC = () => {
               </div>
               <button
                 onClick={() => setShowPendingAlertModal(false)}
-                className="text-white/80 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors"
+                className="text-white/80 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                aria-label="बंद करें"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2218,7 +2238,7 @@ export const App: React.FC = () => {
                 </div>
               )}
 
-              {['MASTER_ADMIN', 'ADMIN', 'EDITOR'].includes(currentRole) && pendingStories.length > 0 && (
+              {isAdminForQueue && pendingStories.length > 0 && (
                 <div className="space-y-2 pt-2 border-t border-slate-100">
                   <p className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
                     समीक्षा कतार ({pendingStories.length})
@@ -2245,7 +2265,7 @@ export const App: React.FC = () => {
                         onClick={() => {
                           handleApproveAndPublish(story.id);
                         }}
-                        className="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
+                        className="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
                         title="त्वरित स्वीकृत करें"
                       >
                         स्वीकृत
@@ -2255,7 +2275,7 @@ export const App: React.FC = () => {
                 </div>
               )}
 
-              {inAppNotifications.length === 0 && (!['MASTER_ADMIN', 'ADMIN', 'EDITOR'].includes(currentRole) || pendingStories.length === 0) && (
+              {inAppNotifications.length === 0 && (!isAdminForQueue || pendingStories.length === 0) && (
                 <div className="py-8 text-center text-slate-500">
                   <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
                   <p className="font-medium text-sm">कोई नई सूचना लंबित नहीं है</p>
@@ -2265,7 +2285,7 @@ export const App: React.FC = () => {
             </div>
 
             <div className="bg-slate-50 p-3.5 border-t border-slate-200 flex items-center justify-between gap-2">
-              {['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'CHIEF_EDITOR'].includes(currentRole) ? (
+              {isAdminForQueue ? (
                 <span className="text-xs font-semibold text-slate-600">
                   कुल प्रतीक्षारत: <span className="text-red-600 font-bold">{pendingStories.length}</span>
                 </span>
@@ -2277,17 +2297,17 @@ export const App: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowPendingAlertModal(false)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-medium hover:bg-slate-100"
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-medium hover:bg-slate-100 cursor-pointer"
                 >
                   बंद करें
                 </button>
-                {['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'CHIEF_EDITOR'].includes(currentRole) && (
+                {isAdminForQueue && (
                   <button
                     onClick={() => {
                       setShowPendingAlertModal(false);
                       handleNavigateToAdminWithEpaperAction('review_queue');
                     }}
-                    className="px-4 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors flex items-center gap-1.5 shadow-xs"
+                    className="px-4 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
                   >
                     समीक्षा कतार खोलें
                     <ArrowUpRight className="w-3.5 h-3.5" />
@@ -2297,7 +2317,8 @@ export const App: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Search Pop-up Modal (Triggered cleanly from Masthead Search Icon) */}
       {isSearchModalOpen && (
@@ -2427,7 +2448,7 @@ export const App: React.FC = () => {
       {/* Primary Opening Splash Screen (Dual Brand Logos: Breaking News Wala + Khabri Das) */}
       {showOpeningSplash && (
         <div
-          className="fixed inset-0 z-[100] bg-white flex flex-col items-center justify-center px-6 text-center animate-in fade-in duration-150"
+          className="fixed inset-0 z-[100] bg-white flex flex-col items-center justify-center px-6 text-center"
           onClick={() => setShowOpeningSplash(false)}
         >
           <div className="flex items-center justify-center gap-4 sm:gap-6 mb-5">
@@ -2435,12 +2456,16 @@ export const App: React.FC = () => {
               src="/brand/logo.png"
               alt="ब्रेकिंग न्यूज़ वाला"
               className="h-14 sm:h-20 w-auto object-contain"
+              loading="eager"
+              decoding="sync"
             />
             <span className="h-12 sm:h-16 w-px bg-slate-300 shrink-0" aria-hidden="true" />
             <img
               src="/brand/khabridas-logo.png"
               alt="खबरीदास की कलम (साप्ताहिक समाचार)"
               className="h-16 sm:h-22 w-auto object-contain"
+              loading="eager"
+              decoding="sync"
             />
           </div>
           <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">

@@ -51,6 +51,7 @@ import {
 import { DEFAULT_VIDEO_TEMPLATES } from '../data/defaultVideoTemplates';
 import { VideoTimelineEngine } from '../services/videoTimelineEngine';
 import { VideoRenderer } from '../services/videoRenderer';
+import { StepAccordionHeader } from '../components/common/VerticalStepTabs';
 import { apiClient } from '../services/apiClient';
 
 export interface VideoStudioScreenProps {
@@ -95,7 +96,7 @@ export const VideoStudioScreen: React.FC<VideoStudioScreenProps> = ({
   onNavigateDesk,
 }) => {
   // Navigation tab state
-  const [activeTab, setActiveTab] = useState<VideoStudioTab>(initialArticle ? 'news-to-video' : 'dashboard');
+  const [activeTab, setActiveTab] = useState<VideoStudioTab | null>(initialArticle ? 'news-to-video' : 'dashboard');
 
   // Master Data State
   const [templates, setTemplates] = useState<VideoTemplate[]>(DEFAULT_VIDEO_TEMPLATES);
@@ -637,123 +638,52 @@ export const VideoStudioScreen: React.FC<VideoStudioScreenProps> = ({
       )}
 
       {/* Top Header & Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800 px-4 py-3">
+      <header className="bg-slate-950/95 border-b border-slate-800 px-3.5 sm:px-4 py-3 rounded-t-2xl">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
             <button
               onClick={onNavigateDesk || onNavigateHome}
-              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors shrink-0 cursor-pointer"
               title="वापस जाएं"
             >
-              <ArrowLeft className="w-5 h-5" />
+              <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#ED1727] via-rose-600 to-[#FDE900] p-0.5 flex items-center justify-center shadow-lg shadow-rose-900/30">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#ED1727] via-rose-600 to-[#FDE900] p-0.5 flex items-center justify-center shadow-lg shadow-rose-900/30 shrink-0">
                 <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
-                  <Film className="w-5 h-5 text-[#ED1727]" />
+                  <Film className="w-4.5 h-4.5 text-[#ED1727]" />
                 </div>
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-base sm:text-lg font-black text-white tracking-wide font-serif">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <h1 className="text-sm sm:text-lg font-black text-white tracking-wide font-serif leading-snug">
                     वीडियो प्रोडक्शन स्टूडियो Pro
                   </h1>
-                  <span className="text-[10px] bg-red-600/30 border border-red-500/40 text-red-400 font-extrabold px-1.5 py-0.5 rounded-md uppercase tracking-wider">
+                  <span className="text-[10px] bg-red-600/30 border border-red-500/40 text-red-400 font-extrabold px-1.5 py-0.5 rounded-md uppercase tracking-wider shrink-0">
                     v2.2
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
                   मल्टी-सीन टाइमलाइन • FFmpeg MP4 रेंडरिंग • 11 श्रेणियां
                 </p>
               </div>
             </div>
           </div>
-
-          {/* Navigation Tab Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto py-1 max-w-full">
-            <button
-              onClick={() => setActiveTab('dashboard')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'dashboard'
-                  ? 'bg-red-600 text-white shadow-md shadow-red-900/40'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>डैशबोर्ड</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('quick')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'quick'
-                  ? 'bg-red-600 text-white shadow-md shadow-red-900/40'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span>त्वरित वीडियो (Quick)</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('studio')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'studio'
-                  ? 'bg-red-600 text-white shadow-md shadow-red-900/40'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              <Video className="w-3.5 h-3.5" />
-              <span>स्टूडियो एडिटर</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('news-to-video')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'news-to-video'
-                  ? 'bg-red-600 text-white shadow-md shadow-red-900/40'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              <Tv className="w-3.5 h-3.5" />
-              <span>समाचार से वीडियो</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('templates')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'templates'
-                  ? 'bg-red-600 text-white shadow-md shadow-red-900/40'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              <Film className="w-3.5 h-3.5" />
-              <span>टेम्पलेट्स</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('queue')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'queue'
-                  ? 'bg-red-600 text-white shadow-md shadow-red-900/40'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>रेंडर कतार {renderJobs.filter((j) => j.status === 'RENDERING').length > 0 && `(${renderJobs.filter((j) => j.status === 'RENDERING').length})`}</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('projects')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === 'projects'
-                  ? 'bg-red-600 text-white shadow-md shadow-red-900/40'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              <FileVideo className="w-3.5 h-3.5" />
-              <span>मेरी परियोजनाएं</span>
-            </button>
-          </div>
         </div>
       </header>
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
+      {/* Main Content Area: Vertical Step-by-Step Accordion Tabs (1 to 7) */}
+      <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 pb-28 md:pb-16 space-y-2.5">
+        <StepAccordionHeader
+          stepNumber={1}
+          label="डैशबोर्ड"
+          subtitle="वीडियो स्टूडियो सारांश व त्वरित कार्य"
+          icon={Layers}
+          variant="dark"
+          accent="red"
+          isActive={activeTab === 'dashboard'}
+          onToggle={() => setActiveTab(activeTab === 'dashboard' ? null : 'dashboard')}
+        />
         {/* TAB 1: STUDIO DASHBOARD */}
         {activeTab === 'dashboard' && (
           <div className="space-y-6 animate-in fade-in duration-200">
@@ -863,6 +793,16 @@ export const VideoStudioScreen: React.FC<VideoStudioScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={2}
+          label="त्वरित वीडियो (Quick)"
+          subtitle="तेज़ ब्रेकिंग रील व क्लिप निर्माता"
+          icon={Sparkles}
+          variant="dark"
+          accent="red"
+          isActive={activeTab === 'quick'}
+          onToggle={() => setActiveTab(activeTab === 'quick' ? null : 'quick')}
+        />
         {/* TAB 2: QUICK VIDEO MODE */}
         {activeTab === 'quick' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-in fade-in duration-200">
@@ -1072,6 +1012,16 @@ export const VideoStudioScreen: React.FC<VideoStudioScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={3}
+          label="स्टूडियो एडिटर"
+          subtitle="मल्टी-सीन टाइमलाइन व लेयर संपादक"
+          icon={Video}
+          variant="dark"
+          accent="red"
+          isActive={activeTab === 'studio'}
+          onToggle={() => setActiveTab(activeTab === 'studio' ? null : 'studio')}
+        />
         {/* TAB 3: STUDIO MODE */}
         {activeTab === 'studio' && (
           <div className="space-y-6 animate-in fade-in duration-200">
@@ -1457,6 +1407,16 @@ export const VideoStudioScreen: React.FC<VideoStudioScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={4}
+          label="समाचार से वीडियो"
+          subtitle="प्रकाशित खबरों से स्वचालित वीडियो स्क्रिप्ट"
+          icon={Tv}
+          variant="dark"
+          accent="red"
+          isActive={activeTab === 'news-to-video'}
+          onToggle={() => setActiveTab(activeTab === 'news-to-video' ? null : 'news-to-video')}
+        />
         {/* TAB 4: NEWS TO VIDEO ENGINE */}
         {activeTab === 'news-to-video' && (
           <div className="space-y-6 animate-in fade-in duration-200">
@@ -1515,6 +1475,16 @@ export const VideoStudioScreen: React.FC<VideoStudioScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={5}
+          label="टेम्पलेट्स"
+          subtitle="रील, शॉर्ट्स व ब्रेकिंग वीडियो टेम्पलेट"
+          icon={Film}
+          variant="dark"
+          accent="red"
+          isActive={activeTab === 'templates'}
+          onToggle={() => setActiveTab(activeTab === 'templates' ? null : 'templates')}
+        />
         {/* TAB 5: TEMPLATE LIBRARY */}
         {activeTab === 'templates' && (
           <div className="space-y-6 animate-in fade-in duration-200">
@@ -1610,6 +1580,17 @@ export const VideoStudioScreen: React.FC<VideoStudioScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={6}
+          label="रेंडर कतार"
+          subtitle="सक्रिय व पूर्ण वीडियो रेंडर जॉब्स"
+          icon={Clock}
+          badge={renderJobs.filter((j) => j.status === 'RENDERING').length || renderJobs.length}
+          variant="dark"
+          accent="red"
+          isActive={activeTab === 'queue'}
+          onToggle={() => setActiveTab(activeTab === 'queue' ? null : 'queue')}
+        />
         {/* TAB 6: RENDER QUEUE */}
         {activeTab === 'queue' && (
           <div className="space-y-6 animate-in fade-in duration-200">
@@ -1704,6 +1685,17 @@ export const VideoStudioScreen: React.FC<VideoStudioScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={7}
+          label="मेरी परियोजनाएं"
+          subtitle="सहेजे गए वीडियो प्रोजेक्ट्स"
+          icon={FileVideo}
+          badge={projects.length}
+          variant="dark"
+          accent="red"
+          isActive={activeTab === 'projects'}
+          onToggle={() => setActiveTab(activeTab === 'projects' ? null : 'projects')}
+        />
         {/* TAB 7: MY PROJECTS LIBRARY */}
         {activeTab === 'projects' && (
           <div className="space-y-6 animate-in fade-in duration-200">

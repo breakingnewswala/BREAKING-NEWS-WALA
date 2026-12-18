@@ -55,6 +55,7 @@ import { DEFAULT_GRAPHIC_TEMPLATES } from '../data/defaultTemplates';
 import { GraphicRenderer, ASPECT_RATIO_DIMENSIONS } from '../services/graphicRenderer';
 import { NewsToGraphicEngine } from '../services/newsToGraphicEngine';
 import { apiClient } from '../services/apiClient';
+import { StepAccordionHeader } from '../components/common/VerticalStepTabs';
 
 export interface GraphicsStudioScreenProps {
   currentUser?: { id: string; name: string; role?: string; roles?: string[] };
@@ -109,7 +110,7 @@ export const GraphicsStudioScreen: React.FC<GraphicsStudioScreenProps> = ({
   onNavigateDesk,
 }) => {
   // Navigation & View state
-  const [activeTab, setActiveTab] = useState<StudioTab>(initialArticle ? 'news-to-graphic' : 'dashboard');
+  const [activeTab, setActiveTab] = useState<StudioTab | null>(initialArticle ? 'news-to-graphic' : 'dashboard');
   const [selectedTemplateCategory, setSelectedTemplateCategory] = useState<string>('ALL');
   const [selectedAspectRatioFilter, setSelectedAspectRatioFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -452,82 +453,23 @@ export const GraphicsStudioScreen: React.FC<GraphicsStudioScreenProps> = ({
   const dims = GraphicRenderer.getDimensions(currentGraphic.aspectRatio);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans pb-16">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans pb-28 md:pb-16 rounded-2xl overflow-hidden">
       {/* Top Studio Bar */}
-      <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-red-600 via-orange-500 to-amber-400 flex items-center justify-center text-white shadow-lg shadow-red-900/30">
+      <header className="bg-slate-900/95 border-b border-slate-800 px-3.5 sm:px-4 py-3">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-red-600 via-orange-500 to-amber-400 flex items-center justify-center text-white shadow-lg shadow-red-900/30 shrink-0">
               <Palette className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <span className="font-bold text-lg text-white tracking-tight">ग्राफ़िक्स स्टूडियो</span>
-                <span className="text-xs bg-red-600/30 text-red-400 font-semibold px-2 py-0.5 rounded-full border border-red-500/40">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold text-base sm:text-lg text-white tracking-tight">ग्राफ़िक्स स्टूडियो</span>
+                <span className="text-[10px] sm:text-xs bg-red-600/30 text-red-400 font-semibold px-2 py-0.5 rounded-full border border-red-500/40 shrink-0">
                   NEWSROOM PRO
                 </span>
               </div>
-              <p className="text-xs text-slate-400">सोशल मीडिया व ब्रेकिंग न्यूज़ विजुअल डिज़ाइनर</p>
+              <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5">सोशल मीडिया व ब्रेकिंग न्यूज़ विजुअल डिज़ाइनर</p>
             </div>
-          </div>
-
-          {/* Tab Navigation Navigation */}
-          <div className="flex items-center bg-slate-800/80 p-1 rounded-xl border border-slate-700/60 overflow-x-auto">
-            <button
-              onClick={() => setActiveTab('dashboard')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition-all ${
-                activeTab === 'dashboard'
-                  ? 'bg-red-600 text-white shadow'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
-              }`}
-            >
-              <Layout className="w-3.5 h-3.5" />
-              <span>डैशबोर्ड</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('editor')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition-all ${
-                activeTab === 'editor'
-                  ? 'bg-red-600 text-white shadow'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
-              }`}
-            >
-              <Palette className="w-3.5 h-3.5" />
-              <span>डिज़ाइनर</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('news-to-graphic')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition-all ${
-                activeTab === 'news-to-graphic'
-                  ? 'bg-red-600 text-white shadow'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>न्यूज़ टू ग्राफ़िक</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('templates')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition-all ${
-                activeTab === 'templates'
-                  ? 'bg-red-600 text-white shadow'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
-              }`}
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              <span>टेम्पलेट्स</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('library')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition-all ${
-                activeTab === 'library'
-                  ? 'bg-red-600 text-white shadow'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
-              }`}
-            >
-              <FolderOpen className="w-3.5 h-3.5" />
-              <span>मेरी लाइब्रेरी ({graphicsList.length})</span>
-            </button>
           </div>
 
           {/* Quick Exit / Back Button */}
@@ -575,8 +517,18 @@ export const GraphicsStudioScreen: React.FC<GraphicsStudioScreenProps> = ({
         </div>
       )}
 
-      {/* Main Container Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4">
+      {/* Main Container Content: Vertical Step-by-Step Accordion Tabs (1 to 5) */}
+      <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 space-y-2.5">
+        <StepAccordionHeader
+          stepNumber={1}
+          label="डैशबोर्ड"
+          subtitle="स्टूडियो सारांश व हालिया डिज़ाइन्स"
+          icon={Layout}
+          variant="dark"
+          accent="red"
+          isActive={activeTab === 'dashboard'}
+          onToggle={() => setActiveTab(activeTab === 'dashboard' ? null : 'dashboard')}
+        />
         {/* ======================================================== */}
         {/* TAB 1: STUDIO DASHBOARD */}
         {/* ======================================================== */}
@@ -747,6 +699,16 @@ export const GraphicsStudioScreen: React.FC<GraphicsStudioScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={2}
+          label="डिज़ाइनर"
+          subtitle="कैनवास, टेक्स्ट व ब्रांडिंग एडिटर"
+          icon={Palette}
+          variant="dark"
+          accent="red"
+          isActive={activeTab === 'editor'}
+          onToggle={() => setActiveTab(activeTab === 'editor' ? null : 'editor')}
+        />
         {/* ======================================================== */}
         {/* TAB 2: MANUAL GRAPHIC DESIGNER (WYSIWYG CANVAS + CONTROLS) */}
         {/* ======================================================== */}
@@ -1044,6 +1006,16 @@ export const GraphicsStudioScreen: React.FC<GraphicsStudioScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={3}
+          label="न्यूज़ टू ग्राफ़िक"
+          subtitle="खबर से 1-क्लिक सोशल मीडिया पोस्टर"
+          icon={Sparkles}
+          variant="dark"
+          accent="red"
+          isActive={activeTab === 'news-to-graphic'}
+          onToggle={() => setActiveTab(activeTab === 'news-to-graphic' ? null : 'news-to-graphic')}
+        />
         {/* ======================================================== */}
         {/* TAB 3: NEWS TO GRAPHIC ENGINE */}
         {/* ======================================================== */}
@@ -1121,6 +1093,16 @@ export const GraphicsStudioScreen: React.FC<GraphicsStudioScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={4}
+          label="टेम्पलेट्स"
+          subtitle="मास्टर न्यूज़ टेम्पलेट लाइब्रेरी"
+          icon={Sliders}
+          variant="dark"
+          accent="red"
+          isActive={activeTab === 'templates'}
+          onToggle={() => setActiveTab(activeTab === 'templates' ? null : 'templates')}
+        />
         {/* ======================================================== */}
         {/* TAB 4: MASTER TEMPLATE LIBRARY */}
         {/* ======================================================== */}
@@ -1230,6 +1212,17 @@ export const GraphicsStudioScreen: React.FC<GraphicsStudioScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={5}
+          label="मेरी लाइब्रेरी"
+          subtitle="सहेजे गए ग्राफ़िक्स व आर्काइव"
+          icon={FolderOpen}
+          badge={graphicsList.length}
+          variant="dark"
+          accent="red"
+          isActive={activeTab === 'library'}
+          onToggle={() => setActiveTab(activeTab === 'library' ? null : 'library')}
+        />
         {/* ======================================================== */}
         {/* TAB 5: MY GRAPHICS ARCHIVE / LIBRARY */}
         {/* ======================================================== */}

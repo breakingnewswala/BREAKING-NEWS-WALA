@@ -11,6 +11,7 @@ import {
   ChevronUp,
   ChevronDown,
   Building2,
+  Plus,
 } from 'lucide-react';
 import { ArticleItem } from '../../types';
 import { isKhabaridasDomain } from '../../utils/domainConfig';
@@ -23,6 +24,8 @@ interface TazaFeedScreenProps {
   onEarnCoins?: (amount: number) => void;
   onArticleClick?: (articleId: string) => void;
   onOpenEpaper?: () => void;
+  canCreateNews?: boolean;
+  onOpenQuickNews?: () => void;
 }
 
 const TAZA_CATEGORIES = [
@@ -43,6 +46,8 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
   onShareArticle,
   onEarnCoins,
   onArticleClick,
+  canCreateNews = false,
+  onOpenQuickNews,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [activeIndex, setActiveIndex] = useState<number>(0);
@@ -364,6 +369,18 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
           </div>
         )}
       </div>
+      {/* Floating Circular + Action Button for Quick News (Master Admin & Admin only) */}
+      {canCreateNews && onOpenQuickNews && (
+        <button
+          type="button"
+          onClick={onOpenQuickNews}
+          aria-label="त्वरित नई खबर जोड़ें"
+          title="त्वरित नई खबर जोड़ें"
+          className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-30 w-14 h-14 rounded-full bg-[#ED1727] hover:bg-red-700 active:scale-95 text-white shadow-xl ring-4 ring-white/80 flex items-center justify-center transition-all cursor-pointer"
+        >
+          <Plus className="w-7 h-7 stroke-[2.75]" />
+        </button>
+      )}
     </div>
   );
 };

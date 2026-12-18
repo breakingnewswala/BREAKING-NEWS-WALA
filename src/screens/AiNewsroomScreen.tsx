@@ -69,6 +69,7 @@ import {
   AiUsageRecord
 } from '../types';
 import { apiClient } from '../services/apiClient';
+import { StepAccordionHeader } from '../components/common/VerticalStepTabs';
 
 export interface AiNewsroomScreenProps {
   currentUser?: { id: string; name?: string; fullName?: string; role?: string; roles?: string[] };
@@ -103,7 +104,7 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
   onPublishArticle,
   onAddToReviewQueue,
 }) => {
-  const [activeTab, setActiveTab] = useState<AiTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<AiTab | null>('dashboard');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<string | null>(null);
@@ -724,7 +725,7 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
   }, [districts]);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 pb-16">
+    <div className="min-h-screen bg-slate-50 text-slate-800 pb-28 md:pb-16 rounded-2xl overflow-hidden">
       {/* Toast Messages */}
       {successToast && (
         <div className="fixed top-4 right-4 z-50 flex items-center gap-2 bg-emerald-600 text-white px-4 py-3 rounded-lg shadow-xl text-sm font-medium animate-in fade-in slide-in-from-top-2">
@@ -740,88 +741,63 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
       )}
 
       {/* Top Banner / Masthead */}
-      <div className="bg-slate-900 text-white border-b border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-600 flex items-center justify-center text-white shadow-lg">
-                <Bot className="w-7 h-7" />
+      <div className="bg-slate-900 text-white border-b border-slate-800 rounded-2xl">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-600 flex items-center justify-center text-white shadow-lg shrink-0">
+                <Bot className="w-6 h-6 sm:w-7 sm:h-7" />
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-bold tracking-tight text-white font-serif">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-white font-serif leading-snug">
                     AI न्यूज़ रूम व ऑटोमेशन स्टूडियो
                   </h1>
-                  <span className="bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs px-2 py-0.5 rounded font-mono">
+                  <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] sm:text-xs px-2 py-0.5 rounded font-mono shrink-0">
                     {providersInfo.activeProvider.toUpperCase()} AI
                   </span>
                 </div>
-                <p className="text-slate-400 text-sm mt-0.5">
+                <p className="text-slate-300 text-xs sm:text-sm mt-1 leading-relaxed">
                   मध्य प्रदेश हाइपरलोकल पत्रकारिता: शोध, आलेखन, तथ्य-परीक्षण व एसईओ ऑटोमेशन
                 </p>
               </div>
             </div>
 
             {/* Quota Badge */}
-            <div className="flex items-center gap-4 bg-slate-800/80 border border-slate-700/60 rounded-xl px-4 py-2.5">
-              <div className="text-right">
-                <div className="text-xs text-slate-400 font-medium">दैनिक AI कोटा (Daily Quota)</div>
-                <div className="text-sm font-bold text-amber-400">
+            <div className="flex items-center justify-between sm:justify-end gap-3 bg-slate-800/80 border border-slate-700/60 rounded-xl px-3.5 py-2.5 shrink-0">
+              <div className="text-left sm:text-right">
+                <div className="text-[11px] sm:text-xs text-slate-300 font-medium">दैनिक AI कोटा (Daily Quota)</div>
+                <div className="text-sm font-black text-amber-400">
                   {usageStats.remainingCallsToday} / {usageStats.dailyQuota} शेष
                 </div>
               </div>
-              <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center text-amber-400">
-                <Sparkles className="w-5 h-5" />
+              <div className="w-9 h-9 rounded-full bg-slate-700 flex items-center justify-center text-amber-400 shrink-0">
+                <Sparkles className="w-4.5 h-4.5" />
               </div>
             </div>
           </div>
 
           {/* Mandatory Human Approval Policy Bar */}
-          <div className="mt-4 bg-amber-950/40 border border-amber-600/40 rounded-lg p-2.5 flex items-center gap-2.5 text-xs text-amber-200/90">
-            <ShieldAlert className="w-4 h-4 text-amber-400 flex-shrink-0" />
+          <div className="mt-3.5 bg-amber-950/40 border border-amber-600/40 rounded-xl p-2.5 flex items-start gap-2 text-[11px] sm:text-xs text-amber-100 leading-relaxed">
+            <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <span>
               <strong>मानव संपादकीय सिद्धांत (Human-in-the-Loop):</strong> AI केवल सहायक ड्राफ्ट तैयार करता है। कोई भी सामग्री सीधे प्रकाशित नहीं होती। संपादक समीक्षा व अनुमोदन अनिवार्य है।
             </span>
           </div>
-
-          {/* Navigation Tabs Bar */}
-          <div className="mt-6 flex gap-1 overflow-x-auto pb-1 scrollbar-none border-b border-slate-800">
-            {[
-              { id: 'dashboard', label: 'डैशबोर्ड', icon: BarChart3 },
-              { id: 'writer', label: 'न्यूज़ राइटर', icon: FileText },
-              { id: 'headlines', label: 'हेडलाइन 5-स्तरीय', icon: Heading },
-              { id: 'summarizer', label: 'सार व पुनर्लेखन', icon: AlignLeft },
-              { id: 'factcheck', label: 'तथ्य-परीक्षण', icon: CheckCircle },
-              { id: 'research', label: 'खोजी अनुसंधान', icon: Search },
-              { id: 'social', label: 'सोशल मीडिया', icon: Share2 },
-              { id: 'seo', label: 'एसईओ ऑप्टिमाइज़र', icon: Globe },
-              { id: 'history', label: 'कंटेंट इतिहास', icon: History },
-              { id: 'prompts', label: 'प्रॉम्ट लाइब्रेरी', icon: BookOpen },
-              { id: 'usage', label: 'उपयोग व कोटा', icon: Sliders },
-            ].map(tab => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id as AiTab)}
-                  className={`flex items-center gap-2 px-3.5 py-2.5 rounded-t-lg text-xs md:text-sm font-medium whitespace-nowrap transition-colors border-b-2 ${
-                    isActive
-                      ? 'bg-slate-800 text-amber-400 border-amber-400 shadow-sm'
-                      : 'text-slate-400 border-transparent hover:text-slate-200 hover:bg-slate-800/50'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
         </div>
       </div>
 
-      {/* Main Content Area */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      {/* Main Content Area: Vertical Step-by-Step Accordion Tabs (1 to 11) */}
+      <main className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 pt-4 space-y-2.5">
+        <StepAccordionHeader
+          stepNumber={1}
+          label="डैशबोर्ड"
+          subtitle="आज के AI कॉल्स, कोटा व त्वरित कार्ड्स"
+          icon={BarChart3}
+          accent="amber"
+          isActive={activeTab === 'dashboard'}
+          onToggle={() => setActiveTab(activeTab === 'dashboard' ? null : 'dashboard')}
+        />
         {/* TAB 1: DASHBOARD OVERVIEW */}
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
@@ -885,67 +861,78 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={2}
+          label="न्यूज़ राइटर"
+          subtitle="वेब URL, रॉ स्क्रिप्ट या मानक तथ्य से आलेख"
+          icon={FileText}
+          accent="amber"
+          isActive={activeTab === 'writer'}
+          onToggle={() => setActiveTab(activeTab === 'writer' ? null : 'writer')}
+        />
         {/* TAB 2: AI NEWS WRITER */}
         {activeTab === 'writer' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Input Form */}
-            <div className="lg:col-span-5 bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+            <div className="lg:col-span-5 bg-white p-4 sm:p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
               <div className="border-b border-slate-100 pb-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                    <FileText className="w-5 h-5 text-amber-600" />
-                    <span>समाचार आलेख तैयार करें (News Writer)</span>
-                  </h2>
+                <div className="flex items-start gap-2">
+                  <FileText className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
+                      समाचार आलेख तैयार करें (News Writer)
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                      वेब URL, रॉ नोट्स या फील्ड वॉइस रिपोर्ट से देवनागरी में पत्रकारिता ड्राफ्ट बनाएं
+                    </p>
+                  </div>
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  वेब URL, रॉ नोट्स या फील्ड वॉइस रिपोर्ट से देवनागरी में पत्रकारिता ड्राफ्ट बनाएं
-                </p>
               </div>
 
-              {/* Input Mode Selector Pills */}
-              <div className="flex items-center p-1 bg-slate-100 rounded-xl gap-1 text-xs font-bold">
+              {/* Input Mode Selector Pills (Stacked on mobile so zero awkward wrapping) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 p-1 bg-slate-100 rounded-xl gap-1.5 text-xs font-bold">
                 <button
                   type="button"
                   onClick={() => setWriterInputMode('url')}
-                  className={`flex-1 py-2 px-2.5 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  className={`py-2.5 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     writerInputMode === 'url'
                       ? 'bg-white text-red-600 shadow-xs ring-1 ring-slate-200'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <Link2 className="w-3.5 h-3.5" />
+                  <Link2 className="w-3.5 h-3.5 shrink-0" />
                   <span>वेब URL से</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setWriterInputMode('raw_script')}
-                  className={`flex-1 py-2 px-2.5 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  className={`py-2.5 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     writerInputMode === 'raw_script'
                       ? 'bg-white text-indigo-700 shadow-xs ring-1 ring-slate-200'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <FileCode className="w-3.5 h-3.5" />
+                  <FileCode className="w-3.5 h-3.5 shrink-0" />
                   <span>रॉ स्क्रिप्ट / वॉइस</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setWriterInputMode('facts')}
-                  className={`flex-1 py-2 px-2.5 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  className={`py-2.5 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     writerInputMode === 'facts'
                       ? 'bg-white text-amber-600 shadow-xs ring-1 ring-slate-200'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <FileText className="w-3.5 h-3.5" />
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
                   <span>मानक तथ्य</span>
                 </button>
               </div>
 
-              {/* Shared Editorial Parameters: Format, District & Category */}
-              <div className="grid grid-cols-2 gap-3">
+              {/* Shared Editorial Parameters: Format & District (No truncation on mobile) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">समाचार प्रारूप (Format)</label>
                   <select
@@ -1236,6 +1223,14 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={3}
+          label="हेडलाइन 5-स्तरीय"
+          icon={Heading}
+          accent="amber"
+          isActive={activeTab === 'headlines'}
+          onToggle={() => setActiveTab(activeTab === 'headlines' ? null : 'headlines')}
+        />
         {/* TAB 3: 5-TIER HEADLINE GENERATOR */}
         {activeTab === 'headlines' && (
           <div className="space-y-6">
@@ -1335,6 +1330,14 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={4}
+          label="सार व पुनर्लेखन"
+          icon={AlignLeft}
+          accent="amber"
+          isActive={activeTab === 'summarizer'}
+          onToggle={() => setActiveTab(activeTab === 'summarizer' ? null : 'summarizer')}
+        />
         {/* TAB 4: SUMMARIZER & REWRITER */}
         {activeTab === 'summarizer' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -1481,6 +1484,14 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={5}
+          label="तथ्य-परीक्षण"
+          icon={CheckCircle}
+          accent="amber"
+          isActive={activeTab === 'factcheck'}
+          onToggle={() => setActiveTab(activeTab === 'factcheck' ? null : 'factcheck')}
+        />
         {/* TAB 5: FACT CHECKING ASSISTANT */}
         {activeTab === 'factcheck' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -1611,6 +1622,14 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={6}
+          label="खोजी अनुसंधान"
+          icon={Search}
+          accent="amber"
+          isActive={activeTab === 'research'}
+          onToggle={() => setActiveTab(activeTab === 'research' ? null : 'research')}
+        />
         {/* TAB 6: RESEARCH ASSISTANT */}
         {activeTab === 'research' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -1728,6 +1747,14 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={7}
+          label="सोशल मीडिया"
+          icon={Share2}
+          accent="amber"
+          isActive={activeTab === 'social'}
+          onToggle={() => setActiveTab(activeTab === 'social' ? null : 'social')}
+        />
         {/* TAB 7: SOCIAL MEDIA GENERATOR */}
         {activeTab === 'social' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -1844,6 +1871,14 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={8}
+          label="एसईओ ऑप्टिमाइज़र"
+          icon={Globe}
+          accent="amber"
+          isActive={activeTab === 'seo'}
+          onToggle={() => setActiveTab(activeTab === 'seo' ? null : 'seo')}
+        />
         {/* TAB 8: SEO ASSISTANT */}
         {activeTab === 'seo' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -1957,6 +1992,14 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={9}
+          label="कंटेंट इतिहास"
+          icon={History}
+          accent="amber"
+          isActive={activeTab === 'history'}
+          onToggle={() => setActiveTab(activeTab === 'history' ? null : 'history')}
+        />
         {/* TAB 9: CONTENT HISTORY */}
         {activeTab === 'history' && (
           <div className="space-y-4">
@@ -2038,6 +2081,14 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={10}
+          label="प्रॉम्ट लाइब्रेरी"
+          icon={BookOpen}
+          accent="amber"
+          isActive={activeTab === 'prompts'}
+          onToggle={() => setActiveTab(activeTab === 'prompts' ? null : 'prompts')}
+        />
         {/* TAB 10: PROMPT LIBRARY */}
         {activeTab === 'prompts' && (
           <div className="space-y-4">
@@ -2087,6 +2138,14 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
           </div>
         )}
 
+        <StepAccordionHeader
+          stepNumber={11}
+          label="उपयोग व कोटा"
+          icon={Sliders}
+          accent="amber"
+          isActive={activeTab === 'usage'}
+          onToggle={() => setActiveTab(activeTab === 'usage' ? null : 'usage')}
+        />
         {/* TAB 11: USAGE & QUOTAS */}
         {activeTab === 'usage' && (
           <div className="space-y-6">

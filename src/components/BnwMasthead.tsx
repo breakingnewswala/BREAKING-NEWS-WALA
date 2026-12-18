@@ -133,17 +133,17 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
             </div>
           </div>
 
-          <div className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 bg-red-50 border border-red-200 rounded-full shrink-0 whitespace-nowrap">
+          <div className="hidden lg:flex items-center gap-1.5 px-2 py-0.5 bg-red-50 border border-red-200 rounded-full shrink-0 whitespace-nowrap">
             <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
             <span className="text-[10px] font-black tracking-wider text-red-600">LIVE</span>
           </div>
         </div>
 
-        {/* Center Desktop Web Navigation Links: Clean, Limited & Single-Line */}
-        <nav className="hidden lg:flex items-center gap-1.5 text-xs font-bold whitespace-nowrap">
+        {/* Center Web & Tablet Navigation Links: Clean, Limited & Single-Line */}
+        <nav className="hidden md:flex items-center gap-1 lg:gap-1.5 text-xs font-bold whitespace-nowrap">
           <button
             onClick={() => onTabChange('home')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+            className={`px-2 lg:px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === 'home'
                 ? 'bg-red-50 text-[#ED1727]'
                 : 'text-slate-700 hover:bg-slate-100'
@@ -155,7 +155,7 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
 
           <button
             onClick={() => onTabChange('taza')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-2 lg:px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === 'taza'
                 ? 'bg-red-50 text-[#ED1727]'
                 : 'text-slate-700 hover:bg-slate-100'
@@ -167,7 +167,7 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
 
           <button
             onClick={() => onTabChange('video-feed')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-2 lg:px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === 'video-feed'
                 ? 'bg-red-50 text-[#ED1727]'
                 : 'text-slate-700 hover:bg-slate-100'
@@ -179,7 +179,7 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
 
           <button
             onClick={() => onTabChange('epaper')}
-            className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-2 lg:px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === 'epaper'
                 ? 'bg-red-50 text-[#ED1727]'
                 : 'text-slate-700 hover:bg-slate-100'
@@ -239,7 +239,7 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
             onClick={onProfileClick}
             aria-label="प्रोफ़ाइल / खाता"
             title={userDisplayName ? `${userDisplayName} — प्रोफ़ाइल खोलें` : 'प्रोफ़ाइल खोलें'}
-            className={`hidden lg:flex items-center gap-1.5 p-1.5 rounded-full transition-colors cursor-pointer ${
+            className={`hidden md:flex items-center gap-1.5 p-1.5 rounded-full transition-colors cursor-pointer ${
               activeTab === 'profile' || activeTab === 'admin'
                 ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-400'
                 : 'text-slate-700 hover:text-red-600 hover:bg-slate-100'

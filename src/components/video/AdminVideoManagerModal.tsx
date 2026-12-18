@@ -1,15 +1,13 @@
 import React, { useState } from 'react';
 import {
   X,
-  Plus,
   Trash2,
   Video,
   CheckCircle2,
   AlertCircle,
   ExternalLink,
-  Film,
-  Sparkles,
-  Eye,
+  Plus,
+  ListVideo,
 } from 'lucide-react';
 import { VideoPost } from '../../types';
 import { parseVideoUrl } from './videoEmbedHelper';
@@ -42,6 +40,7 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
   const [thumbnailUrl, setThumbnailUrl] = useState<string>('');
   const [displayOrder, setDisplayOrder] = useState<number>(1);
   const [status, setStatus] = useState<'PUBLISHED' | 'DRAFT'>('PUBLISHED');
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [validationResult, setValidationResult] = useState<{
     tested: boolean;
@@ -54,6 +53,7 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
   if (!isOpen) return null;
 
   const handleValidateUrl = () => {
+    setFormError(null);
     const parsed = parseVideoUrl(urlInput);
     if (parsed.isValid && ['FACEBOOK', 'INSTAGRAM', 'YOUTUBE'].includes(parsed.platform)) {
       setPlatform(parsed.platform as 'FACEBOOK' | 'INSTAGRAM' | 'YOUTUBE');
@@ -74,6 +74,7 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     const parsed = parseVideoUrl(urlInput);
     if (!parsed.isValid) {
       setValidationResult({
@@ -87,7 +88,7 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
     }
 
     if (!title.trim()) {
-      alert('कृपया वीडियो का शीर्षक (Title) दर्ज करें।');
+      setFormError('कृपया वीडियो का शीर्षक (Title) दर्ज करें।');
       return;
     }
 
@@ -103,7 +104,7 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
       category: category.trim(),
       districtId: district ? `dist-${district.toLowerCase()}` : undefined,
       displayOrder: Number(displayOrder) || 1,
-      status: status,
+      status,
       createdAt: new Date().toISOString(),
       publishedAt: status === 'PUBLISHED' ? new Date().toISOString() : undefined,
       authorName: 'एडमिन डेस्क',
@@ -117,356 +118,420 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
     setTitle('');
     setCaption('');
     setThumbnailUrl('');
+    setFormError(null);
     setValidationResult(null);
     setActiveTab('LIST');
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-700 w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
-        {/* Header */}
-        <div className="bg-slate-950 px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 bg-red-600 rounded-lg text-white">
+    <div
+      className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="video-manager-modal-title"
+    >
+      <div className="bg-slate-900 border border-slate-700 w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88dvh]">
+        {/* Sticky Header */}
+        <div className="shrink-0 bg-slate-950 px-4 py-3.5 border-b border-slate-800 flex items-start sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+            <div className="p-2 bg-red-600 rounded-xl text-white shrink-0">
               <Video className="w-4 h-4" />
             </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-white font-news-hero">
-                वीडियो URL प्रबंधन (Video Management)
+            <div className="min-w-0 flex-1">
+              <h2
+                id="video-manager-modal-title"
+                className="text-sm sm:text-base font-black text-white leading-snug"
+              >
+                वीडियो URL प्रबंधन
               </h2>
-              <p className="text-[11px] text-slate-400">
-                Facebook, Instagram एवं YouTube वीडियो लिंक और कार्ड अनुपात (4:5, 16:9, 9:16) जोड़ें
+              <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                Facebook, Instagram एवं YouTube लिंक और कार्ड अनुपात (4:5, 16:9, 9:16) जोड़ें
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            aria-label="बंद करें"
+            className="p-2 rounded-full bg-slate-800/80 text-slate-300 hover:text-white hover:bg-slate-700 transition-colors shrink-0 cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Tab Switcher */}
-        <div className="flex border-b border-slate-800 bg-slate-900/50 px-5 pt-2">
+        {/* Vertical / Clean Numbered Step Tabs (Mobile-Friendly, Zero Truncation) */}
+        <div className="shrink-0 bg-slate-950/70 px-4 py-2.5 border-b border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button
+            type="button"
             onClick={() => setActiveTab('NEW')}
-            className={`pb-2 px-3 text-xs font-bold transition-all border-b-2 cursor-pointer ${
+            className={`px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-2 transition-all cursor-pointer ${
               activeTab === 'NEW'
-                ? 'border-red-500 text-red-400'
-                : 'border-transparent text-slate-400 hover:text-white'
+                ? 'bg-red-600/20 border-red-500 text-red-200'
+                : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
             }`}
           >
-            + नया वीडियो लिंक जोड़ें
+            <span className="flex items-center gap-2">
+              <span
+                className={`w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 ${
+                  activeTab === 'NEW' ? 'bg-red-600 text-white' : 'bg-slate-800 text-slate-300'
+                }`}
+              >
+                1
+              </span>
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>नया वीडियो लिंक जोड़ें</span>
+            </span>
           </button>
+
           <button
+            type="button"
             onClick={() => setActiveTab('LIST')}
-            className={`pb-2 px-3 text-xs font-bold transition-all border-b-2 cursor-pointer ${
+            className={`px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-2 transition-all cursor-pointer ${
               activeTab === 'LIST'
-                ? 'border-red-500 text-red-400'
-                : 'border-transparent text-slate-400 hover:text-white'
+                ? 'bg-red-600/20 border-red-500 text-red-200'
+                : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
             }`}
           >
-            सक्रिय वीडियो सूची ({videoPosts.length})
+            <span className="flex items-center gap-2">
+              <span
+                className={`w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 ${
+                  activeTab === 'LIST' ? 'bg-red-600 text-white' : 'bg-slate-800 text-slate-300'
+                }`}
+              >
+                2
+              </span>
+              <ListVideo className="w-3.5 h-3.5 shrink-0" />
+              <span>सक्रिय वीडियो सूची</span>
+            </span>
+            <span className="px-1.5 py-0.5 rounded-full bg-slate-800 text-[10px] text-slate-200 font-black">
+              {videoPosts.length}
+            </span>
           </button>
         </div>
 
-        {/* Body Content */}
-        <div className="p-5 max-h-[75vh] overflow-y-auto">
-          {activeTab === 'NEW' ? (
-            <form onSubmit={handleSave} className="space-y-4">
-              {/* 1. URL Input & Test Button */}
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                  Facebook / Instagram / YouTube वीडियो लिंक (URL) *
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    required
-                    placeholder="https://www.youtube.com/..., https://www.facebook.com/... अथवा https://www.instagram.com/reel/..."
-                    value={urlInput}
-                    onChange={(e) => {
-                      const nextUrl = e.target.value;
-                      setUrlInput(nextUrl);
-                      setValidationResult(null);
-                      const lower = nextUrl.toLowerCase();
-                      if (lower.includes('facebook.com') || lower.includes('fb.watch')) {
-                        setPlatform('FACEBOOK');
-                      } else if (lower.includes('instagram.com') || lower.includes('instagr.am')) {
-                        setPlatform('INSTAGRAM');
-                      } else if (lower.includes('youtube.com') || lower.includes('youtu.be')) {
-                        setPlatform('YOUTUBE');
-                      }
-                    }}
-                    className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-hidden focus:border-red-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleValidateUrl}
-                    className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-lg transition-colors shrink-0 cursor-pointer"
-                  >
-                    सत्यापित करें
-                  </button>
-                </div>
-
-                {/* Validation Feedback */}
-                {validationResult?.tested && (
-                  <div
-                    className={`mt-2 p-2 rounded-lg text-xs flex items-center gap-2 ${
-                      validationResult.isValid
-                        ? 'bg-emerald-950/60 border border-emerald-800 text-emerald-300'
-                        : 'bg-red-950/60 border border-red-800 text-red-300'
-                    }`}
-                  >
-                    {validationResult.isValid ? (
-                      <>
-                        <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                        <span>
-                          वैध {validationResult.platform} वीडियो लिंक पहचाना गया।
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
-                        <span>{validationResult.errorMessage}</span>
-                      </>
-                    )}
+        {/* Scrollable Form / List Body */}
+        <form
+          id="admin-video-manager-form"
+          onSubmit={handleSave}
+          className="flex-1 min-h-0 flex flex-col overflow-hidden"
+        >
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
+            {activeTab === 'NEW' ? (
+              <>
+                {formError && (
+                  <div className="p-2.5 rounded-xl bg-red-950/70 border border-red-700 text-red-200 text-xs font-bold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                    <span>{formError}</span>
                   </div>
                 )}
-              </div>
 
-              {/* 1b. Platform Category & Card Aspect Ratio */}
-              <div className="grid grid-cols-2 gap-3">
+                {/* 1. URL Input & Verify Button (Stacks cleanly on narrow phones) */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
-                    वीडियो प्लेटफॉर्म चुनें (Platform) *
+                  <label className="block text-xs font-bold text-slate-200 mb-1.5 leading-snug">
+                    Facebook / Instagram / YouTube वीडियो लिंक (URL) <span className="text-red-400">*</span>
                   </label>
-                  <select
-                    value={platform}
-                    onChange={(e) => setPlatform(e.target.value as 'FACEBOOK' | 'INSTAGRAM' | 'YOUTUBE')}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-hidden focus:border-red-500"
-                  >
-                    <option value="YOUTUBE">YouTube (यूट्यूब वीडियो / शॉर्ट्स)</option>
-                    <option value="INSTAGRAM">Instagram (इंस्टाग्राम रील्स / पोस्ट)</option>
-                    <option value="FACEBOOK">Facebook (फेसबुक वीडियो / रील्स)</option>
-                  </select>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="url"
+                      required
+                      placeholder="https://youtube.com/... या instagram.com/reel/..."
+                      value={urlInput}
+                      onChange={(e) => {
+                        const nextUrl = e.target.value;
+                        setUrlInput(nextUrl);
+                        setValidationResult(null);
+                        const lower = nextUrl.toLowerCase();
+                        if (lower.includes('facebook.com') || lower.includes('fb.watch')) {
+                          setPlatform('FACEBOOK');
+                        } else if (lower.includes('instagram.com') || lower.includes('instagr.am')) {
+                          setPlatform('INSTAGRAM');
+                        } else if (lower.includes('youtube.com') || lower.includes('youtu.be')) {
+                          setPlatform('YOUTUBE');
+                        }
+                      }}
+                      className="w-full sm:flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-red-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleValidateUrl}
+                      className="w-full sm:w-auto px-4 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs font-extrabold rounded-xl transition-colors shrink-0 cursor-pointer"
+                    >
+                      लिंक सत्यापित करें
+                    </button>
+                  </div>
+
+                  {validationResult?.tested && (
+                    <div
+                      className={`mt-2 p-2.5 rounded-xl text-xs flex items-start gap-2 ${
+                        validationResult.isValid
+                          ? 'bg-emerald-950/60 border border-emerald-700 text-emerald-300'
+                          : 'bg-red-950/60 border border-red-700 text-red-300'
+                      }`}
+                    >
+                      {validationResult.isValid ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                          <span>वैध {validationResult.platform} वीडियो लिंक पहचाना गया।</span>
+                        </>
+                      ) : (
+                        <>
+                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
+                          <span>{validationResult.errorMessage}</span>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
-                    कार्ड फ्रेम अनुपात (Aspect Ratio) *
-                  </label>
-                  <select
-                    value={aspectRatio}
-                    onChange={(e) => setAspectRatio(e.target.value as '4:5' | '16:9' | '9:16')}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-hidden focus:border-red-500"
-                  >
-                    <option value="9:16">9:16 (रील्स / शॉर्ट्स - वर्टिकल)</option>
-                    <option value="16:9">16:9 (वाइडस्क्रीन वीडियो - लैंडस्केप)</option>
-                    <option value="4:5">4:5 (पोर्ट्रेट सोशल कार्ड)</option>
-                  </select>
-                </div>
-              </div>
+                {/* 2. Platform & Aspect Ratio (Stacked on mobile so zero truncation) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                      प्लेटफ़ॉर्म चुनें (Platform) <span className="text-red-400">*</span>
+                    </label>
+                    <select
+                      value={platform}
+                      onChange={(e) => setPlatform(e.target.value as 'FACEBOOK' | 'INSTAGRAM' | 'YOUTUBE')}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs font-medium text-white focus:outline-none focus:border-red-500"
+                    >
+                      <option value="YOUTUBE">YouTube (वीडियो / शॉर्ट्स)</option>
+                      <option value="INSTAGRAM">Instagram (रील्स / पोस्ट)</option>
+                      <option value="FACEBOOK">Facebook (वीडियो / रील्स)</option>
+                    </select>
+                  </div>
 
-              {/* 2. Video Title */}
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
-                  वीडियो शीर्षक (Title / Headline) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="उदा. भोपाल मेट्रो द्वितीय चरण ट्रायल रन की एक्सक्लूसिव कवरेज"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-hidden focus:border-red-500"
-                />
-              </div>
-
-              {/* 3. Caption / Description */}
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
-                  विवरण / कैप्शन (Optional Caption)
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="समाचार का संक्षिप्त विवरण दर्ज करें..."
-                  value={caption}
-                  onChange={(e) => setCaption(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-hidden focus:border-red-500"
-                />
-              </div>
-
-              {/* 4. Category & District */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
-                    श्रेणी (Category)
-                  </label>
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-hidden focus:border-red-500"
-                  >
-                    <option value="मध्य प्रदेश">मध्य प्रदेश</option>
-                    <option value="राजनीति">राजनीति</option>
-                    <option value="अपराध">अपराध</option>
-                    <option value="व्यापार">व्यापार</option>
-                    <option value="खेल">खेल</option>
-                    <option value="पर्यटन">पर्यटन</option>
-                    <option value="धर्म-संस्कृति">धर्म-संस्कृति</option>
-                  </select>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                      कार्ड अनुपात (Aspect Ratio) <span className="text-red-400">*</span>
+                    </label>
+                    <select
+                      value={aspectRatio}
+                      onChange={(e) => setAspectRatio(e.target.value as '4:5' | '16:9' | '9:16')}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs font-medium text-white focus:outline-none focus:border-red-500"
+                    >
+                      <option value="9:16">9:16 (रील्स / शॉर्ट्स - वर्टिकल)</option>
+                      <option value="16:9">16:9 (वाइडस्क्रीन - लैंडस्केप)</option>
+                      <option value="4:5">4:5 (पोर्ट्रेट सोशल कार्ड)</option>
+                    </select>
+                  </div>
                 </div>
 
+                {/* 3. Video Title */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
-                    ज़िला (District)
+                  <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                    वीडियो शीर्षक (Title / Headline) <span className="text-red-400">*</span>
                   </label>
                   <input
                     type="text"
-                    placeholder="उदा. भोपाल / इंदौर"
-                    value={district}
-                    onChange={(e) => setDistrict(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-hidden focus:border-red-500"
+                    required
+                    placeholder="उदा. भोपाल मेट्रो द्वितीय चरण ट्रायल रन कवरेज"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-red-500"
                   />
                 </div>
-              </div>
 
-              {/* 5. Custom Thumbnail URL (Optional) */}
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
-                  कस्टम थंबनेल फोटो URL (वैकल्पिक)
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://... (यदि कवर फोटो उपलब्ध हो)"
-                  value={thumbnailUrl}
-                  onChange={(e) => setThumbnailUrl(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-hidden focus:border-red-500"
-                />
-              </div>
-
-              {/* 6. Display Order & Status */}
-              <div className="grid grid-cols-2 gap-3">
+                {/* 4. Caption / Description */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
-                    प्रदर्शन प्राथमिकता क्रम (Display Order)
+                  <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                    विवरण / कैप्शन (वैकल्पिक)
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="समाचार का संक्षिप्त विवरण दर्ज करें..."
+                    value={caption}
+                    onChange={(e) => setCaption(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-red-500 leading-relaxed"
+                  />
+                </div>
+
+                {/* 5. Category & District */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                      श्रेणी (Category)
+                    </label>
+                    <select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-red-500"
+                    >
+                      <option value="मध्य प्रदेश">मध्य प्रदेश</option>
+                      <option value="राजनीति">राजनीति</option>
+                      <option value="अपराध">अपराध</option>
+                      <option value="व्यापार">व्यापार</option>
+                      <option value="खेल">खेल</option>
+                      <option value="पर्यटन">पर्यटन</option>
+                      <option value="धर्म-संस्कृति">धर्म-संस्कृति</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                      ज़िला (District)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="उदा. भोपाल / इंदौर"
+                      value={district}
+                      onChange={(e) => setDistrict(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+                </div>
+
+                {/* 6. Custom Thumbnail URL + Live Preview */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                    कस्टम थंबनेल फोटो URL (वैकल्पिक)
                   </label>
                   <input
-                    type="number"
-                    min={1}
-                    max={999}
-                    value={displayOrder}
-                    onChange={(e) => setDisplayOrder(parseInt(e.target.value, 10) || 1)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-hidden focus:border-red-500"
+                    type="url"
+                    placeholder="https://... (यदि कवर फोटो उपलब्ध हो)"
+                    value={thumbnailUrl}
+                    onChange={(e) => setThumbnailUrl(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-red-500"
                   />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
-                    प्रकाशन स्थिति (Status)
-                  </label>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as 'PUBLISHED' | 'DRAFT')}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-hidden focus:border-red-500"
-                  >
-                    <option value="PUBLISHED">प्रकाशित (PUBLISHED)</option>
-                    <option value="DRAFT">ड्राफ्ट (DRAFT)</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Submit Button */}
-              <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                >
-                  रद्द करें
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold transition-colors shadow-md cursor-pointer"
-                >
-                  वीडियो लिंक सहेजें
-                </button>
-              </div>
-            </form>
-          ) : (
-            /* Tab 2: Existing Video Posts List */
-            <div className="space-y-3">
-              {videoPosts.length === 0 ? (
-                <p className="text-center text-xs text-slate-400 py-8">
-                  कोई वीडियो लिंक नहीं है। कृपया "नया वीडियो लिंक जोड़ें" टैब से जोड़ें।
-                </p>
-              ) : (
-                videoPosts.map((post) => (
-                  <div
-                    key={post.id}
-                    className="p-3 bg-slate-950 border border-slate-800 rounded-xl flex items-center justify-between gap-3"
-                  >
-                    <div className="truncate flex-1">
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <span className="text-[10px] font-black px-1.5 py-0.2 rounded bg-slate-800 text-slate-300">
-                          {post.platform}
-                        </span>
-                        <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 border border-indigo-800">
-                          {post.aspectRatio || '9:16'}
-                        </span>
-                        <span
-                          className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
-                            post.status === 'PUBLISHED'
-                              ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                              : 'bg-amber-950 text-amber-400 border border-amber-800'
-                          }`}
-                        >
-                          {post.status}
-                        </span>
-                        {post.category && (
-                          <span className="text-[10px] text-slate-400">
-                            • {post.category}
-                          </span>
-                        )}
-                      </div>
-                      <h4 className="text-xs font-bold text-white truncate">
-                        {post.title}
-                      </h4>
-                      <p className="text-[10px] text-slate-400 truncate">
-                        {post.url}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <a
-                        href={post.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs transition-colors"
-                        title="लिंक खोलें"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                      <button
-                        onClick={() => {
-                          if (confirm(`क्या आप "${post.title}" को हटाना चाहते हैं?`)) {
-                            onDeleteVideoPost(post.id);
-                          }
+                  {thumbnailUrl.trim() && (
+                    <div className="mt-2 rounded-xl overflow-hidden border border-slate-700 bg-slate-950 aspect-video max-h-36">
+                      <img
+                        src={thumbnailUrl}
+                        alt="थंबनेल प्रीव्यू"
+                        className="w-full h-full object-cover"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = 'none';
                         }}
-                        className="p-1.5 bg-red-950/60 hover:bg-red-900 border border-red-800/60 text-red-400 rounded-lg text-xs transition-colors cursor-pointer"
-                        title="हटाएं"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      />
                     </div>
+                  )}
+                </div>
+
+                {/* 7. Display Order & Status */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-2">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                      प्रदर्शन क्रम (Display Order)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={999}
+                      value={displayOrder}
+                      onChange={(e) => setDisplayOrder(parseInt(e.target.value, 10) || 1)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-red-500"
+                    />
                   </div>
-                ))
-              )}
-            </div>
-          )}
-        </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                      प्रकाशन स्थिति (Status)
+                    </label>
+                    <select
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value as 'PUBLISHED' | 'DRAFT')}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-red-500"
+                    >
+                      <option value="PUBLISHED">प्रकाशित (PUBLISHED)</option>
+                      <option value="DRAFT">ड्राफ्ट (DRAFT)</option>
+                    </select>
+                  </div>
+                </div>
+              </>
+            ) : (
+              /* Tab 2: Existing Video Posts List */
+              <div className="space-y-3 pb-2">
+                {videoPosts.length === 0 ? (
+                  <div className="text-center py-10 px-4 bg-slate-950/60 border border-slate-800 rounded-2xl space-y-2">
+                    <ListVideo className="w-10 h-10 text-slate-600 mx-auto" />
+                    <p className="text-xs font-bold text-slate-300">अभी कोई वीडियो लिंक नहीं जुड़ा है</p>
+                    <p className="text-[11px] text-slate-400">
+                      नया वीडियो जोड़ने के लिए ऊपर टैब 1 पर टच करें।
+                    </p>
+                  </div>
+                ) : (
+                  videoPosts.map((post) => (
+                    <div
+                      key={post.id}
+                      className="p-3 bg-slate-950 border border-slate-800 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded bg-slate-800 text-slate-200">
+                            {post.platform}
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800">
+                            {post.aspectRatio || '9:16'}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                              post.status === 'PUBLISHED'
+                                ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                                : 'bg-amber-950 text-amber-400 border border-amber-800'
+                            }`}
+                          >
+                            {post.status}
+                          </span>
+                          {post.category && (
+                            <span className="text-[10px] text-slate-400">• {post.category}</span>
+                          )}
+                        </div>
+                        <h4 className="text-xs font-bold text-white leading-snug break-words">
+                          {post.title}
+                        </h4>
+                        <p className="text-[10px] text-slate-400 truncate">{post.url}</p>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 shrink-0">
+                        <a
+                          href={post.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors"
+                          title="लिंक खोलें"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>खोलें</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (confirm(`क्या आप "${post.title}" को हटाना चाहते हैं?`)) {
+                              onDeleteVideoPost(post.id);
+                            }
+                          }}
+                          className="px-3 py-1.5 bg-red-950/70 hover:bg-red-900 border border-red-800/70 text-red-300 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                          title="हटाएं"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>हटाएं</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Sticky Footer (Always clear above Android navigation bar) */}
+          <div className="shrink-0 bg-slate-950 border-t border-slate-800 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+            >
+              {activeTab === 'NEW' ? 'रद्द करें' : 'बंद करें'}
+            </button>
+            {activeTab === 'NEW' && (
+              <button
+                type="submit"
+                className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-black transition-colors shadow-lg cursor-pointer"
+              >
+                वीडियो लिंक सहेजें
+              </button>
+            )}
+          </div>
+        </form>
       </div>
     </div>
   );

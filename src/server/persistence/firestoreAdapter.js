@@ -1524,9 +1524,23 @@ export class FirestoreAdapter {
     );
   }
 
-  async addAuditLog(entry) {
+  async addAuditLog(actorOrEntry, actorRole, actionType, description, req) {
     const auditMap = this._collections.get('auditLogs');
     const id = `aud-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    let entry;
+    if (actorOrEntry && typeof actorOrEntry === 'object') {
+      entry = { ...actorOrEntry };
+    } else {
+      const ip = req?.headers?.['x-forwarded-for'] || req?.socket?.remoteAddress || '127.0.0.1';
+      entry = {
+        actorName: actorOrEntry || 'सिस्टम',
+        actorRole: actorRole || 'SYSTEM',
+        actionType: actionType || 'SYSTEM_EVENT',
+        action: actionType || 'SYSTEM_EVENT',
+        description: description || '',
+        ipAddress: String(ip).split(',')[0].trim(),
+      };
+    }
     const logItem = {
       id,
       ...entry,

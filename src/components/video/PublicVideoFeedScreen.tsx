@@ -124,17 +124,7 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
             ))}
           </div>
 
-          {/* Authenticated Admin / Master Admin only */}
-          {canManageVideos && onOpenVideoManager && (
-            <button
-              onClick={onOpenVideoManager}
-              className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs rounded-lg flex items-center gap-1.5 transition-colors shadow-xs shrink-0 whitespace-nowrap cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[3]" />
-              <span className="hidden sm:inline">नया वीडियो लिंक जोड़ें</span>
-              <span className="sm:hidden">जोड़ें</span>
-            </button>
-          )}
+          {/* Filters occupy full width cleanly; circular + FAB is fixed bottom-right */}
         </div>
       </div>
 
@@ -335,6 +325,18 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {/* Floating Circular + Action Button (Master Admin & Admin only) */}
+      {canManageVideos && onOpenVideoManager && (
+        <button
+          type="button"
+          onClick={onOpenVideoManager}
+          aria-label="नया वीडियो जोड़ें"
+          title="नया वीडियो लिंक जोड़ें"
+          className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-30 w-14 h-14 rounded-full bg-[#ED1727] hover:bg-red-700 active:scale-95 text-white shadow-xl ring-4 ring-white/80 flex items-center justify-center transition-all cursor-pointer"
+        >
+          <Plus className="w-7 h-7 stroke-[2.75]" />
+        </button>
       )}
     </div>
   );

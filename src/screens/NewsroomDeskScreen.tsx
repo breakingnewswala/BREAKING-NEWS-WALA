@@ -1367,10 +1367,10 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
         </div>
       )}
 
-      {/* Multi-Queue Tabs & Source Channel Strip (Strictly Single-Line Scrollable) */}
+      {/* Multi-Queue Tabs & Source Channel Strip (Wraps cleanly on mobile — zero clipped tabs) */}
       <div className="bg-white border-b border-slate-200 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="flex items-center gap-1.5 py-2 overflow-x-auto no-scrollbar whitespace-nowrap text-xs font-bold">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 py-2 sm:overflow-x-auto no-scrollbar text-xs font-bold">
             {(
               [
                 { tab: 'ALL', label: 'समस्त खबरें' },
@@ -1412,7 +1412,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
           </div>
 
           {/* Source Origin Channel Separation Tabs + Live Category Breakdown Pills */}
-          <div className="flex items-center gap-1.5 py-2 border-t border-slate-100 overflow-x-auto no-scrollbar whitespace-nowrap text-[11px] font-bold">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 py-2 border-t border-slate-100 sm:overflow-x-auto no-scrollbar text-[11px] font-bold">
             <span className="text-slate-500 mr-1 shrink-0">स्रोत / चैनल:</span>
             {(
               [
@@ -1450,7 +1450,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
             })}
           </div>
 
-          <div className="flex items-center gap-1.5 py-1.5 border-t border-slate-100 overflow-x-auto no-scrollbar whitespace-nowrap text-[11px] font-bold">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 py-1.5 border-t border-slate-100 sm:overflow-x-auto no-scrollbar text-[11px] font-bold">
             <span className="text-slate-500 mr-1 shrink-0">श्रेणी अनुसार:</span>
             <button
               type="button"

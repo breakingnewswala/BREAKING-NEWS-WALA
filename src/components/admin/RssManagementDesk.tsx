@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { ArticleDetail, DistrictItem, CategoryItem, RssSourceItem, ImportedRssItemDto } from '../../types';
 import { apiClient } from '../../services/apiClient';
+import { StepAccordionHeader } from '../common/VerticalStepTabs';
 
 export interface RssFeedConfig {
   id: string;
@@ -173,6 +174,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
 
   // URL to RSS Converter & Quick Web Link state
   const [urlToolMode, setUrlToolMode] = useState<'quick_link' | 'rss_feed'>('quick_link');
+  const [activeRssToolStep, setActiveRssToolStep] = useState<'quick_link' | 'rss_feed' | 'spot_sync' | null>('quick_link');
   const [geminiActive, setGeminiActive] = useState<boolean | null>(null);
   const [quickLinkUrl, setQuickLinkUrl] = useState('');
   const [quickState, setQuickState] = useState('मध्य प्रदेश');
@@ -706,34 +708,32 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
   return (
     <div className="space-y-6">
       {/* Header & Overview Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white p-6 rounded-2xl shadow-md border border-slate-700">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="p-2 bg-red-600/30 border border-red-500/50 rounded-xl text-red-400">
-                <Rss className="w-5 h-5 text-red-500" />
-              </span>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xl font-black font-news-hero tracking-tight">
-                    आरएसएस प्रबंधन व त्वरित वेब लिंक डेस्क (RSS & Quick Link Desk)
-                  </h2>
-                  {geminiActive !== null && (
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
-                        geminiActive
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
-                          : 'bg-amber-500/20 text-amber-200 border-amber-400/50'
-                      }`}
-                    >
-                      {geminiActive ? '✨ Gemini / AI Pool न्यूज़ एडिटर सक्रिय' : '⚙️ स्मार्ट पार्सर (AI API Pool में Key जोड़ें)'}
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-slate-300 mt-0.5">
-                  स्थायी RSS फ़ीड सेट करें या बिना सेव किए किसी भी त्वरित वेब लिंक से सीधे खबर व फ़ोटो निकालकर समीक्षा कतार में भेजें
-                </p>
+      <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white p-4 sm:p-6 rounded-2xl shadow-md border border-slate-700">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span className="p-2 bg-red-600/30 border border-red-500/50 rounded-xl text-red-400 shrink-0 mt-0.5">
+              <Rss className="w-5 h-5 text-red-400" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base sm:text-xl font-black font-news-hero tracking-tight leading-snug">
+                  आरएसएस प्रबंधन व त्वरित वेब लिंक डेस्क
+                </h2>
+                {geminiActive !== null && (
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border shrink-0 ${
+                      geminiActive
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                        : 'bg-amber-500/20 text-amber-200 border-amber-400/50'
+                    }`}
+                  >
+                    {geminiActive ? '✨ Gemini / AI Pool सक्रिय' : '⚙️ स्मार्ट पार्सर सक्रिय'}
+                  </span>
+                )}
               </div>
+              <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                स्थायी RSS फ़ीड सेट करें या बिना सेव किए किसी भी त्वरित वेब लिंक से सीधे खबर व फ़ोटो निकालकर समीक्षा कतार में भेजें
+              </p>
             </div>
           </div>
 
@@ -741,7 +741,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             <button
               type="button"
               onClick={onNavigateToReviewQueue}
-              className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+              className="w-full sm:w-auto justify-center px-3.5 py-2.5 sm:py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
             >
               <span>समीक्षा कतार खोलें</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -790,68 +790,82 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
         </div>
       </div>
 
-      {/* Dual-Mode Web URL Tool: (1) Quick Ephemeral Article Link (Not Saved) vs (2) Recurring RSS Feed Converter */}
-      <div className="bg-gradient-to-br from-indigo-950 via-slate-900 to-slate-950 rounded-2xl p-5 sm:p-6 text-white border border-indigo-800/40 shadow-xl space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-indigo-800/30 pb-3">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 bg-indigo-600/30 rounded-xl text-indigo-400 border border-indigo-500/40">
-              <Globe className="w-5 h-5 text-indigo-400" />
-            </span>
-            <div>
-              <h3 className="text-base font-black tracking-tight text-white flex flex-wrap items-center gap-2">
-                {urlToolMode === 'quick_link'
-                  ? 'त्वरित वेब लिंक इम्पोर्ट (बिना सेव किए सीधे समीक्षा कतार)'
-                  : 'वेब यूआरएल से RSS फ़ीड कनवर्टर व ऑटो-सेव'}
-                <span className={`px-2 py-0.5 text-[10px] font-extrabold rounded-full ${
-                  urlToolMode === 'quick_link' ? 'bg-emerald-500 text-slate-950' : 'bg-red-600 text-white'
-                }`}>
-                  {urlToolMode === 'quick_link' ? 'QUICK LINK • NO SAVE' : 'RSS FEED CONVERTER'}
-                </span>
-              </h3>
-              <p className="text-xs text-indigo-200/80">
-                {urlToolMode === 'quick_link'
-                  ? 'यह लिंक RSS सूची में सेव नहीं होगी — सीधे असली न्यूज़ व फ़ोटो निकालकर रीराइट स्क्रिप्ट समीक्षा कतार में भेज देगी।'
-                  : 'किसी पोर्टल/फ़ीड का लिंक डालें — सिस्टम RSS एंडपॉइंट खोजकर स्थायी फ़ीड में सेव करेगा और ड्राफ्ट बनाएगा।'}
-              </p>
-            </div>
+      {/* Vertical Step-by-Step Tool Tabs (1: Quick Web Link, 2: RSS Feed Setup, 3: Spot Sync) */}
+      <div className="bg-gradient-to-br from-indigo-950 via-slate-900 to-slate-950 rounded-2xl p-3.5 sm:p-5 text-white border border-indigo-800/40 shadow-xl space-y-3">
+        <div className="flex items-start gap-2.5 border-b border-indigo-800/30 pb-3">
+          <span className="p-2 bg-indigo-600/30 rounded-xl text-indigo-300 border border-indigo-500/40 shrink-0 mt-0.5">
+            <Globe className="w-5 h-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm sm:text-base font-black tracking-tight text-white leading-snug">
+              वेब लिंक, RSS फ़ीड कनवर्टर व स्पॉट सिंक
+            </h3>
+            <p className="text-[11px] sm:text-xs text-indigo-200/80 mt-0.5 leading-relaxed">
+              नीचे दिए गए स्टेप 1, 2 या 3 पर टच करें — केवल वही विकल्प खुलेगा।
+            </p>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center bg-slate-950/70 p-1 rounded-xl border border-indigo-700/40 text-xs font-bold gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setUrlToolMode('quick_link')}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                urlToolMode === 'quick_link'
-                  ? 'bg-emerald-500 text-slate-950 font-black shadow-sm'
-                  : 'text-indigo-200 hover:text-white'
-              }`}
-            >
-              ⚡ त्वरित वेब लिंक
-            </button>
-            <button
-              type="button"
-              onClick={() => setUrlToolMode('rss_feed')}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                urlToolMode === 'rss_feed'
-                  ? 'bg-red-600 text-white font-black shadow-sm'
-                  : 'text-indigo-200 hover:text-white'
-              }`}
-            >
-              📡 RSS फ़ीड सेट करें
-            </button>
+        {/* Numbered 1-2-3 Step Selector */}
+        <div className="space-y-2">
+          <StepAccordionHeader
+            stepNumber={1}
+            label="⚡ त्वरित वेब लिंक"
+            subtitle="बिना RSS सेव किए सीधे खबर व फ़ोटो समीक्षा कतार में भेजें"
+            variant="dark"
+            accent="emerald"
+            isActive={activeRssToolStep === 'quick_link'}
+            onToggle={() => {
+              const next = activeRssToolStep === 'quick_link' ? null : 'quick_link';
+              setActiveRssToolStep(next);
+              if (next) setUrlToolMode('quick_link');
+            }}
+          />
+          <StepAccordionHeader
+            stepNumber={2}
+            label="📡 RSS फ़ीड सेट करें"
+            subtitle="पोर्टल URL से स्थायी RSS फ़ीड खोजकर ऑटो-सेव करें"
+            variant="dark"
+            accent="red"
+            isActive={activeRssToolStep === 'rss_feed'}
+            onToggle={() => {
+              const next = activeRssToolStep === 'rss_feed' ? null : 'rss_feed';
+              setActiveRssToolStep(next);
+              if (next) setUrlToolMode('rss_feed');
+            }}
+          />
+          <StepAccordionHeader
+            stepNumber={3}
+            label="🔄 स्पॉट सिंक (सभी फ़ीड्स)"
+            subtitle="सभी सक्रिय RSS फ़ीड्स से एक साथ ताज़ा खबरें सिंक करें"
+            variant="dark"
+            accent="amber"
+            badge={`${feeds.filter((f) => f.isActive).length} सक्रिय`}
+            isActive={activeRssToolStep === 'spot_sync'}
+            onToggle={() => setActiveRssToolStep(activeRssToolStep === 'spot_sync' ? null : 'spot_sync')}
+          />
+        </div>
+
+        {activeRssToolStep === 'spot_sync' && (
+          <div className="p-4 rounded-xl bg-slate-900/90 border border-amber-500/40 space-y-3">
+            <p className="text-xs text-amber-100 leading-relaxed">
+              सभी सक्रिय RSS स्रोतों से ताज़ा खबरें निकालकर उन्हें बीएनडब्ल्यू न्यूज़ डेस्क शैली में समीक्षा कतार में भेजा जाएगा।
+            </p>
             <button
               type="button"
               onClick={handleFetchAndConvertAll}
               disabled={isProcessing}
-              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isProcessing ? 'animate-spin' : ''}`} />
-              <span>{isProcessing ? 'सिंक जारी...' : 'स्पॉट सिंक (सभी फ़ीड्स)'}</span>
+              <RefreshCw className={`w-4 h-4 ${isProcessing ? 'animate-spin' : ''}`} />
+              <span>{isProcessing ? 'सिंक जारी...' : 'सभी सक्रिय फ़ीड्स अभी सिंक करें'}</span>
             </button>
           </div>
-        </div>
+        )}
 
-        {urlToolMode === 'quick_link' ? (
+        {(activeRssToolStep === 'quick_link' || activeRssToolStep === 'rss_feed') && (
+          <div className="pt-2 border-t border-indigo-800/30">
+        {activeRssToolStep === 'quick_link' ? (
           <div className="space-y-3">
             <form onSubmit={handleQuickExtractToReview} className="space-y-3">
               <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
@@ -1138,21 +1152,100 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
         )}
           </>
         )}
+          </div>
+        )}
       </div>
 
-      {/* RSS Feeds Table */}
+      {/* RSS Feeds Table / Mobile Cards */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-        <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-          <div>
+        <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
+          <div className="min-w-0">
             <h3 className="font-bold text-slate-900 text-sm">सक्रिय RSS फ़ीड्स व स्रोत सूची</h3>
-            <p className="text-xs text-slate-500">प्रत्येक फ़ीड का जिला व श्रेणी मैपिंग</p>
+            <p className="text-xs text-slate-500">प्रत्येक फ़ीड का ज़िला व श्रेणी मैपिंग</p>
           </div>
-          <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">
+          <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full shrink-0">
             {isLoadingFeeds ? 'लोड हो रहा है...' : `${feeds.length} फ़ीड्स`}
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {feeds.length === 0 ? (
+          <div className="p-8 text-center space-y-1.5">
+            <Rss className="w-9 h-9 text-slate-300 mx-auto" />
+            <p className="text-xs font-bold text-slate-700">
+              {isLoadingFeeds ? 'RSS फ़ीड्स लोड हो रही हैं...' : 'अभी कोई स्थायी RSS फ़ीड नहीं जोड़ी गई है'}
+            </p>
+            <p className="text-[11px] text-slate-500">
+              ऊपर स्टेप 2 ("RSS फ़ीड सेट करें") से नया स्रोत जोड़ें।
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Mobile Card Layout (Zero Squeezed Columns) */}
+            <div className="md:hidden divide-y divide-slate-100 text-xs">
+              {feeds.map((feed) => (
+                <div key={feed.id} className="p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <h4 className="font-bold text-slate-900 text-sm break-words">{feed.name}</h4>
+                      <p className="text-[11px] text-slate-500 font-mono truncate">{feed.url}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleFeed(feed.id)}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 cursor-pointer ${
+                        feed.isActive
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {feed.isActive ? 'सक्रिय' : 'निष्क्रिय'}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                    <span className="font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full flex items-center gap-1">
+                      <MapPin className="w-3 h-3" />
+                      {formatGeoCoverageLabel(feed.targetState, feed.targetDistrict)}
+                    </span>
+                    <span className="font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full">
+                      {feed.targetCategory}
+                    </span>
+                    <span className="text-slate-500 bg-slate-50 px-2 py-0.5 rounded-full">
+                      आलेख: {feed.totalConverted || 0}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="text-[10px] text-slate-500 flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      {feed.lastSyncAt || 'अपेक्षित'}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSyncSingleFeed(feed)}
+                        disabled={syncingFeedId === feed.id || !feed.isActive}
+                        className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[11px] rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${syncingFeedId === feed.id ? 'animate-spin' : ''}`} />
+                        <span>सिंक</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteFeed(feed.id)}
+                        className="p-1.5 text-red-600 bg-red-50 hover:bg-red-100 rounded-lg cursor-pointer"
+                        title="हटाएं"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table Layout */}
+            <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
@@ -1241,7 +1334,9 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
               ))}
             </tbody>
           </table>
-        </div>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Wire & RSS Drafts - Complete Website Layout Section */}

@@ -16,6 +16,7 @@ import {
   Search,
   Zap,
   RotateCcw,
+  Plus,
 } from 'lucide-react';
 import { AdBannerItem, ArticleDetail, ArticleItem, CategoryItem, DistrictItem, MandiRateItem } from '../types';
 import { NewsCard, formatNewsTimestamp } from '../components/NewsCard';
@@ -38,6 +39,8 @@ interface HomeScreenProps {
   onShareArticle: (article: ArticleItem, e: React.MouseEvent) => void;
   onEarnCoins: (amount: number, reason: string) => void;
   onNavigateEpaper?: () => void;
+  canCreateNews?: boolean;
+  onOpenQuickNews?: () => void;
 }
 
 const PRIORITY_DISTRICTS = ['भोपाल', 'इंदौर', 'ग्वालियर', 'जबलपुर', 'उज्जैन', 'निवाड़ी', 'सागर', 'रीवा', 'सतना', 'देवास'];
@@ -56,6 +59,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onBookmarkToggle,
   onShareArticle,
   onNavigateEpaper,
+  canCreateNews = false,
+  onOpenQuickNews,
 }) => {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(initialCategoryId);
   const [selectedDistrictId, setSelectedDistrictId] = useState<string | null>(initialDistrictId);
@@ -379,7 +384,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               ? 'खबरीदास की कलम — मध्य प्रदेश प्रमुख समाचार डेस्क'
               : 'BREAKING NEWS WALA — प्रमुख समाचार डेस्क'}
           </h1>
-          <span className="text-[11px] bg-slate-200 text-slate-800 font-bold px-2 py-0.5 rounded-full">
+          <span className="text-[11px] bg-slate-200 text-slate-800 font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
             {filteredArticles.length} खबरें
           </span>
         </div>
@@ -1015,6 +1020,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             ))}
           </div>
         </div>
+      )}
+      {/* Floating Circular + Action Button for Quick News (Master Admin & Admin only) */}
+      {canCreateNews && onOpenQuickNews && (
+        <button
+          type="button"
+          onClick={onOpenQuickNews}
+          aria-label="त्वरित नई खबर जोड़ें"
+          title="त्वरित नई खबर जोड़ें"
+          className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-30 w-14 h-14 rounded-full bg-[#ED1727] hover:bg-red-700 active:scale-95 text-white shadow-xl ring-4 ring-white/80 flex items-center justify-center transition-all cursor-pointer"
+        >
+          <Plus className="w-7 h-7 stroke-[2.75]" />
+        </button>
       )}
     </div>
   );
