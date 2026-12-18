@@ -795,7 +795,7 @@ export const VideoStudioScreen: React.FC<VideoStudioScreenProps> = ({
 
         <StepAccordionHeader
           stepNumber={2}
-          label="त्वरित वीडियो (Quick)"
+          label="त्वरित वीडियो"
           subtitle="तेज़ ब्रेकिंग रील व क्लिप निर्माता"
           icon={Sparkles}
           variant="dark"

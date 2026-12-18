@@ -751,7 +751,7 @@ export const AiNewsroomScreen: React.FC<AiNewsroomScreenProps> = ({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-white font-serif leading-snug">
-                    AI न्यूज़ रूम व ऑटोमेशन स्टूडियो
+                    एआई न्यूज़ रूम व ऑटोमेशन स्टूडियो
                   </h1>
                   <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] sm:text-xs px-2 py-0.5 rounded font-mono shrink-0">
                     {providersInfo.activeProvider.toUpperCase()} AI

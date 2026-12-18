@@ -470,37 +470,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             {/* Permanent Web App (PWA) Install Card */}
             <PwaInstallProfileCard />
 
-            {/* Active Role Summary (Admin / Reporter only) */}
-            {['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'REPORTER'].includes(currentRole) && (
+            {/* Active Role Summary (Editor / Reporter only — Admin already accessible from bottom/top nav) */}
+            {['EDITOR', 'REPORTER'].includes(currentRole) && (
             <div className="grid grid-cols-1 gap-4">
-              {['MASTER_ADMIN', 'ADMIN'].includes(currentRole) ? (
-                <div className="bg-slate-900 text-white p-4 rounded-xl shadow-sm flex flex-col justify-between space-y-2.5 border border-slate-800">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Shield className="w-4 h-4 text-amber-400" />
-                      <h3 className="text-xs font-black text-amber-300">
-                        मास्टर एडमिन नियंत्रण सक्रिय
-                      </h3>
-                    </div>
-                    <span className="text-[10px] bg-amber-500 text-slate-950 font-black px-2 py-0.5 rounded-full">
-                      सत्यापित
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-300">
-                    सभी संपादकीय डेस्क, ई-पेपर और स्टूडियो टूल्स नीचे टैब में उपलब्ध हैं।
-                  </p>
-                  {onNavigateTab && (
-                    <button
-                      onClick={() => onNavigateTab('admin')}
-                      className="w-full py-2 px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Lock className="w-3.5 h-3.5" />
-                      <span>मास्टर एडमिन डैशबोर्ड खोलें</span>
-                    </button>
-                  )}
-                </div>
-              ) : ['EDITOR', 'REPORTER'].includes(currentRole) ? (
-                <div className="bg-white p-4 rounded-xl border border-blue-200 shadow-2xs flex flex-col justify-between space-y-2">
+              <div className="bg-white p-4 rounded-xl border border-blue-200 shadow-2xs flex flex-col justify-between space-y-2">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                       <CheckCircle2 className="w-4 h-4 text-blue-600" />
@@ -512,8 +485,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   </div>
                   <p className="text-[11px] text-slate-600">
                     {currentRole === 'EDITOR'
-                      ? 'केंद्रीय संपादकीय डेस्क (Newsroom) से स्टोरी समीक्षा एवं अनुमोदन करें।'
-                      : 'संवाददाता फील्ड डेस्क (Reporter Portal) से समाचार व मीडिया भेजें।'}
+                      ? 'केंद्रीय संपादकीय डेस्क से समाचार समीक्षा एवं अनुमोदन करें।'
+                      : 'संवाददाता डेस्क से समाचार व मीडिया भेजें।'}
                   </p>
                   {onNavigateTab && (
                     <button
@@ -524,7 +497,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     </button>
                   )}
                 </div>
-              ) : null}
             </div>
             )}
 
@@ -532,10 +504,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             {['MASTER_ADMIN', 'ADMIN'].includes(currentRole) && onNavigateTab && (
               <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-3">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                    सभी संपादकीय व स्टूडियो मॉड्यूल्स (Quick Launch)
+                  <h3 className="text-xs font-black text-slate-900">
+                    सभी संपादकीय व स्टूडियो मॉड्यूल
                   </h3>
-                  <span className="text-[10px] text-slate-500 font-semibold">मास्टर एडमिन एक्सेस</span>
+                  <span className="text-[10px] text-slate-500 font-semibold">मास्टर एडमिन सुविधा</span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-xs font-bold">
                   <button

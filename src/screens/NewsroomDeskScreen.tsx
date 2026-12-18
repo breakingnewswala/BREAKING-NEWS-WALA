@@ -1417,9 +1417,9 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
             {(
               [
                 { key: 'ALL', label: '🌐 सभी स्रोत' },
-                { key: 'RSS', label: '📡 RSS / वेब लिंक खबरें' },
-                { key: 'REPORTER', label: '🎙️ रिपोर्टर / संवाददाता खबरें' },
-                { key: 'MANUAL', label: '✍️ एडमिन / मैनुअल' },
+                { key: 'RSS', label: '📡 वेब लिंक खबरें' },
+                { key: 'REPORTER', label: '🎙️ संवाददाता खबरें' },
+                { key: 'MANUAL', label: '✍️ एडमिन द्वारा जोड़ी' },
               ] as const
             ).map(({ key, label }) => {
               const active = filterChannel === key;

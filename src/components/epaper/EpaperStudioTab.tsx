@@ -33,6 +33,7 @@ import { EpaperEditionCalendar } from './EpaperEditionCalendar';
 import { EpaperCreationWizardModal } from './EpaperCreationWizardModal';
 import { EpaperNewsSelectionDesk } from './EpaperNewsSelectionDesk';
 import { EpaperTemplateManager } from './EpaperTemplateManager';
+import { StepAccordionHeader } from '../common/VerticalStepTabs';
 import { EpaperAdManager } from './EpaperAdManager';
 import { EpaperReporterWorkspace } from './EpaperReporterWorkspace';
 import { EpaperWhatsAppStudio } from './EpaperWhatsAppStudio';
@@ -62,7 +63,7 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
 }) => {
   const [editions, setEditions] = useState<EpaperEditionDoc[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [activeSubView, setActiveSubView] = useState<'grid' | 'calendar' | 'news_desk' | 'templates' | 'header_templates' | 'ads' | 'reporter_workspace' | 'whatsapp_studio' | 'ai_newsroom' | 'quality_checker'>('grid');
+  const [activeSubView, setActiveSubView] = useState<'grid' | 'calendar' | 'news_desk' | 'templates' | 'header_templates' | 'ads' | 'reporter_workspace' | 'whatsapp_studio' | 'ai_newsroom' | 'quality_checker' | null>('grid');
   const [selectedEdition, setSelectedEdition] = useState<EpaperEditionDoc | null>(null);
 
   // Filters
@@ -232,115 +233,144 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
         </div>
       )}
 
-      {/* Header Banner & Master Admin Entry Bar */}
-      <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 rounded-2xl p-6 text-white shadow-md flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-blue-300 text-xs font-bold tracking-wider uppercase mb-1">
-            <Newspaper className="w-4 h-4" />
-            <span>ई-पेपर प्रबंधन प्रणाली (E-PAPER MANAGEMENT)</span>
+      {/* Header Banner & Master Admin Entry Bar (100% Hindi, Mobile-First) */}
+      <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 rounded-2xl p-4 sm:p-6 text-white shadow-md space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center gap-2 text-blue-300 text-xs font-bold">
+              <Newspaper className="w-4 h-4 shrink-0" />
+              <span>ई-पेपर प्रबंधन प्रणाली</span>
+            </div>
+            <h2 className="text-lg sm:text-xl font-black text-white leading-snug">
+              डिजिटल समाचार पत्र एवं ब्रॉडशीट प्रकाशन केंद्र
+            </h2>
+            <p className="text-xs text-slate-300 max-w-xl leading-relaxed">
+              मध्य प्रदेश के 55 ज़िलों एवं 10 संभागों हेतु 12-पृष्ठीय समाचार पत्र निर्माण, संपादकीय चयन डेस्क एवं स्वचालित लेआउट।
+            </p>
           </div>
-          <h2 className="text-xl font-bold text-white">डिजिटल समाचार पत्र एवं ब्रॉडशीट प्रकाशन केंद्र</h2>
-          <p className="text-xs text-slate-300 max-w-xl mt-1">
-            मध्य प्रदेश के 55 जिलों एवं 10 संभागों हेतु 12-पृष्ठीय ब्रॉडशीट समाचार पत्र निर्माण, संपादकीय चयन डेस्क एवं स्वचालित लेआउट।
-          </p>
 
-          {/* Master Admin Quick Action Shortcuts */}
-          <div className="flex flex-wrap items-center gap-2 mt-4 text-xs font-bold">
+          <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={() => {
-                setSelectedStatus('DRAFT');
-                setActiveSubView('grid');
-              }}
-              className={`px-3 py-1.5 rounded-lg border transition-all ${
-                selectedStatus === 'DRAFT' && activeSubView === 'grid'
-                  ? 'bg-blue-600 border-blue-400 text-white'
-                  : 'bg-white/10 border-white/20 text-slate-200 hover:bg-white/20'
-              }`}
+              type="button"
+              onClick={() => loadEditions()}
+              className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer shrink-0"
+              title="डेटा पुनः लोड करें"
+              aria-label="डेटा पुनः लोड करें"
             >
-              <span>1. प्रारूप संस्करण ({metrics.draft})</span>
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
             <button
-              onClick={() => {
-                setSelectedStatus('PUBLISHED');
-                setActiveSubView('grid');
-              }}
-              className={`px-3 py-1.5 rounded-lg border transition-all ${
-                selectedStatus === 'PUBLISHED' && activeSubView === 'grid'
-                  ? 'bg-emerald-600 border-emerald-400 text-white'
-                  : 'bg-white/10 border-white/20 text-slate-200 hover:bg-white/20'
-              }`}
+              type="button"
+              onClick={() => setShowWizard(true)}
+              className="flex-1 sm:flex-initial justify-center px-4 sm:px-5 py-2.5 rounded-xl bg-[#ED1727] hover:bg-red-700 text-white font-extrabold text-xs sm:text-sm flex items-center gap-1.5 shadow-lg transition-all cursor-pointer"
             >
-              <span>2. प्रकाशित संस्करण ({metrics.published})</span>
-            </button>
-            <button
-              onClick={() => setActiveSubView('templates')}
-              className={`px-3 py-1.5 rounded-lg border transition-all ${
-                activeSubView === 'templates'
-                  ? 'bg-purple-600 border-purple-400 text-white'
-                  : 'bg-white/10 border-white/20 text-slate-200 hover:bg-white/20'
-              }`}
-            >
-              <span>3. टेम्पलेट लाइब्रेरी</span>
-            </button>
-            <button
-              onClick={() => {
-                setSelectedStatus('ARCHIVED');
-                setActiveSubView('grid');
-              }}
-              className={`px-3 py-1.5 rounded-lg border transition-all ${
-                selectedStatus === 'ARCHIVED' && activeSubView === 'grid'
-                  ? 'bg-amber-600 border-amber-400 text-white'
-                  : 'bg-white/10 border-white/20 text-slate-200 hover:bg-white/20'
-              }`}
-            >
-              <span>4. संस्करण अभिलेखागार ({metrics.archived})</span>
+              <Plus className="w-4 h-4 stroke-[3] shrink-0" />
+              <span>नया ई-पेपर बनाएँ</span>
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        {/* 1-4 Primary Edition Shortcuts as Clean Full-Width / Grid Tabs */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs font-bold">
           <button
-            onClick={() => loadEditions()}
-            className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-            title="डेटा पुनः लोड करें"
+            type="button"
+            onClick={() => {
+              setSelectedStatus('DRAFT');
+              setActiveSubView('grid');
+            }}
+            className={`px-3 py-2.5 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
+              selectedStatus === 'DRAFT' && activeSubView === 'grid'
+                ? 'bg-blue-600 border-blue-400 text-white shadow-sm'
+                : 'bg-white/10 border-white/20 text-slate-100 hover:bg-white/20'
+            }`}
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <span className="flex items-center gap-2">
+              <span className="w-5 h-5 rounded-full bg-white/20 text-[10px] font-black flex items-center justify-center">1</span>
+              <span>प्रारूप संस्करण</span>
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-black/25 text-[10px] font-black">{metrics.draft}</span>
           </button>
+
           <button
-            onClick={() => setShowWizard(true)}
-            className="px-6 py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-sm flex items-center gap-2 shadow-lg hover:shadow-red-900/50 transition-all cursor-pointer transform hover:-translate-y-0.5"
+            type="button"
+            onClick={() => {
+              setSelectedStatus('PUBLISHED');
+              setActiveSubView('grid');
+            }}
+            className={`px-3 py-2.5 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
+              selectedStatus === 'PUBLISHED' && activeSubView === 'grid'
+                ? 'bg-emerald-600 border-emerald-400 text-white shadow-sm'
+                : 'bg-white/10 border-white/20 text-slate-100 hover:bg-white/20'
+            }`}
           >
-            <Plus className="w-5 h-5 stroke-[3]" />
-            <span>+ नया ई-पेपर बनाएँ (Create New E-Paper)</span>
+            <span className="flex items-center gap-2">
+              <span className="w-5 h-5 rounded-full bg-white/20 text-[10px] font-black flex items-center justify-center">2</span>
+              <span>प्रकाशित संस्करण</span>
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-black/25 text-[10px] font-black">{metrics.published}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSubView('templates')}
+            className={`px-3 py-2.5 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
+              activeSubView === 'templates'
+                ? 'bg-purple-600 border-purple-400 text-white shadow-sm'
+                : 'bg-white/10 border-white/20 text-slate-100 hover:bg-white/20'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <span className="w-5 h-5 rounded-full bg-white/20 text-[10px] font-black flex items-center justify-center">3</span>
+              <span>टेम्पलेट लाइब्रेरी</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedStatus('ARCHIVED');
+              setActiveSubView('grid');
+            }}
+            className={`px-3 py-2.5 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
+              selectedStatus === 'ARCHIVED' && activeSubView === 'grid'
+                ? 'bg-amber-600 border-amber-400 text-white shadow-sm'
+                : 'bg-white/10 border-white/20 text-slate-100 hover:bg-white/20'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <span className="w-5 h-5 rounded-full bg-white/20 text-[10px] font-black flex items-center justify-center">4</span>
+              <span>संस्करण अभिलेखागार</span>
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-black/25 text-[10px] font-black">{metrics.archived}</span>
           </button>
         </div>
       </div>
 
-      {/* Summary Metrics Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      {/* Summary Metrics Cards (100% Hindi) */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
         <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs">
-          <div className="text-[11px] text-slate-500 font-medium">कुल संस्करण</div>
-          <div className="text-lg font-bold text-slate-900 mt-0.5">{metrics.total}</div>
+          <div className="text-[11px] text-slate-600 font-bold">कुल संस्करण</div>
+          <div className="text-lg font-black text-slate-900 mt-0.5">{metrics.total}</div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs">
-          <div className="text-[11px] text-emerald-600 font-medium">प्रकाशित (Live)</div>
-          <div className="text-lg font-bold text-emerald-700 mt-0.5">{metrics.published}</div>
+          <div className="text-[11px] text-emerald-700 font-bold">प्रकाशित</div>
+          <div className="text-lg font-black text-emerald-700 mt-0.5">{metrics.published}</div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs">
-          <div className="text-[11px] text-amber-600 font-medium">संपादकीय समीक्षा</div>
-          <div className="text-lg font-bold text-amber-700 mt-0.5">{metrics.review}</div>
+          <div className="text-[11px] text-amber-700 font-bold">संपादकीय समीक्षा</div>
+          <div className="text-lg font-black text-amber-700 mt-0.5">{metrics.review}</div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs">
-          <div className="text-[11px] text-blue-600 font-medium">प्रारूप (Draft)</div>
-          <div className="text-lg font-bold text-blue-700 mt-0.5">{metrics.draft}</div>
+          <div className="text-[11px] text-blue-700 font-bold">प्रारूप</div>
+          <div className="text-lg font-black text-blue-700 mt-0.5">{metrics.draft}</div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs">
-          <div className="text-[11px] text-slate-500 font-medium">अभिलेखागार (Archived)</div>
-          <div className="text-lg font-bold text-slate-700 mt-0.5">{metrics.archived}</div>
+          <div className="text-[11px] text-slate-600 font-bold">अभिलेखागार</div>
+          <div className="text-lg font-black text-slate-700 mt-0.5">{metrics.archived}</div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs">
-          <div className="text-[11px] text-indigo-600 font-medium">प्रबंधित पृष्ठ</div>
-          <div className="text-lg font-bold text-indigo-700 mt-0.5">{metrics.totalPages}</div>
+          <div className="text-[11px] text-indigo-700 font-bold">प्रबंधित पृष्ठ</div>
+          <div className="text-lg font-black text-indigo-700 mt-0.5">{metrics.totalPages}</div>
         </div>
       </div>
 
@@ -359,131 +389,38 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
           onOpenDesigner={handleOpenDesigner}
         />
       ) : (
-        <div className="space-y-4">
-          {/* Sub-View Switcher & Filters */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              {/* Sub-view switcher */}
-              <div className="flex flex-wrap items-center gap-1 p-1.5 bg-slate-100 rounded-xl w-full">
-                <button
-                  onClick={() => setActiveSubView('grid')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-                    activeSubView === 'grid'
-                      ? 'bg-white text-blue-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Grid className="w-3.5 h-3.5" />
-                  <span>संस्करण ग्रिड (Grid)</span>
-                </button>
-                <button
-                  onClick={() => setActiveSubView('calendar')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-                    activeSubView === 'calendar'
-                      ? 'bg-white text-blue-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Calendar className="w-3.5 h-3.5" />
-                  <span>प्रकाशन कैलेंडर (Calendar)</span>
-                </button>
-                <button
-                  onClick={() => setActiveSubView('templates')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-                    activeSubView === 'templates'
-                      ? 'bg-white text-blue-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Layout className="w-3.5 h-3.5" />
-                  <span>टेम्पलेट प्रबंधक (Templates)</span>
-                </button>
-                <button
-                  onClick={() => setActiveSubView('header_templates')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                    activeSubView === 'header_templates'
-                      ? 'bg-white text-red-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Newspaper className="w-3.5 h-3.5 text-red-600" />
-                  <span>हेडर / फुटर स्टूडियो (Headers & Footers)</span>
-                </button>
-                <button
-                  onClick={() => setActiveSubView('ads')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-                    activeSubView === 'ads'
-                      ? 'bg-white text-blue-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Megaphone className="w-3.5 h-3.5" />
-                  <span>विज्ञापन एवं क्लासिफाइड (Ads)</span>
-                </button>
-                <button
-                  onClick={() => setActiveSubView('reporter_workspace')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-                    activeSubView === 'reporter_workspace'
-                      ? 'bg-white text-blue-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span>संवाददाता कार्यक्षेत्र (Workspace)</span>
-                </button>
-                <button
-                  onClick={() => setActiveSubView('whatsapp_studio')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-                    activeSubView === 'whatsapp_studio'
-                      ? 'bg-white text-teal-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  <span>व्हाट्सएप स्टूडियो (WhatsApp)</span>
-                </button>
-                <button
-                  onClick={() => setActiveSubView('ai_newsroom')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-                    activeSubView === 'ai_newsroom'
-                      ? 'bg-white text-purple-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                  <span>एआई न्यूज़रूम (AI Studio)</span>
-                </button>
-                <button
-                  onClick={() => setActiveSubView('quality_checker')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-                    activeSubView === 'quality_checker'
-                      ? 'bg-white text-emerald-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>गुणवत्ता एवं प्रकाशन (Quality & Publish)</span>
-                </button>
-              </div>
-
-              {/* Search Box */}
-              <div className="relative flex-1 max-w-xs">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="शीर्षक, कोड अथवा जिला खोजें..."
+        <div className="space-y-2.5">
+          {/* 1. संस्करण ग्रिड */}
+          <StepAccordionHeader
+            stepNumber={1}
+            label="संस्करण ग्रिड"
+            subtitle="सभी ई-पेपर संस्करण खोजें व प्रबंधित करें"
+            icon={Grid}
+            badge={filteredEditions.length}
+            accent="indigo"
+            isActive={activeSubView === 'grid'}
+            onToggle={() => setActiveSubView(activeSubView === 'grid' ? null : 'grid')}
+          />
+          {activeSubView === 'grid' && (
+            <div className="space-y-3">
+              {/* Filters */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-2xs space-y-3">
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="शीर्षक, कोड अथवा ज़िला खोजें..."
                   className="w-full text-xs px-3 py-1.5 pl-8 border border-slate-300 rounded-xl focus:ring-1 focus:ring-blue-500"
                 />
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
               </div>
-            </div>
 
-            {/* Cascading Filter Bar */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-3 border-t border-slate-100 text-xs">
-              {/* Division Filter */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">संभाग (Division)</label>
+              {/* Cascading Filter Bar */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-3 border-t border-slate-100 text-xs">
+                {/* Division Filter */}
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-1">संभाग</label>
                 <select
                   value={selectedDivision}
                   onChange={(e) => {
@@ -503,7 +440,7 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
 
               {/* District Filter */}
               <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">जिला (District)</label>
+                <label className="block text-[10px] font-bold text-slate-600 mb-1">ज़िला</label>
                 <select
                   value={selectedDistrict}
                   onChange={(e) => setSelectedDistrict(e.target.value)}
@@ -520,26 +457,26 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
 
               {/* Status Filter */}
               <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">स्थिति (Status)</label>
+                <label className="block text-[10px] font-bold text-slate-600 mb-1">स्थिति</label>
                 <select
                   value={selectedStatus}
                   onChange={(e) => setSelectedStatus(e.target.value)}
                   className="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white focus:ring-1 focus:ring-blue-500"
                 >
                   <option value="all">सभी स्थितियां</option>
-                  <option value="DRAFT">प्रारूप (Draft)</option>
-                  <option value="EDITORIAL_REVIEW">संपादकीय समीक्षा (Review)</option>
-                  <option value="LAYOUT_IN_PROGRESS">लेआउट प्रगति पर (Layout)</option>
-                  <option value="QUALITY_CHECK">गुणवत्ता जांच (QC)</option>
-                  <option value="APPROVED">स्वीकृत (Approved)</option>
-                  <option value="PUBLISHED">प्रकाशित (Published)</option>
-                  <option value="ARCHIVED">अभिलेखागार (Archived)</option>
+                  <option value="DRAFT">प्रारूप</option>
+                  <option value="EDITORIAL_REVIEW">संपादकीय समीक्षा</option>
+                  <option value="LAYOUT_IN_PROGRESS">लेआउट प्रगति पर</option>
+                  <option value="QUALITY_CHECK">गुणवत्ता जांच</option>
+                  <option value="APPROVED">स्वीकृत</option>
+                  <option value="PUBLISHED">प्रकाशित</option>
+                  <option value="ARCHIVED">अभिलेखागार</option>
                 </select>
               </div>
 
               {/* Date Filter */}
               <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">तिथि (Date)</label>
+                <label className="block text-[10px] font-bold text-slate-600 mb-1">तिथि</label>
                 <div className="flex items-center gap-1">
                   <input
                     type="date"
@@ -561,27 +498,36 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
             </div>
           </div>
 
-          {/* Sub-view Rendering */}
-          {activeSubView === 'grid' && (
-            <EpaperEditionGrid
-              editions={filteredEditions}
-              onOpenNewsDesk={(ed) => {
-                setSelectedEdition(ed);
-                setActiveSubView('news_desk');
-              }}
-              onOpenDesigner={handleOpenDesigner}
-              onOpenQualityChecker={(ed) => {
-                setSelectedEdition(ed);
-                setActiveSubView('quality_checker');
-              }}
-              onDeleteEdition={handleDeleteEdition}
-              onStatusChange={handleStatusChange}
-              onCreateNew={() => setShowWizard(true)}
-              currentRole={currentRole}
-              loading={loading}
-            />
+          {/* Sub-view Grid Content */}
+              <EpaperEditionGrid
+                editions={filteredEditions}
+                onOpenNewsDesk={(ed) => {
+                  setSelectedEdition(ed);
+                  setActiveSubView('news_desk');
+                }}
+                onOpenDesigner={handleOpenDesigner}
+                onOpenQualityChecker={(ed) => {
+                  setSelectedEdition(ed);
+                  setActiveSubView('quality_checker');
+                }}
+                onDeleteEdition={handleDeleteEdition}
+                onStatusChange={handleStatusChange}
+                onCreateNew={() => setShowWizard(true)}
+                currentRole={currentRole}
+                loading={loading}
+              />
+            </div>
           )}
 
+          {/* 2. प्रकाशन कैलेंडर */}
+          <StepAccordionHeader
+            stepNumber={2}
+            label="प्रकाशन कैलेंडर"
+            icon={Calendar}
+            accent="indigo"
+            isActive={activeSubView === 'calendar'}
+            onToggle={() => setActiveSubView(activeSubView === 'calendar' ? null : 'calendar')}
+          />
           {activeSubView === 'calendar' && (
             <EpaperEditionCalendar
               editions={editions}
@@ -594,6 +540,15 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
             />
           )}
 
+          {/* 3. टेम्पलेट प्रबंधक */}
+          <StepAccordionHeader
+            stepNumber={3}
+            label="टेम्पलेट प्रबंधक"
+            icon={Layout}
+            accent="indigo"
+            isActive={activeSubView === 'templates'}
+            onToggle={() => setActiveSubView(activeSubView === 'templates' ? null : 'templates')}
+          />
           {activeSubView === 'templates' && (
             <EpaperTemplateManager
               onApplyTemplate={(tpl) => {
@@ -606,6 +561,15 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
             />
           )}
 
+          {/* 4. हेडर व फुटर स्टूडियो */}
+          <StepAccordionHeader
+            stepNumber={4}
+            label="हेडर व फुटर स्टूडियो"
+            icon={Newspaper}
+            accent="red"
+            isActive={activeSubView === 'header_templates'}
+            onToggle={() => setActiveSubView(activeSubView === 'header_templates' ? null : 'header_templates')}
+          />
           {activeSubView === 'header_templates' && (
             <EpaperHeaderTemplateManager
               currentRole={currentRole}
@@ -655,6 +619,15 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
             />
           )}
 
+          {/* 5. विज्ञापन एवं क्लासिफाइड */}
+          <StepAccordionHeader
+            stepNumber={5}
+            label="विज्ञापन एवं क्लासिफाइड"
+            icon={Megaphone}
+            accent="indigo"
+            isActive={activeSubView === 'ads'}
+            onToggle={() => setActiveSubView(activeSubView === 'ads' ? null : 'ads')}
+          />
           {activeSubView === 'ads' && (
             <EpaperAdManager
               editions={editions}
@@ -664,6 +637,15 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
             />
           )}
 
+          {/* 6. संवाददाता कार्यक्षेत्र */}
+          <StepAccordionHeader
+            stepNumber={6}
+            label="संवाददाता कार्यक्षेत्र"
+            icon={UserCheck}
+            accent="indigo"
+            isActive={activeSubView === 'reporter_workspace'}
+            onToggle={() => setActiveSubView(activeSubView === 'reporter_workspace' ? null : 'reporter_workspace')}
+          />
           {activeSubView === 'reporter_workspace' && (
             <EpaperReporterWorkspace
               currentRole={currentRole}
@@ -675,10 +657,28 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
             />
           )}
 
+          {/* 7. व्हाट्सएप स्टूडियो */}
+          <StepAccordionHeader
+            stepNumber={7}
+            label="व्हाट्सएप स्टूडियो"
+            icon={Share2}
+            accent="emerald"
+            isActive={activeSubView === 'whatsapp_studio'}
+            onToggle={() => setActiveSubView(activeSubView === 'whatsapp_studio' ? null : 'whatsapp_studio')}
+          />
           {activeSubView === 'whatsapp_studio' && (
             <EpaperWhatsAppStudio isAdminMode={true} />
           )}
 
+          {/* 8. एआई न्यूज़ रूम */}
+          <StepAccordionHeader
+            stepNumber={8}
+            label="एआई न्यूज़ रूम"
+            icon={Sparkles}
+            accent="amber"
+            isActive={activeSubView === 'ai_newsroom'}
+            onToggle={() => setActiveSubView(activeSubView === 'ai_newsroom' ? null : 'ai_newsroom')}
+          />
           {activeSubView === 'ai_newsroom' && (
             <EpaperAiNewsroomDesk
               articles={articles}
@@ -688,6 +688,15 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
             />
           )}
 
+          {/* 9. गुणवत्ता एवं प्रकाशन */}
+          <StepAccordionHeader
+            stepNumber={9}
+            label="गुणवत्ता एवं प्रकाशन"
+            icon={ShieldCheck}
+            accent="emerald"
+            isActive={activeSubView === 'quality_checker'}
+            onToggle={() => setActiveSubView(activeSubView === 'quality_checker' ? null : 'quality_checker')}
+          />
           {activeSubView === 'quality_checker' && (
             <EpaperQualityDashboard
               edition={selectedEdition}

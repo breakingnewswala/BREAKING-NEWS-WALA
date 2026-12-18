@@ -170,6 +170,7 @@ export const App: React.FC = () => {
   const [videoPosts, setVideoPosts] = useState<VideoPost[]>([]);
   const [isVideoManagerOpen, setIsVideoManagerOpen] = useState<boolean>(false);
   const [isQuickNewsModalOpen, setIsQuickNewsModalOpen] = useState<boolean>(false);
+  const [quickNewsSource, setQuickNewsSource] = useState<'home' | 'taza'>('home');
 
   const resolveHighestRole = (roles: string[]): AppRole => {
     const upperRoles = roles.map((r) => String(r).toUpperCase());
@@ -1810,7 +1811,10 @@ export const App: React.FC = () => {
                 onEarnCoins={handleEarnCoins}
                 onNavigateEpaper={() => navigateToTab('epaper')}
                 canCreateNews={Boolean(authUser) && ['MASTER_ADMIN', 'ADMIN'].includes(currentRole)}
-                onOpenQuickNews={() => setIsQuickNewsModalOpen(true)}
+                onOpenQuickNews={() => {
+                  setQuickNewsSource('home');
+                  setIsQuickNewsModalOpen(true);
+                }}
               />
             )}
 
@@ -1837,7 +1841,10 @@ export const App: React.FC = () => {
                 onArticleClick={handleArticleClick}
                 onOpenEpaper={() => navigateToTab('epaper')}
                 canCreateNews={Boolean(authUser) && ['MASTER_ADMIN', 'ADMIN'].includes(currentRole)}
-                onOpenQuickNews={() => setIsQuickNewsModalOpen(true)}
+                onOpenQuickNews={() => {
+                  setQuickNewsSource('taza');
+                  setIsQuickNewsModalOpen(true);
+                }}
               />
             )}
 
@@ -2149,10 +2156,12 @@ export const App: React.FC = () => {
         onDeleteVideoPost={handleDeleteVideoPost}
       />
 
-      {/* 7b. Quick News Add Modal (Home & Taza FAB for Master Admin / Admin) */}
+      {/* 7b. Quick News Add Modal (Distinct Home vs Taza styles for Master Admin / Admin) */}
       <QuickNewsModal
+        key={quickNewsSource}
         isOpen={isQuickNewsModalOpen}
         onClose={() => setIsQuickNewsModalOpen(false)}
+        variant={quickNewsSource}
         categories={CATEGORIES}
         districts={DISTRICTS}
         authorName={authUser?.fullName || (currentRole === 'MASTER_ADMIN' ? 'मास्टर एडमिन डेस्क' : 'एडमिन डेस्क')}

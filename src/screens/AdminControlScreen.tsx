@@ -234,7 +234,19 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
   onSchedulePublication,
   onUpdateReporterCoins,
 }) => {
-  const [activeTab, setActiveTab] = useState<AdminTab>(initialTab || 'overview');
+  const [activeTab, setActiveTab] = useState<AdminTab | null>(initialTab || 'overview');
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => setIsDesktopViewport(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
   const [autoCreateManualNews, setAutoCreateManualNews] = useState(false);
   const [reviewQueueInitialTab, setReviewQueueInitialTab] = useState<'PENDING_REVIEW' | 'PUBLISHED' | 'ALL'>('PENDING_REVIEW');
   const [reviewQueueSignal, setReviewQueueSignal] = useState(0);
@@ -749,7 +761,6 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
     'overview' | 'content_perf' | 'segments' | 'notifications' | 'feedback' | 'privacy' | null
   >('overview');
   const [auditSubTab, setAuditSubTab] = useState<'all' | 'editorial' | 'security' | 'system' | null>('all');
-  const [mobileAdminNavOpen, setMobileAdminNavOpen] = useState(false);
   const [audienceOverview, setAudienceOverview] = useState<AudienceOverviewSummary | null>(null);
   const [contentPerf, setContentPerf] = useState<ContentPerformanceSummary | null>(null);
   const [audienceSegments, setAudienceSegments] = useState<AudienceSegmentRecord[]>([]);
@@ -925,7 +936,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
             <span className="text-slate-300 font-medium whitespace-nowrap">मास्टर एडमिन सत्र:</span>
             <span className="font-bold text-amber-400 font-mono break-all">{authEmail || 'breakingnewswala.com@gmail.com'}</span>
-            <span className="text-[10px] bg-red-700 text-white px-2 py-0.5 rounded font-extrabold shrink-0">SUPER ADMIN</span>
+            <span className="text-[10px] bg-red-700 text-white px-2 py-0.5 rounded font-extrabold shrink-0">मुख्य एडमिन</span>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -1032,107 +1043,10 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
         </div>
       )}
 
-      {/* 3. Reorganized Admin Navigation: Mobile Vertical Numbered Selector + Desktop 2-Row Bar */}
+      {/* 3. Reorganized Admin Navigation: Desktop 2-Row Bar (Mobile uses true inline 1-18 accordion below) */}
+      {isDesktopViewport && (
       <div className="bg-white border-y border-slate-200 mt-3 sticky top-[56px] z-30 shadow-2xs">
-        {/* Mobile Collapsible Numbered Module Selector (Zero Left-to-Right Clipping) */}
-        <div className="lg:hidden px-3 py-2">
-          {(() => {
-            const mobileAdminItems: { id: AdminTab; label: string; isPublishedShortcut?: boolean; badge?: number }[] = [
-              { id: 'overview', label: 'सिस्टम ओवरव्यू' },
-              { id: 'review_queue', label: 'समीक्षा कतार', badge: pendingArticles.length || undefined },
-              { id: 'review_queue', label: 'प्रकाशित खबरें', isPublishedShortcut: true, badge: articles.filter((a) => a.status === 'PUBLISHED').length },
-              { id: 'reporters', label: 'संवाददाता मान्यता', badge: reporters.length },
-              { id: 'reporter_coins', label: 'संवाददाता कॉइन प्रबंधन' },
-              { id: 'tickers', label: 'ब्रेकिंग टिकर', badge: tickers.length },
-              { id: 'ads', label: 'विज्ञापन', badge: ads.length },
-              { id: 'mandi', label: 'मंडी भाव', badge: mandiRates.length },
-              { id: 'rss_management', label: 'RSS ऑटो AI फ़ीड' },
-              { id: 'reporter_studio', label: 'रिपोर्टर डेस्क' },
-              { id: 'epaper_studio', label: 'ई-पेपर प्रबंधन' },
-              { id: 'graphics_studio', label: 'ग्राफ़िक्स स्टूडियो' },
-              { id: 'videos_studio', label: 'वीडियो स्टूडियो' },
-              { id: 'ai_newsroom_studio', label: 'AI न्यूज़ रूम' },
-              { id: 'api_pool', label: 'AI API Pool' },
-              { id: 'monetization', label: 'बिजनेस व मुद्रीकरण' },
-              { id: 'audience', label: 'दर्शक व सहभागिता' },
-              { id: 'audit_logs', label: 'ऑडिट लॉग्स' },
-            ];
-            const currentLabel =
-              activeTab === 'review_queue' && reviewQueueInitialTab === 'PUBLISHED'
-                ? 'प्रकाशित खबरें'
-                : mobileAdminItems.find((i) => i.id === activeTab && !i.isPublishedShortcut)?.label || 'एडमिन मेनू';
-            return (
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => setMobileAdminNavOpen((v) => !v)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 flex items-center justify-between text-xs font-extrabold text-slate-900 cursor-pointer"
-                >
-                  <span className="flex items-center gap-2 truncate">
-                    <ShieldCheck className="w-4 h-4 text-[#ED1727] shrink-0" />
-                    <span className="truncate">वर्तमान अनुभाग: {currentLabel}</span>
-                  </span>
-                  <span className="text-[11px] text-slate-600 shrink-0 ml-2">
-                    {mobileAdminNavOpen ? 'बंद करें ▲' : 'सभी टैब ▼'}
-                  </span>
-                </button>
-                {mobileAdminNavOpen && (
-                  <div className="max-h-[60vh] overflow-y-auto space-y-1.5 pb-1 pr-0.5">
-                    {mobileAdminItems.map((item, idx) => {
-                      const isActive = item.isPublishedShortcut
-                        ? activeTab === 'review_queue' && reviewQueueInitialTab === 'PUBLISHED'
-                        : activeTab === item.id && !(item.id === 'review_queue' && reviewQueueInitialTab === 'PUBLISHED');
-                      return (
-                        <button
-                          key={`${item.id}-${item.label}`}
-                          type="button"
-                          onClick={() => {
-                            if (item.isPublishedShortcut) {
-                              setAutoCreateManualNews(false);
-                              setReviewQueueInitialTab('PUBLISHED');
-                              setReviewQueueSignal((s) => s + 1);
-                              setActiveTab('review_queue');
-                            } else if (item.id === 'review_queue') {
-                              setReviewQueueInitialTab('PENDING_REVIEW');
-                              setReviewQueueSignal((s) => s + 1);
-                              setActiveTab('review_queue');
-                            } else {
-                              setActiveTab(item.id);
-                            }
-                            setMobileAdminNavOpen(false);
-                          }}
-                          className={`w-full px-3 py-2.5 rounded-xl border flex items-center justify-between text-xs font-bold transition-colors cursor-pointer ${
-                            isActive
-                              ? 'bg-red-50 border-[#ED1727] text-[#ED1727]'
-                              : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5 min-w-0">
-                            <span
-                              className={`w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 ${
-                                isActive ? 'bg-[#ED1727] text-white' : 'bg-slate-200 text-slate-700'
-                              }`}
-                            >
-                              {idx + 1}
-                            </span>
-                            <span className="truncate">{item.label}</span>
-                          </span>
-                          {item.badge !== undefined && (
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-black text-slate-700 shrink-0">
-                              {item.badge}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-        </div>
-
-        <div className="hidden lg:block max-w-7xl mx-auto px-3 sm:px-4 py-2.5 space-y-2">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 space-y-2">
           {/* ROW 1: Core Operations (Centered, Clean Single-Line Scrollable Row) */}
           <div className="flex items-center lg:justify-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap text-xs font-bold pb-0.5">
 
@@ -1258,7 +1172,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
               }`}
             >
               <Rss className="w-3.5 h-3.5 text-indigo-600" />
-              <span>RSS ऑटो AI फ़ीड</span>
+              <span>वेब फ़ीड प्रबंधन</span>
             </button>
           </div>
 
@@ -1322,7 +1236,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
               }`}
             >
               <Bot className="w-3 h-3 text-purple-600" />
-              <span>AI न्यूज़ रूम</span>
+              <span>एआई न्यूज़ रूम</span>
             </button>
 
             <button
@@ -1334,7 +1248,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
               }`}
             >
               <Server className="w-3 h-3 text-indigo-500" />
-              <span>AI API Pool</span>
+              <span>एपीआई पूल</span>
             </button>
 
             <button
@@ -1375,9 +1289,40 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
           </div>
         </div>
       </div>
+      )}
 
-      {/* 3. Tab Body Container */}
+      {/* 3. Tab Body Container (Desktop: Standard View | Mobile: Direct Inline 1–18 Accordion) */}
       <div className="max-w-7xl mx-auto px-3 sm:px-4 py-4 pb-10">
+        {(() => {
+          const adminAccordionItems: {
+            id: AdminTab;
+            label: string;
+            isPublishedShortcut?: boolean;
+            badge?: number;
+            accent: 'red' | 'emerald' | 'indigo' | 'amber' | 'slate';
+          }[] = [
+            { id: 'overview', label: 'सिस्टम ओवरव्यू', accent: 'red' },
+            { id: 'review_queue', label: 'समीक्षा कतार', badge: pendingArticles.length, accent: 'red' },
+            { id: 'review_queue', label: 'प्रकाशित खबरें', isPublishedShortcut: true, badge: articles.filter((a) => a.status === 'PUBLISHED').length, accent: 'emerald' },
+            { id: 'reporters', label: 'संवाददाता मान्यता', badge: reporters.length, accent: 'indigo' },
+            { id: 'reporter_coins', label: 'संवाददाता कॉइन प्रबंधन', accent: 'amber' },
+            { id: 'tickers', label: 'ब्रेकिंग टिकर', badge: tickers.length, accent: 'amber' },
+            { id: 'ads', label: 'विज्ञापन', badge: ads.length, accent: 'red' },
+            { id: 'mandi', label: 'मंडी भाव', badge: mandiRates.length, accent: 'emerald' },
+            { id: 'rss_management', label: 'वेब फ़ीड प्रबंधन', accent: 'indigo' },
+            { id: 'reporter_studio', label: 'रिपोर्टर डेस्क', accent: 'indigo' },
+            { id: 'epaper_studio', label: 'ई-पेपर प्रबंधन', accent: 'indigo' },
+            { id: 'graphics_studio', label: 'ग्राफ़िक्स स्टूडियो', accent: 'amber' },
+            { id: 'videos_studio', label: 'वीडियो स्टूडियो', accent: 'red' },
+            { id: 'ai_newsroom_studio', label: 'एआई न्यूज़ रूम', accent: 'indigo' },
+            { id: 'api_pool', label: 'एपीआई पूल', accent: 'slate' },
+            { id: 'monetization', label: 'बिजनेस व मुद्रीकरण', accent: 'emerald' },
+            { id: 'audience', label: 'दर्शक व सहभागिता', accent: 'indigo' },
+            { id: 'audit_logs', label: 'ऑडिट लॉग्स', accent: 'slate' },
+          ];
+
+          const renderActiveAdminTabPanel = () => (
+            <>
         {/* TAB 1: OVERVIEW */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
@@ -2872,7 +2817,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 
             <StepAccordionHeader
               stepNumber={4}
-              label="प्रायोजित सामग्री (ASCI)"
+              label="प्रायोजित सामग्री"
               icon={FileText}
               badge={sponsoredArticles.length}
               accent="emerald"
@@ -2954,7 +2899,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 
             <StepAccordionHeader
               stepNumber={5}
-              label="विज्ञापनदाता CRM"
+              label="विज्ञापनदाता संबंध प्रबंधन"
               icon={Briefcase}
               badge={advertisers.length}
               accent="emerald"
@@ -3190,7 +3135,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                 </div>
                 <div className="min-w-0 flex-1">
                   <h3 className="text-sm sm:text-base font-black text-slate-900 leading-snug">
-                    सेंट्रल API Pool व थर्ड-पार्टी इंटीग्रेशन कंसोल
+                    एपीआई पूल व थर्ड-पार्टी इंटीग्रेशन कंसोल
                   </h3>
                   <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 leading-relaxed">
                     AI मॉडल प्रोवाइडर्स, RSS वायर फ़ीड्स, सोशल मीडिया चैनल्स, व्हाट्सएप बिजनेस एवं वेबहुक सुरक्षा नियंत्रण
@@ -3228,7 +3173,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
             <div className="space-y-2.5">
               <StepAccordionHeader
                 stepNumber={1}
-                label="API प्रोवाइडर्स व कोटा"
+                label="इंटरफ़ेस प्रोवाइडर व कोटा"
                 icon={Server}
                 badge={liveProviders.length}
                 accent="red"
@@ -3701,7 +3646,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 
             <StepAccordionHeader
               stepNumber={2}
-              label="RSS व वायर फ़ीड्स"
+              label="वेब फ़ीड व वायर स्रोत"
               icon={Rss}
               badge={rssSources.length}
               accent="red"
@@ -4655,7 +4600,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 
             <StepAccordionHeader
               stepNumber={3}
-              label="दर्शक वर्ग (Segments)"
+              label="दर्शक वर्ग"
               icon={Layers}
               badge={audienceSegments.length || 4}
               accent="indigo"
@@ -4850,7 +4795,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 
             <StepAccordionHeader
               stepNumber={6}
-              label="DPDPA 2023 अनुपालन"
+              label="गोपनीयता व डेटा अनुपालन"
               icon={ShieldCheck}
               accent="indigo"
               isActive={audienceSubTab === 'privacy'}
@@ -4927,7 +4872,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <Palette className="w-5 h-5 text-amber-500 shrink-0" />
                 <span className="font-bold text-sm leading-snug">एकीकृत ग्राफ़िक्स स्टूडियो</span>
-                <span className="text-[10px] bg-amber-600 text-white px-2 py-0.5 rounded font-black shrink-0">ACTIVE</span>
+                <span className="text-[10px] bg-amber-600 text-white px-2 py-0.5 rounded font-black shrink-0">सक्रिय</span>
               </div>
               <button
                 onClick={() => setActiveTab('overview')}
@@ -4959,7 +4904,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <Video className="w-5 h-5 text-red-500 shrink-0" />
                 <span className="font-bold text-sm leading-snug">एकीकृत वीडियो स्टूडियो</span>
-                <span className="text-[10px] bg-red-600 text-white px-2 py-0.5 rounded font-black shrink-0">ACTIVE</span>
+                <span className="text-[10px] bg-red-600 text-white px-2 py-0.5 rounded font-black shrink-0">सक्रिय</span>
               </div>
               <button
                 onClick={() => setActiveTab('overview')}
@@ -4990,8 +4935,8 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
             <div className="bg-slate-900 text-white p-3.5 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <Bot className="w-5 h-5 text-purple-400 shrink-0" />
-                <span className="font-bold text-sm leading-snug">एकीकृत AI न्यूज़ रूम</span>
-                <span className="text-[10px] bg-purple-600 text-white px-2 py-0.5 rounded font-black shrink-0">ACTIVE</span>
+                <span className="font-bold text-sm leading-snug">एकीकृत एआई न्यूज़ रूम</span>
+                <span className="text-[10px] bg-purple-600 text-white px-2 py-0.5 rounded font-black shrink-0">सक्रिय</span>
               </div>
               <button
                 onClick={() => setActiveTab('overview')}
@@ -5039,6 +4984,68 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
             onUpdateReporterCoins={onUpdateReporterCoins}
           />
         )}
+            </>
+          );
+
+          if (isDesktopViewport) {
+            return renderActiveAdminTabPanel();
+          }
+
+          return (
+            <div className="space-y-2.5">
+              {adminAccordionItems.map((item, idx) => {
+                const isActive = item.isPublishedShortcut
+                  ? activeTab === 'review_queue' && reviewQueueInitialTab === 'PUBLISHED'
+                  : activeTab === item.id && !(item.id === 'review_queue' && reviewQueueInitialTab === 'PUBLISHED');
+
+                return (
+                  <div
+                    key={`${item.id}-${item.label}`}
+                    id={`admin-step-${idx + 1}`}
+                    className="space-y-2 scroll-mt-[64px]"
+                  >
+                    <StepAccordionHeader
+                      stepNumber={idx + 1}
+                      label={item.label}
+                      badge={item.badge}
+                      accent={item.accent}
+                      isActive={isActive}
+                      onToggle={() => {
+                        if (isActive) {
+                          setActiveTab(null);
+                          return;
+                        }
+                        if (item.isPublishedShortcut) {
+                          setAutoCreateManualNews(false);
+                          setReviewQueueInitialTab('PUBLISHED');
+                          setReviewQueueSignal((s) => s + 1);
+                          setActiveTab('review_queue');
+                        } else if (item.id === 'review_queue') {
+                          setReviewQueueInitialTab('PENDING_REVIEW');
+                          setReviewQueueSignal((s) => s + 1);
+                          setActiveTab('review_queue');
+                        } else {
+                          setActiveTab(item.id);
+                        }
+                        window.setTimeout(() => {
+                          document.getElementById(`admin-step-${idx + 1}`)?.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'start',
+                          });
+                        }, 60);
+                      }}
+                    />
+                    {isActive && (
+                      <div className="animate-in fade-in duration-150">
+                        {renderActiveAdminTabPanel()}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Broadcast Alert Modal (Targeted Users / Districts / Categories / Reporters & Follow-Up) */}
