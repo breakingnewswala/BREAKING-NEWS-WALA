@@ -102,7 +102,7 @@ export const Footer: React.FC<FooterProps> = ({
               <div className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
                 <span>
-                  <strong>मुख्य संपादकीय कार्यालय:</strong> प्रेस परिसर, एमपी नगर जोन-1, भोपाल (मप्र) 462011 • शाखा ब्यूरो: ओरछा तिराहा, निवाड़ी (मप्र)
+                  <strong>मुख्य संपादकीय कार्यालय:</strong> 1st Floor, Infront Of RKMP Railway Station, F-7, Dynasty Apartment, E-2, Arera Colony, Bhopal, Madhya Pradesh 462016
                 </span>
               </div>
 

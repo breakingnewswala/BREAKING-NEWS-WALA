@@ -1057,7 +1057,7 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
                     BREAKING NEWS WALA न्यूज़ नेटवर्क प्राइवेट लिमिटेड
                   </h3>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    प्रेस परिसर, एमपी नगर जोन-1, भोपाल (मध्य प्रदेश) पिन: 462011 • शाखा ब्यूरो: ओरछा तिराहा, निवाड़ी (मप्र)
+                    1st Floor, Infront Of RKMP Railway Station, F-7, Dynasty Apartment, E-2, Arera Colony, Bhopal, Madhya Pradesh 462016
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-800 text-xs">
                     <div>
