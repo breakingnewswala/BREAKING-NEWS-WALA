@@ -96,6 +96,9 @@ export const App: React.FC = () => {
     tab: any = 'epaper_studio',
     action?: 'create' | 'drafts' | 'published' | 'templates' | 'archive'
   ) => {
+    if (!['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'CHIEF_EDITOR'].includes(currentRole)) {
+      return;
+    }
     setAdminInitialTab(tab);
     setAdminEpaperAction(action);
     navigateToTab('admin');
@@ -652,6 +655,9 @@ export const App: React.FC = () => {
   }, [authUser?.homeDistrict]);
 
   const navigateToTab = (tab: NavTab) => {
+    if (tab === 'admin' && !['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'CHIEF_EDITOR'].includes(currentRole)) {
+      return;
+    }
     setSelectedArticleId(null);
     setActiveTab(tab);
     const nextPath =
@@ -677,7 +683,10 @@ export const App: React.FC = () => {
     } else if (targetRole === 'REPORTER') {
       navigateToTab('reporter');
     } else if (targetRole === 'MASTER_ADMIN') {
-      navigateToTab('admin');
+      setSelectedArticleId(null);
+      setActiveTab('admin');
+      window.history.pushState({}, '', '/admin');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -1880,8 +1889,8 @@ export const App: React.FC = () => {
               />
             )}
 
-            {/* Surface 4: Admin Control Panel */}
-            {activeTab === 'admin' && (
+            {/* Surface 4: Admin Control Panel (Strictly guarded by editorial admin roles) */}
+            {activeTab === 'admin' && ['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'CHIEF_EDITOR'].includes(currentRole) && (
               <AdminControlScreen
                 articles={articles}
                 pendingArticles={pendingStories}
@@ -2244,10 +2253,16 @@ export const App: React.FC = () => {
               )}
             </div>
 
-            <div className="bg-slate-50 p-3.5 border-t border-slate-200 flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-600">
-                कुल प्रतीक्षारत: <span className="text-red-600 font-bold">{pendingStories.length}</span>
-              </span>
+            <div className="bg-slate-50 p-3.5 border-t border-slate-200 flex items-center justify-between gap-2">
+              {['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'CHIEF_EDITOR'].includes(currentRole) ? (
+                <span className="text-xs font-semibold text-slate-600">
+                  कुल प्रतीक्षारत: <span className="text-red-600 font-bold">{pendingStories.length}</span>
+                </span>
+              ) : (
+                <span className="text-xs font-semibold text-slate-600">
+                  कुल सूचनाएं: <span className="text-red-600 font-bold">{inAppNotifications.length}</span>
+                </span>
+              )}
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowPendingAlertModal(false)}
@@ -2255,16 +2270,18 @@ export const App: React.FC = () => {
                 >
                   बंद करें
                 </button>
-                <button
-                  onClick={() => {
-                    setShowPendingAlertModal(false);
-                    handleNavigateToAdminWithEpaperAction('review_queue');
-                  }}
-                  className="px-4 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors flex items-center gap-1.5 shadow-xs"
-                >
-                  समीक्षा कतार खोलें
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </button>
+                {['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'CHIEF_EDITOR'].includes(currentRole) && (
+                  <button
+                    onClick={() => {
+                      setShowPendingAlertModal(false);
+                      handleNavigateToAdminWithEpaperAction('review_queue');
+                    }}
+                    className="px-4 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors flex items-center gap-1.5 shadow-xs"
+                  >
+                    समीक्षा कतार खोलें
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           </div>

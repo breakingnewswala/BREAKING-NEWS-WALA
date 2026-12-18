@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import {
+  Camera,
   CheckCircle2,
   MapPin,
   MessageCircle,
   ShieldCheck,
+  Trash2,
   UserCheck,
   PenTool,
   Loader2,
@@ -58,6 +60,35 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handlePhotoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setErrorMsg('कृपया केवल इमेज फ़ाइल (JPG, PNG, WebP) चुनें।');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        setPhotoUrl(canvas.toDataURL('image/jpeg', 0.82));
+        setErrorMsg(null);
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  };
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   const handleSendOtp = async () => {
@@ -236,14 +267,45 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block font-bold text-slate-700 mb-1">प्रोफ़ाइल फ़ोटो URL (वैकल्पिक)</label>
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+            <label className="block font-bold text-slate-800">प्रोफ़ाइल फ़ोटो (वैकल्पिक)</label>
+            <div className="flex items-center gap-3">
+              <div className="w-14 h-14 rounded-full border-2 border-slate-300 bg-white overflow-hidden flex items-center justify-center shrink-0">
+                {photoUrl ? (
+                  <img src={photoUrl} alt="Profile preview" className="w-full h-full object-cover" />
+                ) : (
+                  <Camera className="w-6 h-6 text-slate-400" />
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 flex-1">
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer transition-colors">
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>{photoUrl ? 'फ़ोटो बदलें' : 'फ़ोटो अपलोड करें'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhotoFileChange}
+                    className="hidden"
+                  />
+                </label>
+                {photoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setPhotoUrl('')}
+                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>हटाएं</span>
+                  </button>
+                )}
+              </div>
+            </div>
             <input
               type="url"
-              value={photoUrl}
+              value={photoUrl.startsWith('data:') ? '' : photoUrl}
               onChange={(e) => setPhotoUrl(e.target.value)}
-              placeholder="https://... (प्रोफ़ाइल फ़ोटो लिंक)"
-              className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-red-500"
+              placeholder="या इमेज लिंक पेस्ट करें (https://...)"
+              className="w-full px-3 py-2 border border-slate-300 bg-white rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-red-500"
             />
           </div>
 

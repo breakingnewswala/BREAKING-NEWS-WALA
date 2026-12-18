@@ -143,16 +143,17 @@ export const Footer: React.FC<FooterProps> = ({
           </div>
         </div>
 
-        {/* Bottom Legal Copyright Bar (Balanced Mobile & Web + Made in India) */}
-        <div className="mt-6 pt-5 border-t border-slate-900 flex flex-col lg:flex-row items-center justify-between gap-3 text-center lg:text-left text-slate-400 text-[11px]">
-          <div className="flex flex-wrap items-center justify-center lg:justify-start gap-1.5 leading-relaxed">
-            <span>
-              © {new Date().getFullYear()} <strong className="text-white">ब्रेकिंग न्यूज़ वाला</strong> एवं{' '}
-              <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong> • सर्वाधिकार सुरक्षित
-            </span>
-            <span className="text-slate-600">•</span>
+        {/* Bottom Legal Copyright Bar (Balanced Mobile & Web + Made in ❤️ India) */}
+        <div className="mt-6 pt-5 border-t border-slate-900 flex flex-col items-center justify-center gap-2.5 text-center text-slate-400 text-[11px]">
+          <div className="leading-relaxed">
+            © {new Date().getFullYear()} <strong className="text-white">ब्रेकिंग न्यूज़ वाला</strong> एवं{' '}
+            <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong>।
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 text-slate-300 font-medium">
+            <span>सर्वाधिकार सुरक्षित</span>
+            <span className="text-slate-600">|</span>
             <span className="inline-flex items-center gap-1 font-bold text-slate-200">
-              <span className="text-red-500" aria-label="love">❤️</span> Made in India
+              Made in <span className="text-red-500" aria-label="love">❤️</span> India
             </span>
           </div>
 
