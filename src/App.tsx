@@ -503,9 +503,18 @@ export const App: React.FC = () => {
     };
   }, [currentRole, articles]);
 
-  // Dynamic Domain-Aware Browser Tab Title (khabridas.com vs breakingnewswala.com)
+  // Dynamic Domain-Aware Browser Tab Title & Favicon (khabridas.com vs breakingnewswala.com)
   useEffect(() => {
     const isKhabridas = isKhabaridasDomain();
+    const favLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    const appleLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+    if (favLink) {
+      favLink.href = isKhabridas ? '/brand/khabridas-favicon.png' : '/brand/favicon.png';
+    }
+    if (appleLink) {
+      appleLink.href = isKhabridas ? '/brand/khabridas-icon-192.png' : '/brand/icon-192.png';
+    }
+
     const brandTitle = isKhabridas
       ? 'खबरीदास की कलम (साप्ताहिक समाचार)'
       : 'BREAKING NEWS WALA';

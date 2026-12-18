@@ -2,12 +2,25 @@
 <html lang="hi">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/brand/favicon.png" />
-    <link rel="apple-touch-icon" href="/brand/icon-192.png" />
+    <link id="bnw-favicon" rel="icon" type="image/png" href="/brand/favicon.png" />
+    <link id="bnw-apple-icon" rel="apple-touch-icon" href="/brand/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#ED1727" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>BREAKING NEWS WALA</title>
+    <script>
+      (function () {
+        var h = (window.location.hostname || '').toLowerCase();
+        var isK = h === 'khabridas.com' || h.endsWith('.khabridas.com') || h === 'khabaridas.com' || h.endsWith('.khabaridas.com');
+        if (isK) {
+          var fav = document.getElementById('bnw-favicon');
+          var apple = document.getElementById('bnw-apple-icon');
+          if (fav) fav.href = '/brand/khabridas-favicon.png';
+          if (apple) apple.href = '/brand/khabridas-icon-192.png';
+          document.title = 'खबरीदास की कलम (साप्ताहिक समाचार) — मध्य प्रदेश न्यूज़ व ई-पेपर';
+        }
+      })();
+    </script>
     <meta name="description" content="मध्य प्रदेश का सबसे तेज़ डिजिटल न्यूज़ नेटवर्क — 55 जिले, ई-पेपर, लाइव ब्रेकिंग न्यूज़ एवं फील्ड रिपोर्टर डेस्क।" />
     
     <!-- OpenGraph -->
