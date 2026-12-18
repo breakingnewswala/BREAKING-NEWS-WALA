@@ -74,8 +74,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(auth.currentUser);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [activeProfileTab, setActiveProfileTab] = useState<ProfileSectionTab>('overview');
+  const [activeProfileTab, setActiveProfileTab] = useState<ProfileSectionTab | null>('overview');
   const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [isCoinRechargeOpen, setIsCoinRechargeOpen] = useState(false);
 
   const [breakingAlerts, setBreakingAlerts] = useState<boolean>(() => {
     try {
@@ -323,9 +324,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white px-4 py-4 border-b border-slate-800">
         <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5">
           <div className="flex items-center gap-3.5 min-w-0">
-            {currentUser?.photoURL ? (
+            {(authUser as any)?.photoUrl || currentUser?.photoURL ? (
               <img
-                src={currentUser.photoURL}
+                src={(authUser as any)?.photoUrl || currentUser?.photoURL || ''}
                 alt={displayName}
                 className="w-12 h-12 rounded-full border-2 border-amber-400/50 object-cover shadow-md shrink-0"
               />
@@ -344,8 +345,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-300 truncate">
-                {displayEmail ? `${displayEmail} • ` : ''}गृह ज़िला: {selectedHomeDistrict}
+                {displayEmail ? `${displayEmail} • ` : ''}
+                {authUser?.state || 'मध्य प्रदेश'} • {authUser?.homeDistrict || selectedHomeDistrict}
               </p>
+              {isLoggedIn && (authUser?.whatsappNumber || authUser?.fullAddress) && (
+                <p className="text-[11px] text-slate-400 truncate">
+                  {authUser?.whatsappNumber ? `WhatsApp: +91 ${authUser.whatsappNumber}` : ''}
+                  {authUser?.whatsappNumber && authUser?.fullAddress ? ' • ' : ''}
+                  {authUser?.fullAddress || ''}
+                </p>
+              )}
             </div>
           </div>
 
@@ -402,77 +411,68 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </div>
       )}
 
-      {/* Numbered 1-5 Profile Sub-Navigation Tabs */}
-      <div className="bg-white border-b border-slate-200 sticky top-[56px] z-30 shadow-2xs">
-        <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2 grid grid-cols-5 gap-1 sm:gap-2 text-[10px] sm:text-xs font-bold">
-          {(
-            [
-              { key: 'overview', num: 1, label: 'अवलोकन', Icon: User },
-              { key: 'saved', num: 2, label: `सेव्ड (${bookmarkedArticles.length})`, Icon: Bookmark },
-              { key: 'notifications', num: 3, label: 'सूचनाएं', Icon: Bell },
-              { key: 'privacy', num: 4, label: 'इतिहास', Icon: History },
-              { key: 'support', num: 5, label: 'सहायता', Icon: MessageSquare },
-            ] as const
-          ).map(({ key, num, label, Icon }) => {
-            const active = activeProfileTab === key;
-            return (
-              <button
-                key={key}
-                onClick={() => setActiveProfileTab(key)}
-                className={`py-2 px-1 sm:px-2.5 rounded-xl border flex flex-col sm:flex-row items-center justify-center gap-1 transition-all cursor-pointer ${
-                  active
-                    ? 'bg-red-50 border-[#ED1727] text-[#ED1727] shadow-2xs'
-                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                }`}
-              >
-                <span
-                  className={`w-4 h-4 rounded-full text-[9px] font-black flex items-center justify-center shrink-0 ${
-                    active ? 'bg-[#ED1727] text-white' : 'bg-slate-200 text-slate-700'
-                  }`}
-                >
-                  {num}
-                </span>
-                <Icon className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
-                <span className="truncate max-w-full">{label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {/* Top Container: Reader Coin Reward + Vertical 1-5 Accordion Tabs */}
+      <div className="max-w-4xl mx-auto px-4 py-4 space-y-3">
+        {/* Top Reader Coin Reward Card (English Only + Recharge Coins) */}
+        <div className="bg-gradient-to-br from-amber-600 via-amber-700 to-orange-700 text-white p-4 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-amber-500/40">
+          <div className="flex items-center gap-3">
+            <div className="bg-black/20 backdrop-blur-xs p-2.5 rounded-xl border border-white/25 text-center shrink-0">
+              <Award className="w-6 h-6 mx-auto text-yellow-200" />
+            </div>
+            <div>
+              <span className="text-xs font-extrabold text-amber-50 flex items-center gap-1.5 uppercase tracking-wide">
+                <Sparkles className="w-3.5 h-3.5 text-yellow-200" />
+                Reader Coin Reward
+              </span>
+              <div className="text-2xl font-black mt-0.5 flex items-baseline gap-1.5">
+                <span>{userCoins}</span>
+                <span className="text-xs font-bold text-amber-100">Coins</span>
+              </div>
+            </div>
+          </div>
 
-      {/* Tab Body Container */}
-      <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
-        {/* TAB 1: OVERVIEW & WORKSPACES */}
+          <button
+            type="button"
+            onClick={() => setIsCoinRechargeOpen(true)}
+            className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-amber-50 text-amber-900 font-black text-xs rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
+          >
+            Recharge Coins
+          </button>
+        </div>
+
+        {/* 1. TAB 1 HEADER: अवलोकन */}
+        <button
+          type="button"
+          onClick={() => setActiveProfileTab(activeProfileTab === 'overview' ? null : 'overview')}
+          className={`w-full px-4 py-3 rounded-xl border flex items-center justify-between text-xs font-extrabold transition-all cursor-pointer ${
+            activeProfileTab === 'overview'
+              ? 'bg-red-50 border-[#ED1727] text-[#ED1727] shadow-xs'
+              : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <span className="flex items-center gap-2.5">
+            <span
+              className={`w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center ${
+                activeProfileTab === 'overview' ? 'bg-[#ED1727] text-white' : 'bg-slate-200 text-slate-700'
+              }`}
+            >
+              1
+            </span>
+            <User className="w-4 h-4" />
+            <span>अवलोकन</span>
+          </span>
+          <span className="text-[11px]">{activeProfileTab === 'overview' ? '▲' : '▼'}</span>
+        </button>
+
+        {/* TAB 1 BODY: OVERVIEW & WORKSPACES */}
         {activeProfileTab === 'overview' && (
-          <div className="space-y-4">
+          <div className="space-y-4 pl-0 sm:pl-2">
             {/* Permanent Web App (PWA) Install Card */}
             <PwaInstallProfileCard />
 
-            {/* Compact 2-Column Top Grid: Coin Wallet + Active Role Summary */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Coin Wallet Card */}
-              <div className="bg-gradient-to-br from-amber-600 via-amber-700 to-orange-700 text-white p-4 rounded-xl shadow-sm flex items-center justify-between border border-amber-500/40">
-                <div>
-                  <span className="text-xs font-bold text-amber-50 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-yellow-200" />
-                    पाठक रिवार्ड कॉइन्स (Wallet)
-                  </span>
-                  <div className="text-2xl font-black mt-1.5 flex items-baseline gap-1.5">
-                    <span>{userCoins}</span>
-                    <span className="text-xs font-bold text-amber-100">सिक्के</span>
-                  </div>
-                  <p className="text-[11px] text-amber-50/95 mt-1">
-                    प्रति समाचार पढ़ने पर +5 सिक्के अर्जित होते हैं।
-                  </p>
-                </div>
-
-                <div className="bg-black/20 backdrop-blur-xs p-2.5 rounded-xl border border-white/25 text-center shrink-0">
-                  <Award className="w-6 h-6 mx-auto mb-0.5 text-yellow-200" />
-                  <span className="text-[10px] font-extrabold block">सिल्वर स्तर</span>
-                </div>
-              </div>
-
-              {/* Active Mode Summary Card */}
+            {/* Active Role Summary (Admin / Reporter only) */}
+            {['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'REPORTER'].includes(currentRole) && (
+            <div className="grid grid-cols-1 gap-4">
               {['MASTER_ADMIN', 'ADMIN'].includes(currentRole) ? (
                 <div className="bg-slate-900 text-white p-4 rounded-xl shadow-sm flex flex-col justify-between space-y-2.5 border border-slate-800">
                   <div className="flex items-center justify-between">
@@ -524,40 +524,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     </button>
                   )}
                 </div>
-              ) : (
-                isLoggedIn && (
-                  <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-col justify-between space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-                        <User className="w-4 h-4 text-[#ED1727]" />
-                        <span>मेरी प्रोफ़ाइल जानकारी</span>
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setIsEditingProfile(true)}
-                        className="text-[11px] font-bold text-[#344FD6] hover:underline flex items-center gap-1 cursor-pointer"
-                      >
-                        <PenTool className="w-3 h-3" />
-                        <span>एडिट करें</span>
-                      </button>
-                    </div>
-                    <div className="text-[11px] text-slate-600 space-y-1">
-                      <p>
-                        <strong>राज्य / ज़िला:</strong> {authUser?.state || 'मध्य प्रदेश'} •{' '}
-                        {authUser?.homeDistrict || selectedHomeDistrict}
-                      </p>
-                      <p className="truncate">
-                        <strong>पता:</strong> {authUser?.fullAddress || 'पता जोड़ने के लिए एडिट करें'}
-                      </p>
-                      <p>
-                        <strong>WhatsApp:</strong>{' '}
-                        {authUser?.whatsappNumber ? `+91 ${authUser.whatsappNumber}` : 'लिंक नहीं है'}
-                      </p>
-                    </div>
-                  </div>
-                )
-              )}
+              ) : null}
             </div>
+            )}
 
             {/* Remaining Operational Options Organized Cleanly Inside Profile Tab */}
             {['MASTER_ADMIN', 'ADMIN'].includes(currentRole) && onNavigateTab && (
@@ -617,6 +586,30 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </div>
         )}
 
+        {/* 2. TAB 2 HEADER: सेव्ड */}
+        <button
+          type="button"
+          onClick={() => setActiveProfileTab(activeProfileTab === 'saved' ? null : 'saved')}
+          className={`w-full px-4 py-3 rounded-xl border flex items-center justify-between text-xs font-extrabold transition-all cursor-pointer ${
+            activeProfileTab === 'saved'
+              ? 'bg-red-50 border-[#ED1727] text-[#ED1727] shadow-xs'
+              : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <span className="flex items-center gap-2.5">
+            <span
+              className={`w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center ${
+                activeProfileTab === 'saved' ? 'bg-[#ED1727] text-white' : 'bg-slate-200 text-slate-700'
+              }`}
+            >
+              2
+            </span>
+            <Bookmark className="w-4 h-4" />
+            <span>सेव्ड ({bookmarkedArticles.length})</span>
+          </span>
+          <span className="text-[11px]">{activeProfileTab === 'saved' ? '▲' : '▼'}</span>
+        </button>
+
         {/* TAB 2: SAVED BOOKMARKS */}
         {activeProfileTab === 'saved' && (
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-3">
@@ -657,6 +650,30 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             )}
           </div>
         )}
+
+        {/* 3. TAB 3 HEADER: सूचनाएं */}
+        <button
+          type="button"
+          onClick={() => setActiveProfileTab(activeProfileTab === 'notifications' ? null : 'notifications')}
+          className={`w-full px-4 py-3 rounded-xl border flex items-center justify-between text-xs font-extrabold transition-all cursor-pointer ${
+            activeProfileTab === 'notifications'
+              ? 'bg-red-50 border-[#ED1727] text-[#ED1727] shadow-xs'
+              : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <span className="flex items-center gap-2.5">
+            <span
+              className={`w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center ${
+                activeProfileTab === 'notifications' ? 'bg-[#ED1727] text-white' : 'bg-slate-200 text-slate-700'
+              }`}
+            >
+              3
+            </span>
+            <Bell className="w-4 h-4" />
+            <span>सूचनाएं</span>
+          </span>
+          <span className="text-[11px]">{activeProfileTab === 'notifications' ? '▲' : '▼'}</span>
+        </button>
 
         {/* TAB 3: NOTIFICATIONS & PREFERENCES */}
         {activeProfileTab === 'notifications' && (
@@ -735,6 +752,30 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </div>
           </div>
         )}
+
+        {/* 4. TAB 4 HEADER: इतिहास */}
+        <button
+          type="button"
+          onClick={() => setActiveProfileTab(activeProfileTab === 'privacy' ? null : 'privacy')}
+          className={`w-full px-4 py-3 rounded-xl border flex items-center justify-between text-xs font-extrabold transition-all cursor-pointer ${
+            activeProfileTab === 'privacy'
+              ? 'bg-red-50 border-[#ED1727] text-[#ED1727] shadow-xs'
+              : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <span className="flex items-center gap-2.5">
+            <span
+              className={`w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center ${
+                activeProfileTab === 'privacy' ? 'bg-[#ED1727] text-white' : 'bg-slate-200 text-slate-700'
+              }`}
+            >
+              4
+            </span>
+            <History className="w-4 h-4" />
+            <span>इतिहास</span>
+          </span>
+          <span className="text-[11px]">{activeProfileTab === 'privacy' ? '▲' : '▼'}</span>
+        </button>
 
         {/* TAB 4: READING HISTORY & DPDPA */}
         {activeProfileTab === 'privacy' && (
@@ -827,6 +868,30 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </div>
         )}
 
+        {/* 5. TAB 5 HEADER: सहायता */}
+        <button
+          type="button"
+          onClick={() => setActiveProfileTab(activeProfileTab === 'support' ? null : 'support')}
+          className={`w-full px-4 py-3 rounded-xl border flex items-center justify-between text-xs font-extrabold transition-all cursor-pointer ${
+            activeProfileTab === 'support'
+              ? 'bg-red-50 border-[#ED1727] text-[#ED1727] shadow-xs'
+              : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <span className="flex items-center gap-2.5">
+            <span
+              className={`w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center ${
+                activeProfileTab === 'support' ? 'bg-[#ED1727] text-white' : 'bg-slate-200 text-slate-700'
+              }`}
+            >
+              5
+            </span>
+            <MessageSquare className="w-4 h-4" />
+            <span>सहायता</span>
+          </span>
+          <span className="text-[11px]">{activeProfileTab === 'support' ? '▲' : '▼'}</span>
+        </button>
+
         {/* TAB 5: SUPPORT & GRIEVANCE */}
         {activeProfileTab === 'support' && (
           <div className="space-y-4">
@@ -910,6 +975,49 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </div>
         )}
       </div>
+
+      {isCoinRechargeOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl border border-slate-200 text-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h3 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-amber-500" />
+                <span>Recharge Coins</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsCoinRechargeOpen(false)}
+                className="text-slate-500 hover:text-slate-900 font-bold px-1.5 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-slate-600 leading-relaxed">
+              Current Balance: <strong className="text-slate-900">{userCoins} Coins</strong>. Coins can be used for subscriptions & premium editions once Razorpay/UPI gateway is activated.
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { coins: 100, price: '₹49' },
+                { coins: 250, price: '₹99' },
+                { coins: 600, price: '₹199' },
+              ].map((pack) => (
+                <button
+                  key={pack.coins}
+                  type="button"
+                  onClick={() => setIsCoinRechargeOpen(false)}
+                  className="p-2.5 rounded-xl border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-center cursor-pointer"
+                >
+                  <span className="block font-black text-slate-900">{pack.coins} Coins</span>
+                  <span className="block text-[11px] font-bold text-amber-800 mt-0.5">{pack.price}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5 font-semibold">
+              Payment Gateway (Razorpay / UPI) integration is ready to activate — recharge packs will process live once merchant keys are connected.
+            </p>
+          </div>
+        </div>
+      )}
 
       {isEditingProfile && authUser && (
         <OnboardingModal

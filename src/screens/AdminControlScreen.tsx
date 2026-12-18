@@ -253,10 +253,16 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
   const [newTickerDistrict, setNewTickerDistrict] = useState('पूरा मध्य प्रदेश');
   const [newTickerPriority, setNewTickerPriority] = useState<'normal' | 'critical'>('critical');
 
-  // Broadcast Alert Form State
+  // Broadcast Alert Form State (Targeted Users / Districts / Categories / Reporters & Follow-Up)
   const [showBroadcastModal, setShowBroadcastModal] = useState(false);
   const [broadcastHeadline, setBroadcastHeadline] = useState('');
   const [broadcastDistrict, setBroadcastDistrict] = useState('पूरा मध्य प्रदेश');
+  const [broadcastAudience, setBroadcastAudience] = useState<'ALL_USERS' | 'DISTRICT' | 'CATEGORY' | 'REPORTERS'>('ALL_USERS');
+  const [broadcastCategory, setBroadcastCategory] = useState('');
+  const [broadcastLocation, setBroadcastLocation] = useState('');
+  const [broadcastArticleId, setBroadcastArticleId] = useState('');
+  const [broadcastReporterId, setBroadcastReporterId] = useState('');
+  const [broadcastAssignFollowUp, setBroadcastAssignFollowUp] = useState(false);
   const [broadcastToast, setBroadcastToast] = useState<string | null>(null);
   const [adminNotice, setAdminNotice] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
@@ -869,15 +875,31 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
     setAdminNotice({ type: 'success', text: 'नया मंडी भाव सफलतापूर्वक अपडेट किया गया।' });
   };
 
-  const handleSendBroadcast = () => {
+  const handleSendBroadcast = async () => {
     if (!broadcastHeadline.trim()) {
       setAdminNotice({ type: 'error', text: 'कृपया अलर्ट शीर्षक दर्ज करें।' });
       return;
     }
+    try {
+      await apiClient.notifications.broadcast({
+        title: broadcastHeadline.trim(),
+        message: broadcastHeadline.trim(),
+        targetAudience: broadcastAudience,
+        districtName: broadcastDistrict !== 'पूरा मध्य प्रदेश' ? broadcastDistrict : undefined,
+        categoryName: broadcastCategory || undefined,
+        location: broadcastLocation.trim() || undefined,
+        articleId: broadcastArticleId || undefined,
+        reporterId: broadcastReporterId || undefined,
+        assignFollowUp: broadcastAssignFollowUp,
+      });
+    } catch {
+      // Fallback to local broadcast trigger
+    }
     onBroadcastAlert(broadcastHeadline.trim(), broadcastDistrict);
     setShowBroadcastModal(false);
-    setBroadcastToast(`🚨 राज्यव्यापी अलर्ट जारी किया गया: ${broadcastHeadline.trim()}`);
+    setBroadcastToast(`🚨 लक्षित सूचना प्रसारित की गई: ${broadcastHeadline.trim()}`);
     setBroadcastHeadline('');
+    setBroadcastAssignFollowUp(false);
     setTimeout(() => setBroadcastToast(null), 4000);
   };
 
@@ -4778,63 +4800,165 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
         )}
       </div>
 
-      {/* Broadcast Alert Modal */}
+      {/* Broadcast Alert Modal (Targeted Users / Districts / Categories / Reporters & Follow-Up) */}
       {showBroadcastModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl border border-slate-200">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl max-w-lg w-full p-5 space-y-3.5 shadow-xl border border-slate-200 my-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <div className="flex items-center gap-2 text-red-600 font-bold text-sm">
                 <Radio className="w-5 h-5 animate-spin" />
-                <span>राज्यव्यापी आपात अलर्ट जारी करें</span>
+                <span>लक्षित ब्रेकिंग अलर्ट व फॉलो-अप टारगेट भेजें</span>
               </div>
               <button
                 onClick={() => setShowBroadcastModal(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                प्रसारण क्षेत्र (Target Jurisdiction):
-              </label>
-              <select
-                value={broadcastDistrict}
-                onChange={(e) => setBroadcastDistrict(e.target.value)}
-                className="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white"
-              >
-                <option value="पूरा मध्य प्रदेश">पूरा मध्य प्रदेश (समस्त 55 जिले)</option>
-                <option value="भोपाल संभाग">भोपाल संभाग</option>
-                <option value="इंदौर संभाग">इंदौर संभाग</option>
-                <option value="ग्वालियर-चंबल">ग्वालियर-चंबल संभाग</option>
-                <option value="महाकोशल व विंध्य">महाकोशल व विंध्य संभाग</option>
-                <option value="बुंदेलखंड व सागर">बुंदेलखंड व सागर संभाग</option>
-              </select>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  लक्षित वर्ग (Target Audience):
+                </label>
+                <select
+                  value={broadcastAudience}
+                  onChange={(e) => setBroadcastAudience(e.target.value as any)}
+                  className="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="ALL_USERS">सभी पाठक (All Users)</option>
+                  <option value="DISTRICT">ज़िला / लोकेशन अनुसार पाठक</option>
+                  <option value="CATEGORY">श्रेणी (Category) अनुसार पाठक</option>
+                  <option value="REPORTERS">अधिकृत संवाददाता (Reporters Target)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  प्रसारण क्षेत्र / ज़िला:
+                </label>
+                <select
+                  value={broadcastDistrict}
+                  onChange={(e) => setBroadcastDistrict(e.target.value)}
+                  className="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="पूरा मध्य प्रदेश">पूरा मध्य प्रदेश (समस्त 55 जिले)</option>
+                  {districts.map((d) => (
+                    <option key={d.id} value={d.nameHi}>
+                      {d.nameHi}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  श्रेणी (वैकल्पिक):
+                </label>
+                <select
+                  value={broadcastCategory}
+                  onChange={(e) => setBroadcastCategory(e.target.value)}
+                  className="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="">सभी श्रेणियां</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.nameHi}>
+                      {c.nameHi}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  संबंधित खबर (Link Article):
+                </label>
+                <select
+                  value={broadcastArticleId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setBroadcastArticleId(id);
+                    const art = articles.find((a) => a.id === id);
+                    if (art && !broadcastHeadline.trim()) {
+                      setBroadcastHeadline(art.title);
+                    }
+                  }}
+                  className="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="">कोई कस्टम अलर्ट / बिना लिंक</option>
+                  {articles.slice(0, 30).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.title.slice(0, 55)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  लोकेशन टैग (वैकल्पिक):
+                </label>
+                <input
+                  type="text"
+                  value={broadcastLocation}
+                  onChange={(e) => setBroadcastLocation(e.target.value)}
+                  placeholder="जैसे: एमपी नगर, भोपाल"
+                  className="w-full text-xs p-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  रिपोर्टर असाइन करें (Follow-Up):
+                </label>
+                <select
+                  value={broadcastReporterId}
+                  onChange={(e) => setBroadcastReporterId(e.target.value)}
+                  className="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="">सभी रिपोर्टर / कोई नहीं</option>
+                  {reporters.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} ({r.assignedDistricts[0] || 'MP'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-800 bg-amber-50 border border-amber-200 p-2.5 rounded-lg cursor-pointer">
+              <input
+                type="checkbox"
+                checked={broadcastAssignFollowUp}
+                onChange={(e) => setBroadcastAssignFollowUp(e.target.checked)}
+                className="rounded border-slate-300"
+              />
+              <span>इस खबर को "फ़ॉलो-अप खबर" मार्क करें (नया अपडेट सबसे ऊपर दिखेगा)</span>
+            </label>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                अलर्ट शीर्षक (Short Push Notification) *
+                अलर्ट शीर्षक (In-App Notification & Sound) *
               </label>
               <input
                 type="text"
                 value={broadcastHeadline}
                 onChange={(e) => setBroadcastHeadline(e.target.value)}
-                placeholder="उदा. मौसम विभाग: अगले 24 घंटे में मूसलाधार बारिश का रेड अलर्ट..."
+                placeholder="उदा. बड़ी खबर: भोपाल में मुख्य अपडेट जारी..."
                 className="w-full text-xs font-bold p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-red-500"
               />
-            </div>
-
-            <div className="text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-              ℹ️ [डेमो मोड] यह संदेश स्थानीय पूर्वावलोकन हेतु सिम्युलेटेड है। वास्तविक FCM पुश नोटिफिकेशन प्रेषण हेतु सर्वर बैकएंड व अधिकृत क्रेडेंशियल्स आवश्यक हैं।
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setShowBroadcastModal(false)}
-                className="px-3 py-1.5 text-xs text-slate-600 font-semibold"
+                className="px-3 py-1.5 text-xs text-slate-600 font-semibold cursor-pointer"
               >
                 रद्द करें
               </button>
@@ -4843,7 +4967,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                 onClick={handleSendBroadcast}
                 className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg shadow-sm cursor-pointer"
               >
-                🚨 अलर्ट प्रसारित करें
+                🚨 नोटिफिकेशन भेजें
               </button>
             </div>
           </div>

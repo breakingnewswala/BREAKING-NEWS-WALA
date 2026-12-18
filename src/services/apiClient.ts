@@ -569,6 +569,7 @@ export const apiClient = {
     async completeOnboarding(payload: {
       mode: 'READER' | 'REPORTER';
       fullName?: string;
+      photoUrl?: string;
       state: string;
       homeDistrict: string;
       fullAddress: string;
@@ -586,6 +587,57 @@ export const apiClient = {
         return res.data;
       }
       throw new Error(res.error?.message || 'पंजीकरण विवरण सहेजने में त्रुटि हुई।');
+    },
+  },
+
+  notifications: {
+    async listPublic(params?: { district?: string; category?: string }): Promise<any[]> {
+      const qs = new URLSearchParams();
+      if (params?.district) qs.set('district', params.district);
+      if (params?.category) qs.set('category', params.category);
+      const q = qs.toString();
+      const res = await request<any[]>(`/public/notifications${q ? `?${q}` : ''}`);
+      return res.success && Array.isArray(res.data) ? res.data : [];
+    },
+
+    async broadcast(payload: {
+      title: string;
+      message?: string;
+      articleId?: string;
+      targetAudience: 'ALL_USERS' | 'DISTRICT' | 'CATEGORY' | 'REPORTERS';
+      districtName?: string;
+      categoryName?: string;
+      location?: string;
+      reporterId?: string;
+      assignFollowUp?: boolean;
+    }): Promise<any> {
+      const res = await request<any>('/admin/notifications/broadcast', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (res.success && res.data) return res.data;
+      throw new Error(res.error?.message || 'सूचना प्रसारित करने में त्रुटि हुई।');
+    },
+
+    async submitFollowUpUpdate(
+      articleId: string,
+      payload: { headline: string; updateText: string; authorName?: string; submitForReview?: boolean }
+    ): Promise<any> {
+      const res = await request<any>(`/articles/${encodeURIComponent(articleId)}/follow-up-update`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (res.success && res.data) return res.data;
+      throw new Error(res.error?.message || 'फ़ॉलो-अप अपडेट भेजने में त्रुटि हुई।');
+    },
+
+    async approveFollowUpUpdate(articleId: string): Promise<any> {
+      const res = await request<any>(`/admin/articles/${encodeURIComponent(articleId)}/approve-follow-up`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      if (res.success && res.data) return res.data;
+      throw new Error(res.error?.message || 'फ़ॉलो-अप अनुमोदन में त्रुटि हुई।');
     },
   },
 

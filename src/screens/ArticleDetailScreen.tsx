@@ -722,6 +722,50 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
           </div>
         )}
 
+        {/* Live Follow-Up Story Updates Timeline (Newest Update on Top, Existing Story Below) */}
+        {Array.isArray((article as any).followUpUpdates) && (article as any).followUpUpdates.length > 0 && (
+          <div className="mt-4 bg-gradient-to-b from-red-50/80 to-white border-2 border-red-200 rounded-2xl p-4 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between gap-2 border-b border-red-200 pb-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#ED1727]">
+                <span className="w-2 h-2 rounded-full bg-[#ED1727] animate-ping" />
+                फ़ॉलो-अप लाइव अपडेट्स (नवीनतम सबसे ऊपर)
+              </span>
+              <span className="text-[10px] font-bold bg-red-100 text-red-800 px-2 py-0.5 rounded-full">
+                {(article as any).followUpUpdates.length} अपडेट
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {(article as any).followUpUpdates.map((fu: any, fuIdx: number) => (
+                <div
+                  key={fu.id || fuIdx}
+                  className={`p-3 rounded-xl border ${
+                    fuIdx === 0
+                      ? 'bg-white border-red-300 shadow-xs'
+                      : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-500 mb-1">
+                    <span className={fuIdx === 0 ? 'text-[#ED1727] font-black' : 'text-slate-600'}>
+                      {fuIdx === 0 ? '● ताज़ा अपडेट' : `अपडेट #${(article as any).followUpUpdates.length - fuIdx}`}
+                      {fu.authorName ? ` • ${fu.authorName}` : ''}
+                    </span>
+                    {fu.createdAt && (
+                      <span>{new Date(fu.createdAt).toLocaleString('hi-IN')}</span>
+                    )}
+                  </div>
+                  <h4 className="text-sm font-black text-slate-900 leading-snug">
+                    {fu.headline}
+                  </h4>
+                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed mt-1 whitespace-pre-line">
+                    {fu.updateText}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Body-Placed Photos & Paragraphs (Supports AFTER_PARAGRAPH_1 / 2, MID_BODY, END_GALLERY & [INLINE_IMAGE:...]) */}
         {(() => {
           const allBodyImages: Array<{ id?: string; url: string; caption?: string; credit?: string; placement?: string }> = [];

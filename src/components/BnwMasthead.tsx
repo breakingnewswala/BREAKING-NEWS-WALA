@@ -28,6 +28,7 @@ interface BnwMastheadProps {
   userDisplayName?: string;
   userPhotoUrl?: string;
   pendingQueueCount?: number;
+  unreadNotificationCount?: number;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
   onNotificationClick?: () => void;
@@ -46,6 +47,7 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
   userDisplayName,
   userPhotoUrl,
   pendingQueueCount = 0,
+  unreadNotificationCount = 0,
   onNotificationClick,
 }) => {
   const isMasterAccount = Boolean(isAuthenticated) && accountRole === 'MASTER_ADMIN';
@@ -227,22 +229,25 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
             <Search className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
 
-          {/* Notification Alert Bell (Authenticated Staff Only) */}
-          {isStaff && (
-            <button
-              onClick={onNotificationClick}
-              title={pendingQueueCount > 0 ? `${pendingQueueCount} खबरें समीक्षा कतार में अनुमोदन हेतु प्रतीक्षारत हैं!` : 'संपादकीय सूचनाएं व अलर्ट'}
-              className="relative p-1.5 sm:p-2 text-slate-700 hover:text-red-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
-              aria-label="सूचनाएं व अलर्ट्स"
-            >
-              <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
-              {pendingQueueCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 bg-red-600 text-white text-[9px] font-black rounded-full h-4 min-w-[16px] px-1 flex items-center justify-center animate-pulse shadow-xs">
-                  {pendingQueueCount}
-                </span>
-              )}
-            </button>
-          )}
+          {/* Notification Alert Bell (Visible on Mobile & Web next to Search for all users) */}
+          {(() => {
+            const badgeCount = isStaff ? pendingQueueCount + unreadNotificationCount : unreadNotificationCount;
+            return (
+              <button
+                onClick={onNotificationClick}
+                title={badgeCount > 0 ? `${badgeCount} नई सूचनाएं उपलब्ध हैं!` : 'सूचनाएं व ब्रेकिंग अलर्ट'}
+                className="relative p-1.5 sm:p-2 text-slate-700 hover:text-red-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+                aria-label="सूचनाएं व अलर्ट्स"
+              >
+                <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
+                {badgeCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 bg-[#ED1727] text-white text-[9px] font-black rounded-full h-4 min-w-[16px] px-1 flex items-center justify-center animate-pulse shadow-xs">
+                    {badgeCount > 99 ? '99+' : badgeCount}
+                  </span>
+                )}
+              </button>
+            );
+          })()}
 
           <button
             onClick={onProfileClick}

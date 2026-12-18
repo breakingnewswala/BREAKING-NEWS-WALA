@@ -1134,6 +1134,7 @@ export async function handleApiRequest(req, res) {
 
     const patch = {
       ...(fullName ? { fullName, displayName: fullName } : {}),
+      ...(body?.photoUrl ? { photoUrl: String(body.photoUrl).trim() } : {}),
       state,
       homeDistrict,
       fullAddress,
@@ -1164,6 +1165,187 @@ export async function handleApiRequest(req, res) {
       roles: updated.roles || user.roles || ['READER'],
       ...patch,
     });
+  }
+
+  // 2d. Targeted In-App Notifications & Reporter Follow-Up Story Updates
+  if (!globalThis.__bnwInAppNotifications) {
+    globalThis.__bnwInAppNotifications = [];
+  }
+
+  if (pathname === '/api/v1/public/notifications' && req.method === 'GET') {
+    const districtFilter = (query.get('district') || '').trim().toLowerCase();
+    const categoryFilter = (query.get('category') || '').trim().toLowerCase();
+    const list = (globalThis.__bnwInAppNotifications || []).filter((n) => {
+      if (n.targetAudience === 'REPORTERS' && (!user || !Array.isArray(user.roles) || !user.roles.some((r) => ['REPORTER', 'EDITOR', 'ADMIN', 'MASTER_ADMIN'].includes(r)))) {
+        return false;
+      }
+      if (n.targetAudience === 'DISTRICT' && districtFilter && n.districtName && n.districtName.toLowerCase() !== districtFilter) {
+        return false;
+      }
+      if (n.targetAudience === 'CATEGORY' && categoryFilter && n.categoryName && n.categoryName.toLowerCase() !== categoryFilter) {
+        return false;
+      }
+      return true;
+    });
+    return sendSuccess(res, list.slice(0, 40));
+  }
+
+  if (pathname === '/api/v1/admin/notifications/broadcast' && req.method === 'POST') {
+    if (!user || !Array.isArray(user.roles) || !user.roles.some((r) => ['MASTER_ADMIN', 'ADMIN', 'EDITOR'].includes(r))) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'सूचना प्रसारण केवल एडमिन / संपादक के लिए अनुमत है।');
+    }
+    const body = await parseRequestBody(req);
+    const title = String(body?.title || '').trim();
+    const message = String(body?.message || title).trim();
+    if (!title) {
+      return sendError(res, 400, 'ERR_INVALID_NOTIFICATION', 'कृपया सूचना का शीर्षक दर्ज करें।');
+    }
+
+    const notif = {
+      id: `notif-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      type: body?.assignFollowUp ? 'FOLLOW_UP_TARGET' : 'BREAKING_ALERT',
+      title,
+      message,
+      articleId: body?.articleId || null,
+      targetAudience: body?.targetAudience || 'ALL_USERS',
+      districtName: body?.districtName || '',
+      categoryName: body?.categoryName || '',
+      location: body?.location || '',
+      reporterId: body?.reporterId || '',
+      createdAt: new Date().toISOString(),
+      createdBy: user.identifier || user.id,
+    };
+
+    globalThis.__bnwInAppNotifications.unshift(notif);
+    if (globalThis.__bnwInAppNotifications.length > 100) {
+      globalThis.__bnwInAppNotifications.length = 100;
+    }
+
+    if (body?.articleId && body?.assignFollowUp) {
+      const art = await adapter.getArticleByIdOrSlug?.(body.articleId).catch(() => null);
+      if (art) {
+        art.isFollowUp = true;
+        if (body.reporterId) art.followUpAssignedReporterId = body.reporterId;
+        if (typeof adapter.updateArticle === 'function') {
+          await adapter.updateArticle(art.id, {
+            isFollowUp: true,
+            ...(body.reporterId ? { followUpAssignedReporterId: body.reporterId } : {}),
+          }).catch(() => {});
+        }
+      }
+    }
+
+    publishLiveNotificationEvent({
+      ...notif,
+      district: notif.districtName || notif.location || 'पूरा मध्य प्रदेश',
+    });
+
+    return sendSuccess(res, notif);
+  }
+
+  const followUpUpdateMatch = pathname.match(/^\/api\/v1\/articles\/([^/]+)\/follow-up-update$/);
+  if (followUpUpdateMatch && req.method === 'POST') {
+    if (!user || !Array.isArray(user.roles) || !user.roles.some((r) => ['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'REPORTER'].includes(r))) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'फ़ॉलो-अप अपडेट केवल अधिकृत स्टाफ़ के लिए अनुमत है।');
+    }
+    const articleId = decodeURIComponent(followUpUpdateMatch[1]);
+    const body = await parseRequestBody(req);
+    const headline = String(body?.headline || '').trim();
+    const updateText = String(body?.updateText || '').trim();
+    if (!headline || !updateText) {
+      return sendError(res, 400, 'ERR_INVALID_FOLLOWUP', 'कृपया फ़ॉलो-अप अपडेट का शीर्षक और विवरण दर्ज करें।');
+    }
+
+    const art = await adapter.getArticleByIdOrSlug?.(articleId).catch(() => null);
+    if (!art) {
+      return sendError(res, 404, 'ERR_ARTICLE_NOT_FOUND', 'संबंधित समाचार नहीं मिला।');
+    }
+
+    const isEditorOrAdmin = user.roles.some((r) => ['MASTER_ADMIN', 'ADMIN', 'EDITOR'].includes(r));
+    const updateEntry = {
+      id: `fu-${Date.now()}`,
+      headline,
+      updateText,
+      authorName: body?.authorName || user.fullName || user.identifier || 'संवाददाता',
+      authorId: user.id,
+      createdAt: new Date().toISOString(),
+    };
+
+    if (isEditorOrAdmin && !body?.submitForReview) {
+      const existing = Array.isArray(art.followUpUpdates) ? art.followUpUpdates : [];
+      const nextUpdates = [updateEntry, ...existing];
+      art.isFollowUp = true;
+      art.followUpUpdates = nextUpdates;
+      if (typeof adapter.updateArticle === 'function') {
+        await adapter.updateArticle(art.id, {
+          isFollowUp: true,
+          followUpUpdates: nextUpdates,
+          pendingFollowUpUpdate: null,
+        }).catch(() => {});
+      }
+      publishLiveNotificationEvent({
+        type: 'FOLLOW_UP_LIVE',
+        title: `फ़ॉलो-अप अपडेट: ${headline}`,
+        message: updateText.slice(0, 140),
+        articleId: art.id,
+        district: art.districtName || 'मध्य प्रदेश',
+      });
+      return sendSuccess(res, { status: 'PUBLISHED', articleId: art.id, followUpUpdates: nextUpdates });
+    }
+
+    art.isFollowUp = true;
+    art.pendingFollowUpUpdate = updateEntry;
+    if (typeof adapter.updateArticle === 'function') {
+      await adapter.updateArticle(art.id, {
+        isFollowUp: true,
+        pendingFollowUpUpdate: updateEntry,
+      }).catch(() => {});
+    }
+    publishLiveNotificationEvent({
+      type: 'FOLLOW_UP_REVIEW',
+      title: `रिपोर्टर फ़ॉलो-अप समीक्षा: ${headline}`,
+      message: `${updateEntry.authorName} ने "${art.title}" में नया अपडेट भेजा है।`,
+      articleId: art.id,
+      district: art.districtName || 'मध्य प्रदेश',
+    });
+    return sendSuccess(res, { status: 'PENDING_REVIEW', articleId: art.id, pendingFollowUpUpdate: updateEntry });
+  }
+
+  const approveFollowUpMatch = pathname.match(/^\/api\/v1\/admin\/articles\/([^/]+)\/approve-follow-up$/);
+  if (approveFollowUpMatch && req.method === 'POST') {
+    if (!user || !Array.isArray(user.roles) || !user.roles.some((r) => ['MASTER_ADMIN', 'ADMIN', 'EDITOR'].includes(r))) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'अनुमोदन केवल एडमिन / संपादक के लिए है।');
+    }
+    const articleId = decodeURIComponent(approveFollowUpMatch[1]);
+    const art = await adapter.getArticleByIdOrSlug?.(articleId).catch(() => null);
+    if (!art || !art.pendingFollowUpUpdate) {
+      return sendError(res, 404, 'ERR_NO_PENDING_FOLLOWUP', 'समीक्षा के लिए कोई लंबित फ़ॉलो-अप अपडेट नहीं मिला।');
+    }
+    const existing = Array.isArray(art.followUpUpdates) ? art.followUpUpdates : [];
+    const approvedEntry = {
+      ...art.pendingFollowUpUpdate,
+      approvedAt: new Date().toISOString(),
+      approvedBy: user.identifier || user.id,
+    };
+    const nextUpdates = [approvedEntry, ...existing];
+    art.isFollowUp = true;
+    art.followUpUpdates = nextUpdates;
+    art.pendingFollowUpUpdate = null;
+    if (typeof adapter.updateArticle === 'function') {
+      await adapter.updateArticle(art.id, {
+        isFollowUp: true,
+        followUpUpdates: nextUpdates,
+        pendingFollowUpUpdate: null,
+      }).catch(() => {});
+    }
+    publishLiveNotificationEvent({
+      type: 'FOLLOW_UP_LIVE',
+      title: `ताज़ा फ़ॉलो-अप: ${approvedEntry.headline}`,
+      message: approvedEntry.updateText.slice(0, 140),
+      articleId: art.id,
+      district: art.districtName || 'मध्य प्रदेश',
+    });
+    return sendSuccess(res, { status: 'PUBLISHED', articleId: art.id, followUpUpdates: nextUpdates });
   }
 
   // 3. Categories Domain (/api/v1/categories, /api/v1/public/categories)

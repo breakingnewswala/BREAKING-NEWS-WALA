@@ -588,6 +588,10 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
   }, []);
 
   // Success modal
+  const [followUpDraftId, setFollowUpDraftId] = useState<string | null>(null);
+  const [followUpHeadline, setFollowUpHeadline] = useState('');
+  const [followUpText, setFollowUpText] = useState('');
+  const [followUpStatus, setFollowUpStatus] = useState<string | null>(null);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
 
   // Story Status Filter
@@ -1647,7 +1651,22 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
                       )}
                     </div>
 
-                    <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+                    <div className="pt-2 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100">
+                      {draft.status === 'PUBLISHED' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFollowUpDraftId(followUpDraftId === draft.id ? null : draft.id);
+                            setFollowUpHeadline('');
+                            setFollowUpText('');
+                            setFollowUpStatus(null);
+                          }}
+                          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                        >
+                          <PenTool className="w-3.5 h-3.5" />
+                          <span>फ़ॉलो-अप अपडेट जोड़ें</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setSelectedStoryForClipping(draft)}
@@ -1657,6 +1676,62 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
                         <span>4:5 कतरन एवं सोशल कार्ड</span>
                       </button>
                     </div>
+
+                    {followUpDraftId === draft.id && (
+                      <div className="mt-2 p-3 bg-blue-50 border border-blue-200 rounded-xl space-y-2 text-xs">
+                        <p className="font-black text-blue-900">
+                          फ़ॉलो-अप अपडेट (एडमिन समीक्षा के बाद खबर में सबसे ऊपर दिखेगा)
+                        </p>
+                        <input
+                          type="text"
+                          value={followUpHeadline}
+                          onChange={(e) => setFollowUpHeadline(e.target.value)}
+                          placeholder="नए अपडेट की हेडलाइन..."
+                          className="w-full px-2.5 py-1.5 bg-white border border-blue-300 rounded-lg font-bold"
+                        />
+                        <textarea
+                          rows={2}
+                          value={followUpText}
+                          onChange={(e) => setFollowUpText(e.target.value)}
+                          placeholder="नया घटनाक्रम / फ़ॉलो-अप विवरण..."
+                          className="w-full px-2.5 py-1.5 bg-white border border-blue-300 rounded-lg"
+                        />
+                        {followUpStatus && (
+                          <p className="text-[11px] font-bold text-emerald-700">{followUpStatus}</p>
+                        )}
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setFollowUpDraftId(null)}
+                            className="px-2.5 py-1 text-slate-600 font-semibold cursor-pointer"
+                          >
+                            बंद करें
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!followUpHeadline.trim() || !followUpText.trim()) return;
+                              try {
+                                await apiClient.notifications.submitFollowUpUpdate(draft.id, {
+                                  headline: followUpHeadline.trim(),
+                                  updateText: followUpText.trim(),
+                                  authorName: activeReporter.name,
+                                  submitForReview: true,
+                                });
+                                setFollowUpStatus('फ़ॉलो-अप अपडेट एडमिन समीक्षा हेतु सफलतापूर्वक भेजा गया!');
+                                setFollowUpHeadline('');
+                                setFollowUpText('');
+                              } catch (err: any) {
+                                setFollowUpStatus(err?.message || 'अपडेट भेजने में त्रुटि।');
+                              }
+                            }}
+                            className="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-lg cursor-pointer"
+                          >
+                            समीक्षा हेतु भेजें
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })

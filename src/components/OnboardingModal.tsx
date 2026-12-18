@@ -38,6 +38,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onDismiss,
 }) => {
   const [fullName, setFullName] = useState(user.fullName || '');
+  const [photoUrl, setPhotoUrl] = useState((user as any).photoUrl || '');
   const [state, setState] = useState(user.state || 'मध्य प्रदेश');
   const [homeDistrict, setHomeDistrict] = useState(user.homeDistrict || 'भोपाल');
   const [fullAddress, setFullAddress] = useState(user.fullAddress || '');
@@ -130,6 +131,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       const updated = await apiClient.auth.completeOnboarding({
         mode,
         fullName: fullName.trim() || user.fullName,
+        ...(photoUrl.trim() ? { photoUrl: photoUrl.trim() } : {}),
         state,
         homeDistrict,
         fullAddress: fullAddress.trim(),
@@ -212,11 +214,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
           )}
 
-          {isReporter && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-bold text-slate-700 mb-1">
-                संवाददाता का पूरा नाम *
-              </label>
+              <label className="block font-bold text-slate-700 mb-1">पूरा नाम *</label>
               <input
                 type="text"
                 value={fullName}
@@ -225,7 +225,27 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-blue-500"
               />
             </div>
-          )}
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">ईमेल (लॉक किया हुआ)</label>
+              <input
+                type="email"
+                value={user.email || ''}
+                disabled
+                className="w-full px-3 py-2 border border-slate-200 bg-slate-100 text-slate-500 rounded-xl cursor-not-allowed"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">प्रोफ़ाइल फ़ोटो URL (वैकल्पिक)</label>
+            <input
+              type="url"
+              value={photoUrl}
+              onChange={(e) => setPhotoUrl(e.target.value)}
+              placeholder="https://... (प्रोफ़ाइल फ़ोटो लिंक)"
+              className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-red-500"
+            />
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -327,21 +347,27 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 type="tel"
                 maxLength={10}
                 value={whatsappNumber}
+                disabled={Boolean(user.whatsappVerified)}
                 onChange={(e) => {
+                  if (user.whatsappVerified) return;
                   setWhatsappNumber(e.target.value.replace(/\D/g, ''));
                   setOtpVerified(false);
                 }}
                 placeholder="10-अंकीय WhatsApp नंबर"
-                className="flex-1 px-3 py-2 bg-white border border-emerald-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500 font-semibold"
+                className={`flex-1 px-3 py-2 border border-emerald-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500 font-semibold ${
+                  user.whatsappVerified ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-white'
+                }`}
               />
-              <button
-                type="button"
-                onClick={handleSendOtp}
-                disabled={isSendingOtp}
-                className="shrink-0 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl cursor-pointer disabled:opacity-60"
-              >
-                {isSendingOtp ? 'भेज रहे...' : otpSent ? 'पुनः भेजें' : 'OTP भेजें'}
-              </button>
+              {!user.whatsappVerified && (
+                <button
+                  type="button"
+                  onClick={handleSendOtp}
+                  disabled={isSendingOtp}
+                  className="shrink-0 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl cursor-pointer disabled:opacity-60"
+                >
+                  {isSendingOtp ? 'भेज रहे...' : otpSent ? 'पुनः भेजें' : 'OTP भेजें'}
+                </button>
+              )}
             </div>
 
             {otpSent && !otpVerified && (

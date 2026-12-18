@@ -92,13 +92,13 @@ export const Footer: React.FC<FooterProps> = ({
                 खबरीदास की कलम
               </span>
               <span className="text-[10px] sm:text-[11px] font-bold text-slate-300 block leading-snug">
-                डिजिटल व प्रिंट संस्करण (साप्ताहिक समाचार)
+                साप्ताहिक समाचार
               </span>
             </div>
           </div>
 
           <p className="text-slate-300 font-news-body font-medium leading-relaxed max-w-2xl text-xs">
-            <strong className="text-white">BREAKING NEWS WALA</strong> देश-दुनिया की हर बड़ी और
+            <strong className="text-white">ब्रेकिंग न्यूज़ वाला</strong> देश-दुनिया की हर बड़ी और
             ज़मीनी खबर आप तक पहुँचाता है, वहीं{' '}
             <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong>{' '}
             हमारा विशेष मध्य प्रदेश संस्करण है, जो राजधानी{' '}
@@ -143,11 +143,17 @@ export const Footer: React.FC<FooterProps> = ({
           </div>
         </div>
 
-        {/* Bottom Legal Copyright Bar (Single-Line Balanced) */}
+        {/* Bottom Legal Copyright Bar (Balanced Mobile & Web + Made in India) */}
         <div className="mt-6 pt-5 border-t border-slate-900 flex flex-col lg:flex-row items-center justify-between gap-3 text-center lg:text-left text-slate-400 text-[11px]">
-          <div className="lg:whitespace-nowrap">
-            © {new Date().getFullYear()} <strong className="text-white">BREAKING NEWS WALA</strong> एवं{' '}
-            <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong>। सर्वाधिकार सुरक्षित।
+          <div className="flex flex-wrap items-center justify-center lg:justify-start gap-1.5 leading-relaxed">
+            <span>
+              © {new Date().getFullYear()} <strong className="text-white">ब्रेकिंग न्यूज़ वाला</strong> एवं{' '}
+              <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong> • सर्वाधिकार सुरक्षित
+            </span>
+            <span className="text-slate-600">•</span>
+            <span className="inline-flex items-center gap-1 font-bold text-slate-200">
+              <span className="text-red-500" aria-label="love">❤️</span> Made in India
+            </span>
           </div>
 
           <div className="flex flex-wrap lg:flex-nowrap items-center justify-center gap-2 sm:gap-3 text-[11px] lg:whitespace-nowrap">

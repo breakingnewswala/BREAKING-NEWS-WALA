@@ -27,6 +27,7 @@ import { PolicySectionKey } from './types';
 import { getArticleShareUrl, isKhabaridasDomain } from './utils/domainConfig';
 import { PwaInstallPopup } from './components/PwaInstallPrompt';
 import { OnboardingModal } from './components/OnboardingModal';
+import { playNotificationChime } from './utils/notificationSound';
 // Performance Optimization (ME-027 / STEP 18): Code-splitting operational and content surfaces
 const HomeScreen = React.lazy(() => import('./screens/HomeScreen').then((m) => ({ default: m.HomeScreen })));
 const ArticleDetailScreen = React.lazy(() => import('./screens/ArticleDetailScreen').then((m) => ({ default: m.ArticleDetailScreen })));
@@ -87,6 +88,9 @@ export const App: React.FC = () => {
   const [adminInitialTab, setAdminInitialTab] = useState<any>(undefined);
   const [adminEpaperAction, setAdminEpaperAction] = useState<any>(undefined);
   const [showPendingAlertModal, setShowPendingAlertModal] = useState(false);
+  const [inAppNotifications, setInAppNotifications] = useState<any[]>([]);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [liveBannerAlert, setLiveBannerAlert] = useState<any | null>(null);
 
   const handleNavigateToAdminWithEpaperAction = (
     tab: any = 'epaper_studio',
@@ -605,6 +609,47 @@ export const App: React.FC = () => {
       isMounted = false;
     };
   }, [currentRole]);
+
+  // Real-Time In-App Notification Stream + Initial Fetch (Bell Badge + Sound + Banner)
+  useEffect(() => {
+    let active = true;
+    apiClient.notifications
+      .listPublic({
+        district: authUser?.homeDistrict || undefined,
+      })
+      .then((items) => {
+        if (!active || !Array.isArray(items)) return;
+        setInAppNotifications(items);
+        setUnreadNotificationCount(items.length > 0 ? Math.min(items.length, 9) : 0);
+      })
+      .catch(() => {});
+
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource('/api/v1/notifications/stream');
+      es.addEventListener('notification', (ev: MessageEvent) => {
+        try {
+          const payload = JSON.parse(ev.data);
+          setInAppNotifications((prev) => [payload, ...prev].slice(0, 40));
+          setUnreadNotificationCount((c) => c + 1);
+          setLiveBannerAlert(payload);
+          playNotificationChime();
+          setTimeout(() => {
+            setLiveBannerAlert((cur: any) => (cur?.id === payload.id ? null : cur));
+          }, 8000);
+        } catch {
+          // ignore
+        }
+      });
+    } catch {
+      // ignore SSE unsupported
+    }
+
+    return () => {
+      active = false;
+      es?.close();
+    };
+  }, [authUser?.homeDistrict]);
 
   const navigateToTab = (tab: NavTab) => {
     setSelectedArticleId(null);
@@ -1588,8 +1633,46 @@ export const App: React.FC = () => {
         userDisplayName={authUser?.fullName || auth.currentUser?.displayName || undefined}
         userPhotoUrl={auth.currentUser?.photoURL || undefined}
         pendingQueueCount={pendingStories.length}
-        onNotificationClick={() => setShowPendingAlertModal(true)}
+        unreadNotificationCount={unreadNotificationCount}
+        onNotificationClick={() => {
+          setUnreadNotificationCount(0);
+          setShowPendingAlertModal(true);
+        }}
       />
+
+      {/* Live In-App Breaking / Follow-Up Notification Banner */}
+      {liveBannerAlert && (
+        <div className="bg-slate-900 text-white border-b-2 border-[#ED1727] px-3 sm:px-4 py-2 shadow-lg z-30">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 text-xs">
+            <div
+              onClick={() => {
+                if (liveBannerAlert.articleId) {
+                  handleArticleClick(liveBannerAlert.articleId);
+                }
+                setLiveBannerAlert(null);
+              }}
+              className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer"
+            >
+              <span className="shrink-0 px-2 py-0.5 bg-[#ED1727] text-white font-black rounded text-[10px] animate-pulse">
+                अलर्ट
+              </span>
+              <span className="font-bold truncate">{liveBannerAlert.title}</span>
+              {liveBannerAlert.district && (
+                <span className="hidden sm:inline shrink-0 text-[10px] text-amber-300 font-bold">
+                  ({liveBannerAlert.district})
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setLiveBannerAlert(null)}
+              className="text-slate-400 hover:text-white px-1 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 2. Comprehensive Navigation Menu Drawer */}
       <NavDrawer
@@ -2059,9 +2142,15 @@ export const App: React.FC = () => {
                   <Bell className="w-5 h-5 text-white animate-bounce" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base">संपादकीय समीक्षा कतार अलर्ट</h3>
+                  <h3 className="font-bold text-base">
+                    {['MASTER_ADMIN', 'ADMIN', 'EDITOR'].includes(currentRole)
+                      ? 'संपादकीय अलर्ट व लाइव सूचनाएं'
+                      : 'ताज़ा समाचार सूचनाएं व अलर्ट'}
+                  </h3>
                   <p className="text-xs text-red-100">
-                    {pendingStories.length} समाचार 10-बिंदु संपादकीय अनुमोदन हेतु प्रतीक्षारत हैं
+                    {['MASTER_ADMIN', 'ADMIN', 'EDITOR'].includes(currentRole)
+                      ? `${pendingStories.length} समीक्षा प्रतीक्षारत • ${inAppNotifications.length} लाइव सूचनाएं`
+                      : `${inAppNotifications.length} ताज़ा अपडेट्स उपलब्ध`}
                   </p>
                 </div>
               </div>
@@ -2073,43 +2162,85 @@ export const App: React.FC = () => {
               </button>
             </div>
 
-            <div className="p-4 max-h-[60vh] overflow-y-auto space-y-2.5">
-              {pendingStories.length === 0 ? (
-                <div className="py-8 text-center text-slate-500">
-                  <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
-                  <p className="font-medium text-sm">कोई लंबित समीक्षा समाचार नहीं है</p>
-                  <p className="text-xs text-slate-400">सभी रिपोर्टर व RSS प्रविष्टियां जांची जा चुकी हैं।</p>
-                </div>
-              ) : (
-                pendingStories.map((story) => (
-                  <div
-                    key={story.id}
-                    className="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-red-50/40 hover:border-red-200 transition-all flex items-start justify-between gap-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700">
-                          {story.districtName || 'मध्य प्रदेश'}
+            <div className="p-4 max-h-[60vh] overflow-y-auto space-y-3">
+              {/* Live In-App Notifications (Visible to ALL users) */}
+              {inAppNotifications.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
+                    लाइव समाचार व फॉलो-अप सूचनाएं
+                  </p>
+                  {inAppNotifications.slice(0, 12).map((notif) => (
+                    <div
+                      key={notif.id}
+                      onClick={() => {
+                        if (notif.articleId) {
+                          handleArticleClick(notif.articleId);
+                        }
+                        setShowPendingAlertModal(false);
+                      }}
+                      className="p-3 rounded-xl border border-amber-200 bg-amber-50/60 hover:bg-amber-100/60 cursor-pointer space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[10px]">
+                        <span className="font-black text-[#ED1727]">
+                          {notif.type === 'FOLLOW_UP_TARGET' ? '📌 फॉलो-अप टारगेट' : '🔔 ब्रेकिंग अलर्ट'}
+                          {notif.districtName ? ` • ${notif.districtName}` : ''}
                         </span>
-                        <span className="text-[10px] text-slate-500">
-                          स्रोत: {story.authorName || 'संवाददाता / RSS'}
+                        <span className="text-slate-500">
+                          {notif.createdAt ? new Date(notif.createdAt).toLocaleTimeString('hi-IN', { hour: '2-digit', minute: '2-digit' }) : ''}
                         </span>
                       </div>
-                      <h4 className="text-xs font-bold text-slate-900 line-clamp-2 leading-tight">
-                        {story.title}
-                      </h4>
+                      <h4 className="text-xs font-extrabold text-slate-900">{notif.title}</h4>
+                      {notif.message && notif.message !== notif.title && (
+                        <p className="text-[11px] text-slate-600 line-clamp-2">{notif.message}</p>
+                      )}
                     </div>
-                    <button
-                      onClick={() => {
-                        handleApproveAndPublish(story.id);
-                      }}
-                      className="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
-                      title="त्वरित स्वीकृत करें"
+                  ))}
+                </div>
+              )}
+
+              {['MASTER_ADMIN', 'ADMIN', 'EDITOR'].includes(currentRole) && pendingStories.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-slate-100">
+                  <p className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
+                    समीक्षा कतार ({pendingStories.length})
+                  </p>
+                  {pendingStories.map((story) => (
+                    <div
+                      key={story.id}
+                      className="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-red-50/40 hover:border-red-200 transition-all flex items-start justify-between gap-3"
                     >
-                      स्वीकृत
-                    </button>
-                  </div>
-                ))
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700">
+                            {story.districtName || 'मध्य प्रदेश'}
+                          </span>
+                          <span className="text-[10px] text-slate-500">
+                            स्रोत: {story.authorName || 'संवाददाता / RSS'}
+                          </span>
+                        </div>
+                        <h4 className="text-xs font-bold text-slate-900 line-clamp-2 leading-tight">
+                          {story.title}
+                        </h4>
+                      </div>
+                      <button
+                        onClick={() => {
+                          handleApproveAndPublish(story.id);
+                        }}
+                        className="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
+                        title="त्वरित स्वीकृत करें"
+                      >
+                        स्वीकृत
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {inAppNotifications.length === 0 && (!['MASTER_ADMIN', 'ADMIN', 'EDITOR'].includes(currentRole) || pendingStories.length === 0) && (
+                <div className="py-8 text-center text-slate-500">
+                  <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
+                  <p className="font-medium text-sm">कोई नई सूचना लंबित नहीं है</p>
+                  <p className="text-xs text-slate-400">ताज़ा खबरें व अलर्ट यहाँ तुरंत दिखाई देंगे।</p>
+                </div>
               )}
             </div>
 
