@@ -159,32 +159,32 @@ export const EpaperScreen: React.FC<EpaperScreenProps> = ({
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       {/* Top Navigation Bar */}
       <header className="bg-white border-b border-slate-200 sticky top-[56px] z-30 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 min-h-[48px] py-1.5 flex items-center justify-between gap-2">
           {/* Left: Brand & Title */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 min-w-0">
             {onBackClick && (
               <button
                 onClick={onBackClick}
-                className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 transition-colors"
+                className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 transition-colors shrink-0"
                 title="मुख्य पोर्टल पर वापस जाएं"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
             )}
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
               <img
                 src="/brand/khabridas-logo.png"
                 alt="खबरीदास की कलम (साप्ताहिक समाचार)"
-                className="h-9 w-auto object-contain shrink-0"
+                className="hidden sm:block h-8 w-auto object-contain shrink-0"
               />
-              <div>
-                <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-1.5 flex-wrap">
-                  <span>खबरीदास की कलम</span>
-                  <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
-                    साप्ताहिक समाचार • ई-पेपर
+              <div className="min-w-0">
+                <h1 className="text-xs sm:text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-1.5 truncate">
+                  <span className="truncate">खबरीदास की कलम ई-पेपर</span>
+                  <span className="hidden md:inline-block text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded whitespace-nowrap">
+                    साप्ताहिक समाचार
                   </span>
                 </h1>
-                <p className="text-[10px] text-slate-500 font-medium hidden sm:block">
+                <p className="text-[10px] text-slate-500 font-medium hidden sm:block truncate">
                   खबरीदास की कलम (साप्ताहिक समाचार) — डिजिटल, क्विक एवं व्हाट्सएप संस्करण
                 </p>
               </div>
@@ -192,43 +192,43 @@ export const EpaperScreen: React.FC<EpaperScreenProps> = ({
           </div>
 
           {/* Right: View Switcher Navigation */}
-          <nav className="flex items-center gap-1 sm:gap-2">
+          <nav className="flex items-center gap-1 sm:gap-2 shrink-0">
             <button
               onClick={handleBackToHomepage}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              className={`flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap ${
                 currentView === 'homepage'
                   ? 'bg-red-50 text-[#ED1727] border border-red-200 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
-              <Home className="w-3.5 h-3.5" />
+              <Home className="w-3.5 h-3.5 shrink-0" />
               <span>मुख्य पृष्ठ</span>
             </button>
 
             {selectedEditionId && (
               <button
                 onClick={() => setCurrentView('reader')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap ${
                   currentView === 'reader'
                     ? 'bg-blue-50 text-[#344FD6] border border-blue-200 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>अख़बार वाचक</span>
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>वाचक</span>
               </button>
             )}
 
             <button
               onClick={handleOpenArchive}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              className={`flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap ${
                 currentView === 'archive'
                   ? 'bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
-              <Archive className="w-3.5 h-3.5" />
-              <span>डिजिटल आर्काइव</span>
+              <Archive className="w-3.5 h-3.5 shrink-0" />
+              <span>आर्काइव</span>
             </button>
           </nav>
         </div>

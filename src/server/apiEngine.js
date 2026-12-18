@@ -786,6 +786,13 @@ export async function handleApiRequest(req, res) {
             roles,
             role: authoritativeUser.role || roles[0],
             status: authoritativeUser.status,
+            state: authoritativeUser.state || '',
+            homeDistrict: authoritativeUser.homeDistrict || '',
+            fullAddress: authoritativeUser.fullAddress || '',
+            whatsappNumber: authoritativeUser.whatsappNumber || '',
+            whatsappVerified: Boolean(authoritativeUser.whatsappVerified),
+            readerOnboardingCompleted: Boolean(authoritativeUser.readerOnboardingCompleted),
+            reporterOnboardingCompleted: Boolean(authoritativeUser.reporterOnboardingCompleted),
           },
           tokens: {
             accessToken,
@@ -842,6 +849,13 @@ export async function handleApiRequest(req, res) {
       role: effectiveRoles[0],
       badgeNumber: found.badgeNumber || 'BNW-000',
       mustChangePassword: Boolean(found.mustChangePassword),
+      state: found.state || '',
+      homeDistrict: found.homeDistrict || '',
+      fullAddress: found.fullAddress || '',
+      whatsappNumber: found.whatsappNumber || '',
+      whatsappVerified: Boolean(found.whatsappVerified),
+      readerOnboardingCompleted: Boolean(found.readerOnboardingCompleted),
+      reporterOnboardingCompleted: Boolean(found.reporterOnboardingCompleted),
     });
   }
 
@@ -969,6 +983,187 @@ export async function handleApiRequest(req, res) {
     }
     const clearCookie = SessionService.createClearTokenCookie();
     return sendSuccess(res, { message: 'सफलतापूर्वक लॉगआउट किया गया।' }, null, { 'Set-Cookie': clearCookie });
+  }
+
+  // 2c. WhatsApp OTP Verification & Reader/Reporter Onboarding
+  if (pathname === '/api/v1/auth/whatsapp-otp/send' && req.method === 'POST') {
+    if (!user) {
+      return sendError(res, 401, 'ERR_UNAUTHORIZED', 'कृपया पहले Google से लॉगिन करें।');
+    }
+    const body = await parseRequestBody(req);
+    const rawDigits = String(body?.whatsappNumber || '').replace(/\D/g, '');
+    const normalized10 = rawDigits.length === 12 && rawDigits.startsWith('91') ? rawDigits.slice(2) : rawDigits;
+    if (!/^[6-9]\d{9}$/.test(normalized10)) {
+      return sendError(res, 400, 'ERR_INVALID_WHATSAPP', 'कृपया मान्य 10-अंकीय भारतीय WhatsApp नंबर दर्ज करें।');
+    }
+
+    const otpCode = String(crypto.randomInt(100000, 999999));
+    const otpHash = crypto.createHash('sha256').update(`${user.id}:${normalized10}:${otpCode}`).digest('hex');
+    if (!globalThis.__bnwWhatsappOtpStore) {
+      globalThis.__bnwWhatsappOtpStore = new Map();
+    }
+    globalThis.__bnwWhatsappOtpStore.set(user.id, {
+      whatsappNumber: normalized10,
+      otpHash,
+      expiresAt: Date.now() + 10 * 60 * 1000,
+      attempts: 0,
+      verified: false,
+    });
+
+    let deliveredViaGateway = false;
+    const waApiUrl = process.env.WHATSAPP_API_URL;
+    const waApiToken = process.env.WHATSAPP_API_TOKEN;
+    if (waApiUrl && waApiToken) {
+      try {
+        const waRes = await fetch(waApiUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${waApiToken}`,
+          },
+          body: JSON.stringify({
+            to: `91${normalized10}`,
+            type: 'otp',
+            otp: otpCode,
+            message: `BREAKING NEWS WALA / खबरीदास की कलम: आपका WhatsApp सत्यापन OTP ${otpCode} है (10 मिनट के लिए मान्य)।`,
+          }),
+        });
+        deliveredViaGateway = waRes.ok;
+      } catch (err) {
+        console.warn('[WhatsApp OTP] Gateway dispatch warning:', err?.message || err);
+      }
+    }
+
+    const maskedNumber = `${normalized10.slice(0, 2)}XXXXXX${normalized10.slice(-2)}`;
+    return sendSuccess(res, {
+      sent: true,
+      whatsappNumber: normalized10,
+      maskedNumber,
+      expiresInSeconds: 600,
+      deliveryMode: deliveredViaGateway ? 'WHATSAPP_LIVE' : 'GATEWAY_PENDING',
+      ...(process.env.NODE_ENV !== 'production' || process.env.WHATSAPP_OTP_DEBUG === 'true'
+        ? { debugOtp: otpCode }
+        : {}),
+    });
+  }
+
+  if (pathname === '/api/v1/auth/whatsapp-otp/verify' && req.method === 'POST') {
+    if (!user) {
+      return sendError(res, 401, 'ERR_UNAUTHORIZED', 'कृपया पहले Google से लॉगिन करें।');
+    }
+    const body = await parseRequestBody(req);
+    const rawDigits = String(body?.whatsappNumber || '').replace(/\D/g, '');
+    const normalized10 = rawDigits.length === 12 && rawDigits.startsWith('91') ? rawDigits.slice(2) : rawDigits;
+    const otp = String(body?.otp || '').trim();
+    if (!/^\d{6}$/.test(otp)) {
+      return sendError(res, 400, 'ERR_INVALID_OTP', 'कृपया 6-अंकीय OTP दर्ज करें।');
+    }
+
+    const store = globalThis.__bnwWhatsappOtpStore;
+    const record = store?.get(user.id);
+    if (!record || record.whatsappNumber !== normalized10) {
+      return sendError(res, 400, 'ERR_OTP_NOT_FOUND', 'इस नंबर के लिए सक्रिय OTP नहीं मिला। कृपया पुनः OTP भेजें।');
+    }
+    if (Date.now() > record.expiresAt) {
+      store.delete(user.id);
+      return sendError(res, 400, 'ERR_OTP_EXPIRED', 'OTP की समय-सीमा समाप्त हो गई है। कृपया नया OTP मंगाएं।');
+    }
+    if (record.attempts >= 5) {
+      return sendError(res, 429, 'ERR_OTP_ATTEMPTS_EXCEEDED', 'अधिकतम प्रयास सीमा समाप्त। कृपया नया OTP मंगाएं।');
+    }
+
+    record.attempts += 1;
+    const candidateHash = crypto.createHash('sha256').update(`${user.id}:${normalized10}:${otp}`).digest('hex');
+    if (candidateHash !== record.otpHash) {
+      return sendError(res, 400, 'ERR_OTP_MISMATCH', 'दर्ज किया गया OTP गलत है।');
+    }
+
+    record.verified = true;
+    if (typeof adapter.updateUser === 'function') {
+      await adapter.updateUser(user.id, {
+        whatsappNumber: normalized10,
+        whatsappVerified: true,
+        whatsappVerifiedAt: new Date().toISOString(),
+      }).catch(() => {});
+    }
+
+    return sendSuccess(res, {
+      verified: true,
+      whatsappNumber: normalized10,
+      message: 'WhatsApp नंबर सफलतापूर्वक सत्यापित हो गया।',
+    });
+  }
+
+  if (pathname === '/api/v1/auth/onboarding' && req.method === 'POST') {
+    if (!user) {
+      return sendError(res, 401, 'ERR_UNAUTHORIZED', 'कृपया पहले Google से लॉगिन करें।');
+    }
+    const body = await parseRequestBody(req);
+    const mode = body?.mode === 'REPORTER' ? 'REPORTER' : 'READER';
+    const fullName = String(body?.fullName || '').trim();
+    const state = String(body?.state || '').trim();
+    const homeDistrict = String(body?.homeDistrict || '').trim();
+    const fullAddress = String(body?.fullAddress || '').trim();
+    const rawDigits = String(body?.whatsappNumber || '').replace(/\D/g, '');
+    const normalized10 = rawDigits.length === 12 && rawDigits.startsWith('91') ? rawDigits.slice(2) : rawDigits;
+
+    if (!state || !homeDistrict || !fullAddress) {
+      return sendError(res, 400, 'ERR_ONBOARDING_FIELDS', 'कृपया राज्य, गृह ज़िला और संपूर्ण पता भरें।');
+    }
+    if (!/^[6-9]\d{9}$/.test(normalized10)) {
+      return sendError(res, 400, 'ERR_INVALID_WHATSAPP', 'कृपया मान्य 10-अंकीय WhatsApp नंबर दर्ज करें।');
+    }
+
+    if (mode === 'REPORTER') {
+      const userRoles = Array.isArray(user.roles) ? user.roles : [];
+      const isAllowedReporter = userRoles.some((r) => ['REPORTER', 'EDITOR', 'ADMIN', 'MASTER_ADMIN'].includes(r));
+      if (!isAllowedReporter) {
+        return sendError(res, 403, 'ERR_FORBIDDEN', 'रिपोर्टर ऑनबोर्डिंग केवल अधिकृत संवाददाताओं के लिए है।');
+      }
+      if (!fullName || !String(body?.reporterBeat || '').trim()) {
+        return sendError(res, 400, 'ERR_REPORTER_FIELDS', 'कृपया रिपोर्टर का पूरा नाम व समाचार बीट दर्ज करें।');
+      }
+    }
+
+    const otpRecord = globalThis.__bnwWhatsappOtpStore?.get(user.id);
+    const isOtpVerified = Boolean(otpRecord?.verified && otpRecord?.whatsappNumber === normalized10);
+    const hasLiveWhatsappGateway = Boolean(process.env.WHATSAPP_API_URL && process.env.WHATSAPP_API_TOKEN);
+    if (hasLiveWhatsappGateway && !isOtpVerified) {
+      return sendError(res, 400, 'ERR_WHATSAPP_OTP_REQUIRED', 'कृपया पहले WhatsApp OTP सत्यापित करें।');
+    }
+
+    const patch = {
+      ...(fullName ? { fullName, displayName: fullName } : {}),
+      state,
+      homeDistrict,
+      fullAddress,
+      whatsappNumber: normalized10,
+      whatsappVerified: isOtpVerified,
+      whatsappAlertsEnabled: true,
+      ...(mode === 'REPORTER'
+        ? {
+            reporterOnboardingCompleted: true,
+            reporterBeat: String(body?.reporterBeat || '').trim(),
+            reporterExperience: String(body?.reporterExperience || '').trim(),
+            reporterIdProof: String(body?.reporterIdProof || '').trim(),
+          }
+        : {
+            readerOnboardingCompleted: true,
+          }),
+    };
+
+    if (typeof adapter.updateUser === 'function') {
+      await adapter.updateUser(user.id, patch).catch(() => {});
+    }
+
+    const updated = (await adapter.findUserById(user.id)) || {};
+    return sendSuccess(res, {
+      id: user.id,
+      fullName: updated.fullName || fullName || user.identifier,
+      email: updated.email,
+      roles: updated.roles || user.roles || ['READER'],
+      ...patch,
+    });
   }
 
   // 3. Categories Domain (/api/v1/categories, /api/v1/public/categories)

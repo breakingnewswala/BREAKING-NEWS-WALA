@@ -187,19 +187,19 @@ export const EpaperPublicHomepage: React.FC<EpaperPublicHomepageProps> = ({
       <div className="bg-white border-b border-slate-200 shadow-2xs">
         <div className="max-w-6xl mx-auto px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="bg-[#ED1727] text-white text-[11px] font-black uppercase px-2 py-0.5 rounded tracking-wide">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="bg-[#ED1727] text-white text-[11px] font-black uppercase px-2 py-0.5 rounded tracking-wide whitespace-nowrap shrink-0">
                 डिजिटल ई-पेपर
               </span>
               <span className="text-xs font-extrabold text-[#344FD6]">
-                खबरीदास की कलम (साप्ताहिक समाचार) • प्रामाणिक समाचार पत्र
+                खबरीदास की कलम (साप्ताहिक समाचार)
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1 flex items-center gap-2">
-              <span>खबरीदास की कलम (साप्ताहिक समाचार) — डिजिटल संस्करण</span>
+            <h1 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight mt-1">
+              खबरीदास की कलम — डिजिटल संस्करण
             </h1>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
-              प्रामाणिक ब्रॉडशीट लेआउट • डिजिटल एडिशन, क्विक एडिशन एवं व्हाट्सएप एडिशन
+              डिजिटल एडिशन, क्विक एडिशन एवं व्हाट्सएप एडिशन • भोपाल, म.प्र.
             </p>
           </div>
 
@@ -402,10 +402,10 @@ export const EpaperPublicHomepage: React.FC<EpaperPublicHomepageProps> = ({
             <div>
               <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-[#344FD6]" />
-                हाल ही में प्रकाशित दैनिक संस्करण (Recent Daily Editions)
+                हाल ही में प्रकाशित संस्करण
               </h3>
               <p className="text-xs text-slate-500">
-                विगत दिनों के मुख्य 12-पृष्ठीय प्रकाशित ई-पेपर अंक
+                विगत दिनों के प्रकाशित ई-पेपर अंक
               </p>
             </div>
             <button
@@ -504,7 +504,7 @@ export const EpaperPublicHomepage: React.FC<EpaperPublicHomepageProps> = ({
                 </span>
                 <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mt-1">
                   <Star className="w-5 h-5 text-amber-600 fill-amber-600" />
-                  विशेष परिशिष्ट एवं विशेषांक (Special Editions)
+                  विशेष परिशिष्ट एवं विशेषांक
                 </h3>
                 <p className="text-xs text-slate-600">
                   त्यौहार, बजट, चुनाव, पर्यटन एवं महाकाल विशेष परिशिष्ट
@@ -568,8 +568,8 @@ export const EpaperPublicHomepage: React.FC<EpaperPublicHomepageProps> = ({
                 डिजिटल अभिलेखागार
               </span>
             </div>
-            <h3 className="text-xl font-black text-slate-900">
-              पुराने अखबार के अंक खोजें (Explore Historical Digital Archive)
+            <h3 className="text-lg sm:text-xl font-black text-slate-900">
+              पुराने अखबार के अंक खोजें
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 max-w-xl">
               वर्ष-वार, माह-वार एवं तिथि-वार किसी भी पुराने प्रकाशित ई-पेपर को खोजें एवं ऑनलाइन पढ़ें।

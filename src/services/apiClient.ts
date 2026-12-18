@@ -254,6 +254,13 @@ export interface AuthUser {
   phoneNumber?: string;
   roles: string[];
   badgeNumber?: string;
+  state?: string;
+  homeDistrict?: string;
+  fullAddress?: string;
+  whatsappNumber?: string;
+  whatsappVerified?: boolean;
+  readerOnboardingCompleted?: boolean;
+  reporterOnboardingCompleted?: boolean;
 }
 
 export interface EditorialStatsResponse {
@@ -529,6 +536,56 @@ export const apiClient = {
 
     clearStoredTokens(): void {
       clearStoredTokens();
+    },
+
+    async sendWhatsappOtp(whatsappNumber: string): Promise<{
+      sent: boolean;
+      maskedNumber: string;
+      deliveryMode: string;
+      debugOtp?: string;
+    }> {
+      const res = await request<{
+        sent: boolean;
+        maskedNumber: string;
+        deliveryMode: string;
+        debugOtp?: string;
+      }>('/auth/whatsapp-otp/send', {
+        method: 'POST',
+        body: JSON.stringify({ whatsappNumber }),
+      });
+      if (res.success && res.data) return res.data;
+      throw new Error(res.error?.message || 'WhatsApp OTP भेजने में त्रुटि हुई।');
+    },
+
+    async verifyWhatsappOtp(whatsappNumber: string, otp: string): Promise<{ verified: boolean }> {
+      const res = await request<{ verified: boolean }>('/auth/whatsapp-otp/verify', {
+        method: 'POST',
+        body: JSON.stringify({ whatsappNumber, otp }),
+      });
+      if (res.success && res.data) return res.data;
+      throw new Error(res.error?.message || 'WhatsApp OTP सत्यापन विफल रहा।');
+    },
+
+    async completeOnboarding(payload: {
+      mode: 'READER' | 'REPORTER';
+      fullName?: string;
+      state: string;
+      homeDistrict: string;
+      fullAddress: string;
+      whatsappNumber: string;
+      reporterBeat?: string;
+      reporterExperience?: string;
+      reporterIdProof?: string;
+    }): Promise<AuthUser> {
+      const res = await request<AuthUser>('/auth/onboarding', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (res.success && res.data) {
+        setStoredUser(res.data);
+        return res.data;
+      }
+      throw new Error(res.error?.message || 'पंजीकरण विवरण सहेजने में त्रुटि हुई।');
     },
   },
 

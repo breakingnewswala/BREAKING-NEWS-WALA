@@ -57,61 +57,78 @@ export const Footer: React.FC<FooterProps> = ({
       </div>
 
       <div className="max-w-7xl mx-auto px-4 py-10">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 text-center md:text-left">
           {/* Col 1: Brand & Head Office (2 cols wide on desktop) */}
-          <div className="lg:col-span-2 space-y-4">
-            <div className="flex items-center gap-3 flex-wrap">
-              <img
-                src="/brand/bnw-logo-transparent.png"
-                alt="BREAKING NEWS WALA"
-                className="h-11 w-auto object-contain"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
+          <div className="lg:col-span-2 space-y-5 flex flex-col items-center md:items-start">
+            {/* Dual Logos with Partition Line (Larger & Centered on Mobile) */}
+            <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-4 sm:gap-5 w-full">
+              <div className="flex flex-col items-center md:items-start gap-1.5">
+                <img
+                  src="/brand/bnw-logo-transparent.png"
+                  alt="BREAKING NEWS WALA"
+                  className="h-14 sm:h-12 w-auto object-contain"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+                <div className="text-center md:text-left">
+                  <span className="text-base sm:text-lg font-black tracking-tight text-white font-news-hero block">
+                    BREAKING NEWS WALA
+                  </span>
+                  <span className="text-xs font-news-stylish font-bold text-cyan-300 tracking-wide block">
+                    ब्रेकिंग न्यूज़ वाला • निष्पक्ष, निर्भीक, सटीक
+                  </span>
+                </div>
+              </div>
+
+              <span
+                className="w-24 h-px sm:w-px sm:h-14 bg-slate-700 shrink-0"
+                aria-hidden="true"
               />
-              <span className="h-9 w-px bg-slate-700 hidden sm:inline-block" aria-hidden="true" />
-              <img
-                src="/brand/khabridas-logo.png"
-                alt="खबरीदास की कलम (साप्ताहिक समाचार)"
-                className="h-12 w-auto object-contain"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
-              />
-              <div>
-                <span className="text-lg font-black tracking-tight text-white font-news-hero block">
-                  BREAKING NEWS WALA
-                </span>
-                <span className="text-[11px] font-news-stylish font-bold text-red-400 block">
-                  ब्रेकिंग न्यूज़ वाला • निष्पक्ष, निर्भीक, सटीक
-                </span>
-                <span className="text-[11px] font-bold text-amber-400 block">
-                  खबरीदास की कलम (साप्ताहिक समाचार) — डिजिटल व प्रिंट संस्करण
-                </span>
+
+              <div className="flex flex-col items-center md:items-start gap-1.5">
+                <img
+                  src="/brand/khabridas-logo.png"
+                  alt="खबरीदास की कलम (साप्ताहिक समाचार)"
+                  className="h-16 sm:h-14 w-auto object-contain"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+                <div className="text-center md:text-left">
+                  <span className="text-lg sm:text-xl font-news-stylish font-extrabold text-amber-300 tracking-wide block">
+                    खबरीदास की कलम
+                  </span>
+                  <span className="text-[11px] font-bold text-slate-300 block">
+                    डिजिटल व प्रिंट संस्करण (साप्ताहिक समाचार)
+                  </span>
+                </div>
               </div>
             </div>
 
-            <p className="text-slate-300 font-news-body font-medium leading-relaxed pr-4">
-              मध्य प्रदेश के 55 जिलों और 10 संभागों की ज़मीनी सच्चाइयों, जनसमस्याओं और त्वरित
-              समाचारों का अग्रणी डिजिटल प्लेटफ़ॉर्म। हमारे प्रिंट एवं ई-पेपर संस्करण{' '}
-              <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong> के
-              साथ हम ग्रामीण व कस्बाई भारत की आवाज़ को राज्य और राष्ट्रीय मंच पर स्थापित करते हैं।
+            <p className="text-slate-300 font-news-body font-medium leading-relaxed md:pr-4 max-w-xl">
+              <strong className="text-white">BREAKING NEWS WALA</strong> देश-दुनिया की हर बड़ी और
+              ज़मीनी खबर आप तक पहुँचाता है, वहीं{' '}
+              <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong>{' '}
+              हमारा विशेष मध्य प्रदेश संस्करण है, जो राजधानी{' '}
+              <strong className="text-white">भोपाल</strong> से संपादित होकर प्रदेश के सभी जिलों की
+              आवाज़ को प्रमुखता से प्रकाशित करता है।
             </p>
 
-            <div className="space-y-2 text-slate-300 pt-2 border-t border-slate-800">
-              <div className="flex items-start gap-2">
-                <MapPin className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+            <div className="space-y-2.5 text-slate-300 pt-3 border-t border-slate-800 w-full flex flex-col items-center md:items-start">
+              <div className="flex flex-col sm:flex-row items-center md:items-start gap-1.5 sm:gap-2">
+                <MapPin className="w-4 h-4 text-red-500 shrink-0 sm:mt-0.5" />
                 <span>
                   <strong>मुख्य संपादकीय कार्यालय:</strong> 1st Floor, Infront Of RKMP Railway Station, F-7, Dynasty Apartment, E-2, Arera Colony, Bhopal, Madhya Pradesh 462016
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row items-center md:items-start gap-1.5 sm:gap-2">
                 <Mail className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>संपादक: editor@breakingnewswala.com | जनसंपर्क: press@khabridas.com</span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row items-center md:items-start gap-1.5 sm:gap-2">
                 <Phone className="w-4 h-4 text-blue-400 shrink-0" />
                 <span>हेल्पलाइन / समाचार कक्ष: 96698-02408 / 0755-4141402</span>
               </div>
@@ -119,12 +136,12 @@ export const Footer: React.FC<FooterProps> = ({
           </div>
 
           {/* Col 2: Statutory Legal & Financial Policies */}
-          <div className="space-y-3">
-            <h4 className="text-white font-news-editorial font-bold text-sm border-b border-slate-800 pb-2 flex items-center gap-2">
+          <div className="space-y-3 flex flex-col items-center md:items-start">
+            <h4 className="text-white font-news-editorial font-bold text-sm border-b border-slate-800 pb-2 flex items-center justify-center md:justify-start gap-2 w-full">
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
               कानूनी व वित्तीय नीतियां
             </h4>
-            <ul className="space-y-2 text-[11px]">
+            <ul className="space-y-2 text-[11px] flex flex-col items-center md:items-start">
               <li>
                 <button
                   type="button"
@@ -178,13 +195,13 @@ export const Footer: React.FC<FooterProps> = ({
             </ul>
           </div>
 
-          {/* Col 4: Editorial, Grievance & Contact */}
-          <div className="space-y-3">
-            <h4 className="text-white font-news-editorial font-bold text-sm border-b border-slate-800 pb-2 flex items-center gap-2">
+          {/* Col 3: Editorial, Grievance & Contact */}
+          <div className="space-y-3 flex flex-col items-center md:items-start">
+            <h4 className="text-white font-news-editorial font-bold text-sm border-b border-slate-800 pb-2 flex items-center justify-center md:justify-start gap-2 w-full">
               <Building2 className="w-4 h-4 text-red-500" />
               संपादकीय व शिकायत निवारण
             </h4>
-            <ul className="space-y-2 text-[11px]">
+            <ul className="space-y-2 text-[11px] flex flex-col items-center md:items-start">
               <li>
                 <button
                   type="button"
@@ -243,12 +260,13 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
 
         {/* Bottom Legal Copyright Bar */}
-        <div className="mt-8 pt-6 border-t border-slate-900 flex flex-col md:flex-row items-center justify-between gap-4 text-slate-500 text-[11px]">
-          <div>
-            © {new Date().getFullYear()} <strong>BREAKING NEWS WALA</strong> एवं <strong>खबरीदास की कलम (साप्ताहिक समाचार)</strong>. सर्वाधिकार सुरक्षित।
+        <div className="mt-8 pt-6 border-t border-slate-900 flex flex-col md:flex-row items-center justify-between gap-3 text-center md:text-left text-slate-400 text-[11px]">
+          <div className="leading-relaxed">
+            © {new Date().getFullYear()} <strong className="text-white">BREAKING NEWS WALA</strong> एवं{' '}
+            <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong>। सर्वाधिकार सुरक्षित।
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-[11px]">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 text-[11px]">
             <button
               type="button"
               onClick={() => handleOpenPolicy('privacy')}

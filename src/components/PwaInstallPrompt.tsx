@@ -56,7 +56,7 @@ export const PwaInstallPopup: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-16 md:bottom-5 right-3 left-3 md:left-auto md:max-w-sm z-40 bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 p-3.5 animate-in fade-in slide-in-from-bottom-4 duration-300">
+    <div className="fixed bottom-[68px] md:bottom-5 right-3 left-3 md:left-auto md:max-w-sm z-40 bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 p-3.5 animate-in fade-in slide-in-from-bottom-4 duration-300">
       <div className="flex items-start gap-3">
         <img
           src="/brand/favicon.png"

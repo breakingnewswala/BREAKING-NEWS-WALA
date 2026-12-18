@@ -26,6 +26,7 @@ import { StagingBanner } from './components/common/StagingBanner';
 import { PolicySectionKey } from './types';
 import { getArticleShareUrl } from './utils/domainConfig';
 import { PwaInstallPopup } from './components/PwaInstallPrompt';
+import { OnboardingModal } from './components/OnboardingModal';
 // Performance Optimization (ME-027 / STEP 18): Code-splitting operational and content surfaces
 const HomeScreen = React.lazy(() => import('./screens/HomeScreen').then((m) => ({ default: m.HomeScreen })));
 const ArticleDetailScreen = React.lazy(() => import('./screens/ArticleDetailScreen').then((m) => ({ default: m.ArticleDetailScreen })));
@@ -71,6 +72,7 @@ export const App: React.FC = () => {
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
   const lastAuthUidRef = React.useRef<string | null>(null);
+  const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(false);
 
   // Filter signals from Drawer Menu to Home
   const [initialCategoryFilter, setInitialCategoryFilter] = useState<string | null>(null);
@@ -2218,6 +2220,40 @@ export const App: React.FC = () => {
 
       {/* 10. Chrome / Browser PWA Web App Install Popup */}
       <PwaInstallPopup />
+
+      {/* 11. Post-Google-Login Reader / Reporter Onboarding & WhatsApp OTP Modal */}
+      {(() => {
+        if (!authUser || onboardingDismissed) return null;
+        const isReporterAccount = accountRole === 'REPORTER';
+        const isReaderAccount = accountRole === 'READER';
+        if (!isReporterAccount && !isReaderAccount) return null;
+
+        const targetMode: 'READER' | 'REPORTER' = isReporterAccount ? 'REPORTER' : 'READER';
+        let localDone = false;
+        try {
+          localDone = localStorage.getItem(`bnw_onboarding_${authUser.id}_${targetMode}`) === '1';
+        } catch {
+          localDone = false;
+        }
+        const serverDone =
+          targetMode === 'REPORTER'
+            ? Boolean(authUser.reporterOnboardingCompleted)
+            : Boolean(authUser.readerOnboardingCompleted);
+
+        if (serverDone || localDone) return null;
+
+        return (
+          <OnboardingModal
+            user={authUser}
+            mode={targetMode}
+            onCompleted={(updatedUser) => {
+              setAuthUser(updatedUser);
+              setOnboardingDismissed(true);
+            }}
+            onDismiss={() => setOnboardingDismissed(true)}
+          />
+        );
+      })()}
     </div>
   );
 };
