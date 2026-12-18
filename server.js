@@ -304,6 +304,7 @@ const server = http.createServer((req, res) => {
         let renderedHtml = htmlContent;
         if (isKhabridas) {
           const khabridasGoogleTag = `  <head>
+    <meta name="google-site-verification" content="kQziNpfoHGuKBjZcMzScPC4XuCmUBnXVQziRPyS7pKc" />
     <!-- Google tag (gtag.js) - Khabridas.com Only -->
     <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MMCLQ5P6"></script>
     <script>
