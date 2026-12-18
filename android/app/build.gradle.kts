@@ -16,10 +16,10 @@ val keystoreProperties = Properties().apply {
 
 val resolvedVersionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
     ?: System.getenv("BNW_VERSION_CODE")?.toIntOrNull()
-    ?: 1
+    ?: 2
 val resolvedVersionName = (project.findProperty("versionName") as String?)?.takeIf { it.isNotBlank() }
     ?: System.getenv("BNW_VERSION_NAME")?.takeIf { it.isNotBlank() }
-    ?: "1.0.0"
+    ?: "1.0.1"
 
 android {
     namespace = "com.breakingnewswala"
