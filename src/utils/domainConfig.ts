@@ -22,7 +22,12 @@ export function getActiveHostname(): string {
 
 export function isKhabaridasDomain(): boolean {
   const host = getActiveHostname();
-  return host === 'khabaridas.com' || host.endsWith('.khabaridas.com');
+  return (
+    host === 'khabaridas.com' ||
+    host.endsWith('.khabaridas.com') ||
+    host === 'khabridas.com' ||
+    host.endsWith('.khabridas.com')
+  );
 }
 
 export function getArticleShareUrl(slugOrId: string): string {
