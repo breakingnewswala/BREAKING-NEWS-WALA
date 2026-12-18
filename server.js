@@ -333,10 +333,21 @@ const server = http.createServer((req, res) => {
             )
             .replace('href="/brand/favicon.png"', 'href="/brand/khabridas-favicon.png"');
         } else {
-          renderedHtml = renderedHtml.replace(
-            'content="/brand/logo.png"',
-            'content="https://breakingnewswala.com/brand/icon-192.png"'
-          );
+          const bnwGoogleTag = `  <head>
+    <!-- Google tag (gtag.js) - BreakingNewsWala.com Only -->
+    <script async src="https://www.googletagmanager.com/gtm.js?id=G-7TDGEBJBQ6"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-7TDGEBJBQ6');
+    </script>`;
+          renderedHtml = renderedHtml
+            .replace('<head>', bnwGoogleTag)
+            .replace(
+              'content="/brand/logo.png"',
+              'content="https://breakingnewswala.com/brand/icon-192.png"'
+            );
         }
 
         res.writeHead(200, headers);
