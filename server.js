@@ -303,7 +303,17 @@ const server = http.createServer((req, res) => {
 
         let renderedHtml = htmlContent;
         if (isKhabridas) {
+          const khabridasGoogleTag = `  <head>
+    <!-- Google tag (gtag.js) - Khabridas.com Only -->
+    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MMCLQ5P6"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-PT9TXFTWCV');
+    </script>`;
           renderedHtml = renderedHtml
+            .replace('<head>', khabridasGoogleTag)
             .replace(
               '<title>BREAKING NEWS WALA</title>',
               '<title>खबरीदास की कलम (साप्ताहिक समाचार) — मध्य प्रदेश न्यूज़ व ई-पेपर</title>'
