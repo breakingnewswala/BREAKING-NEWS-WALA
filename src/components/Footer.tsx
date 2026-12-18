@@ -48,7 +48,7 @@ export const Footer: React.FC<FooterProps> = ({
   };
 
   return (
-    <footer className="bg-slate-950 text-slate-400 text-xs mt-12 pb-16 md:pb-0 border-t-4 border-[#ED1727]">
+    <footer className="bg-slate-950 text-slate-300 text-xs mt-12 pb-16 md:pb-0 border-t-4 border-[#ED1727]">
       {/* Tri-color Accent Bar */}
       <div className="w-full flex h-[3px]">
         <div className="flex-1 bg-[#ED1727]" />
@@ -65,6 +65,10 @@ export const Footer: React.FC<FooterProps> = ({
               <img
                 src="/brand/bnw-logo-transparent.png"
                 alt="BREAKING NEWS WALA"
+                width={140}
+                height={56}
+                loading="lazy"
+                decoding="async"
                 className="h-12 sm:h-14 w-auto object-contain"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
@@ -83,6 +87,10 @@ export const Footer: React.FC<FooterProps> = ({
               <img
                 src="/brand/khabridas-logo.png"
                 alt="खबरीदास की कलम (साप्ताहिक समाचार)"
+                width={96}
+                height={64}
+                loading="lazy"
+                decoding="async"
                 className="h-14 sm:h-16 w-auto object-contain"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
@@ -139,12 +147,12 @@ export const Footer: React.FC<FooterProps> = ({
             <p className="text-[11px] text-slate-200 font-bold leading-relaxed">
               96698-02408 / 0755-4141402
             </p>
-            <span className="text-[10px] text-slate-400">24×7 न्यूज़ डेस्क व पाठक सहायता</span>
+            <span className="text-[10px] text-slate-300">24×7 न्यूज़ डेस्क व पाठक सहायता</span>
           </div>
         </div>
 
         {/* Bottom Legal Copyright Bar (Balanced Mobile & Web + Made in ❤️ India) */}
-        <div className="mt-6 pt-5 border-t border-slate-900 flex flex-col items-center justify-center gap-2.5 text-center text-slate-400 text-[11px]">
+        <div className="mt-6 pt-5 border-t border-slate-900 flex flex-col items-center justify-center gap-2.5 text-center text-slate-300 text-[11px]">
           <div className="leading-relaxed">
             © {new Date().getFullYear()} <strong className="text-white">ब्रेकिंग न्यूज़ वाला</strong> एवं{' '}
             <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong>

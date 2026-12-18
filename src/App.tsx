@@ -95,7 +95,7 @@ export const App: React.FC = () => {
   const [showOpeningSplash, setShowOpeningSplash] = useState(true);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setShowOpeningSplash(false), 1100);
+    const timer = window.setTimeout(() => setShowOpeningSplash(false), 300);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -343,71 +343,19 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Real-Time Push Notification Service Worker & Live SSE Stream Listener
+  // Service Worker Registration (Real-time SSE stream consolidated below)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
-    }
-
-    if (typeof EventSource === 'undefined') return;
-    const stream = new EventSource('/api/v1/notifications/stream');
-
-    const handleLiveNotification = async (ev: Event) => {
-      try {
-        const msgEv = ev as MessageEvent;
-        const data = JSON.parse(msgEv.data);
-        const title = data.title || data.message || 'ताज़ा ब्रेकिंग न्यूज़ अलर्ट';
-        const district = data.district || 'मध्य प्रदेश';
-
-        setActiveAlert({ title, district });
-
-        // Respect quiet hours unless critical priority
-        let suppressPush = false;
-        try {
-          const saved = localStorage.getItem('bnw_notif_prefs');
-          if (saved) {
-            const prefs = JSON.parse(saved);
-            if (prefs.breakingAlerts === false && data.priority !== 'critical') {
-              suppressPush = true;
-            }
-            if (prefs.quietHours && data.priority !== 'critical') {
-              const hour = new Date().getHours();
-              if (hour >= 22 || hour < 6) suppressPush = true;
-            }
-          }
-        } catch {
-          // ignore
-        }
-
-        if (!suppressPush && 'Notification' in window && Notification.permission === 'granted') {
-          if ('serviceWorker' in navigator) {
-            const reg = await navigator.serviceWorker.getRegistration('/sw.js').catch(() => null);
-            if (reg) {
-              await reg.showNotification('BREAKING NEWS WALA', {
-                body: `[${district}] ${title}`,
-                icon: '/brand/logo.png',
-                tag: `bnw-alert-${data.id || Date.now()}`,
-              });
-              return;
-            }
-          }
-          new Notification('BREAKING NEWS WALA', {
-            body: `[${district}] ${title}`,
-            icon: '/brand/logo.png',
-          });
-        }
-      } catch {
-        // Ignore malformed SSE payload
+      const registerSw = () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      };
+      if (document.readyState === 'complete') {
+        registerSw();
+      } else {
+        window.addEventListener('load', registerSw, { once: true });
       }
-    };
-
-    stream.addEventListener('notification', handleLiveNotification);
-    return () => {
-      stream.removeEventListener('notification', handleLiveNotification);
-      stream.close();
-    };
+    }
   }, []);
 
   // URL Hash Synchronizer with Strict Server-Side Role Route Guards
@@ -636,28 +584,71 @@ export const App: React.FC = () => {
       .catch(() => {});
 
     let es: EventSource | null = null;
-    try {
-      es = new EventSource('/api/v1/notifications/stream');
-      es.addEventListener('notification', (ev: MessageEvent) => {
-        try {
-          const payload = JSON.parse(ev.data);
-          setInAppNotifications((prev) => [payload, ...prev].slice(0, 40));
-          setUnreadNotificationCount((c) => c + 1);
-          setLiveBannerAlert(payload);
-          playNotificationChime();
-          setTimeout(() => {
-            setLiveBannerAlert((cur: any) => (cur?.id === payload.id ? null : cur));
-          }, 8000);
-        } catch {
-          // ignore
-        }
-      });
-    } catch {
-      // ignore SSE unsupported
-    }
+    const connectTimer = window.setTimeout(() => {
+      if (!active || typeof EventSource === 'undefined') return;
+      try {
+        es = new EventSource('/api/v1/notifications/stream');
+        es.addEventListener('notification', async (ev: MessageEvent) => {
+          try {
+            const payload = JSON.parse(ev.data);
+            const title = payload.title || payload.message || 'ताज़ा ब्रेकिंग न्यूज़ अलर्ट';
+            const district = payload.district || 'मध्य प्रदेश';
+            setActiveAlert({ title, district });
+            setInAppNotifications((prev) => [payload, ...prev].slice(0, 40));
+            setUnreadNotificationCount((c) => c + 1);
+            setLiveBannerAlert(payload);
+            playNotificationChime();
+            window.setTimeout(() => {
+              setLiveBannerAlert((cur: any) => (cur?.id === payload.id ? null : cur));
+            }, 8000);
+
+            // Browser push notification (respects user quiet hours)
+            let suppressPush = false;
+            try {
+              const saved = localStorage.getItem('bnw_notif_prefs');
+              if (saved) {
+                const prefs = JSON.parse(saved);
+                if (prefs.breakingAlerts === false && payload.priority !== 'critical') suppressPush = true;
+                if (prefs.quietHours && payload.priority !== 'critical') {
+                  const hour = new Date().getHours();
+                  if (hour >= 22 || hour < 6) suppressPush = true;
+                }
+              }
+            } catch {
+              // ignore
+            }
+            if (!suppressPush && 'Notification' in window && Notification.permission === 'granted') {
+              if ('serviceWorker' in navigator) {
+                const reg = await navigator.serviceWorker.getRegistration('/sw.js').catch(() => null);
+                if (reg) {
+                  await reg.showNotification('BREAKING NEWS WALA', {
+                    body: `[${district}] ${title}`,
+                    icon: '/brand/logo.png',
+                    tag: `bnw-alert-${payload.id || Date.now()}`,
+                  });
+                  return;
+                }
+              }
+              new Notification('BREAKING NEWS WALA', {
+                body: `[${district}] ${title}`,
+                icon: '/brand/logo.png',
+              });
+            }
+          } catch {
+            // ignore malformed payload
+          }
+        });
+        es.onerror = () => {
+          // Gracefully swallow reconnect errors without spamming console
+        };
+      } catch {
+        // ignore SSE unsupported
+      }
+    }, 2000);
 
     return () => {
       active = false;
+      window.clearTimeout(connectTimer);
       es?.close();
     };
   }, [authUser?.homeDistrict]);
@@ -1765,7 +1756,7 @@ export const App: React.FC = () => {
       )}
 
       {/* 4. Main Body Content Switcher (4 Unified Surfaces + Utilities) */}
-      <main className="flex-1">
+      <main className="flex-1 min-h-[calc(100dvh-56px)]">
         <React.Suspense
           fallback={
             <div className="flex flex-col items-center justify-center min-h-[450px] space-y-5 px-4">
@@ -2455,6 +2446,8 @@ export const App: React.FC = () => {
             <img
               src="/brand/logo.png"
               alt="ब्रेकिंग न्यूज़ वाला"
+              width={140}
+              height={56}
               className="h-14 sm:h-20 w-auto object-contain"
               loading="eager"
               decoding="sync"
@@ -2463,6 +2456,8 @@ export const App: React.FC = () => {
             <img
               src="/brand/khabridas-logo.png"
               alt="खबरीदास की कलम (साप्ताहिक समाचार)"
+              width={96}
+              height={64}
               className="h-16 sm:h-22 w-auto object-contain"
               loading="eager"
               decoding="sync"

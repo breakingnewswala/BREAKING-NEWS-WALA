@@ -97,6 +97,9 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
               <img
                 src="/brand/logo.png"
                 alt="BREAKING NEWS WALA"
+                width={100}
+                height={40}
+                decoding="async"
                 className="h-7 sm:h-8 md:h-9 w-auto object-contain"
                 onError={(e) => {
                   const target = e.currentTarget;
@@ -128,6 +131,9 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
               <img
                 src="/brand/khabridas-logo.png"
                 alt="खबरीदास की कलम (साप्ताहिक समाचार)"
+                width={60}
+                height={40}
+                decoding="async"
                 className="h-8 sm:h-9 md:h-10 w-auto object-contain"
               />
             </div>
@@ -206,7 +212,7 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
             onClick={onSearchClick}
             aria-label="खोजें"
             title="खबरें व जिले खोजें"
-            className={`p-1.5 sm:p-2 rounded-full transition-colors cursor-pointer ${
+            className={`min-w-[36px] min-h-[36px] flex items-center justify-center p-1.5 sm:p-2 rounded-full transition-colors cursor-pointer ${
               activeTab === 'search'
                 ? 'bg-red-50 text-[#ED1727] ring-1 ring-red-200'
                 : 'text-slate-700 hover:text-red-600 hover:bg-slate-100'
@@ -222,7 +228,7 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
               <button
                 onClick={onNotificationClick}
                 title={badgeCount > 0 ? `${badgeCount} नई सूचनाएं उपलब्ध हैं!` : 'सूचनाएं व ब्रेकिंग अलर्ट'}
-                className="relative p-1.5 sm:p-2 text-slate-700 hover:text-red-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+                className="relative min-w-[36px] min-h-[36px] flex items-center justify-center p-1.5 sm:p-2 text-slate-700 hover:text-red-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
                 aria-label="सूचनाएं व अलर्ट्स"
               >
                 <Bell className="w-4 h-4 sm:w-5 sm:h-5" />

@@ -48,7 +48,10 @@ export const NewsCard: React.FC<NewsCardProps> = ({
             <img
               src={imageSrc}
               alt={article.title}
+              width={112}
+              height={80}
               loading="lazy"
+              decoding="async"
               onError={(e) => {
                 (e.currentTarget.parentElement as HTMLElement | null)?.classList.add('hidden');
               }}
@@ -57,7 +60,7 @@ export const NewsCard: React.FC<NewsCardProps> = ({
           </div>
         )}
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 mb-1 flex-wrap">
+          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 mb-1 flex-wrap">
             <span className="text-[#344FD6] uppercase">
               {article.districtName || (article as any).stateName || article.categoryName || 'मध्य प्रदेश'}
             </span>
@@ -68,7 +71,7 @@ export const NewsCard: React.FC<NewsCardProps> = ({
               </>
             )}
             <span>•</span>
-            <span className="text-slate-400 font-medium">{formatNewsTimestamp(article.publishedAt)}</span>
+            <span className="text-slate-600 font-medium">{formatNewsTimestamp(article.publishedAt)}</span>
           </div>
           <h3 className="font-news-ui font-bold text-xs sm:text-sm text-slate-900 group-hover:text-[#ED1727] transition-colors line-clamp-2 leading-snug">
             {article.title}
@@ -91,7 +94,10 @@ export const NewsCard: React.FC<NewsCardProps> = ({
           <img
             src={imageSrc}
             alt={article.title}
+            width={640}
+            height={360}
             loading="lazy"
+            decoding="async"
             onError={(e) => {
               (e.currentTarget.parentElement as HTMLElement | null)?.classList.add('hidden');
             }}

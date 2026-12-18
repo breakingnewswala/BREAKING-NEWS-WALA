@@ -4,7 +4,6 @@
     <meta charset="UTF-8" />
     <link id="bnw-favicon" rel="icon" type="image/png" href="/brand/favicon.png" />
     <link id="bnw-apple-icon" rel="apple-touch-icon" href="/brand/icon-192.png" />
-    <link rel="preload" as="image" href="/brand/splash-dual-512.png" />
     <link rel="preload" as="image" href="/brand/logo.png" />
     <link rel="preload" as="image" href="/brand/khabridas-logo.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -30,10 +29,14 @@
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/brand/logo.png" />
 
-    <!-- Google Fonts for Modern & Newspaper Devanagari Unicode Multi-Font Typography -->
+    <!-- Google Fonts (Non-Blocking for zero render-blocking delay on FCP/LCP) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&family=Kalam:wght@400;700&family=Noto+Sans+Devanagari:wght@400;500;600;700;800;900&family=Poppins:wght@500;600;700;800&family=Rozha+One&family=Tiro+Devanagari+Hindi:ital@0;1&family=Yatra+One&display=swap" rel="stylesheet">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;800&family=Poppins:wght@600;700;800&family=Rozha+One&display=swap">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;800&family=Poppins:wght@600;700;800&family=Rozha+One&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript>
+      <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;800&family=Poppins:wght@600;700;800&family=Rozha+One&display=swap" rel="stylesheet">
+    </noscript>
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased font-sans">
     <div id="root">
@@ -42,9 +45,9 @@
         style="position:fixed;inset:0;z-index:100;background:#ffffff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:'Noto Sans Devanagari',sans-serif;"
       >
         <div style="display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:20px;">
-          <img src="/brand/logo.png" alt="ब्रेकिंग न्यूज़ वाला" style="height:56px;width:auto;object-fit:contain;" />
+          <img src="/brand/logo.png" alt="ब्रेकिंग न्यूज़ वाला" width="140" height="56" decoding="async" style="height:56px;width:auto;object-fit:contain;" />
           <span style="height:48px;width:1px;background:#cbd5e1;flex-shrink:0;" aria-hidden="true"></span>
-          <img src="/brand/khabridas-logo.png" alt="खबरीदास की कलम (साप्ताहिक समाचार)" style="height:64px;width:auto;object-fit:contain;" />
+          <img src="/brand/khabridas-logo.png" alt="खबरीदास की कलम (साप्ताहिक समाचार)" width="96" height="64" decoding="async" style="height:64px;width:auto;object-fit:contain;" />
         </div>
         <div style="font-size:18px;font-weight:900;color:#0f172a;letter-spacing:-0.01em;">ब्रेकिंग न्यूज़ वाला</div>
         <div style="font-size:12px;font-weight:700;color:#64748b;margin-top:4px;">निष्पक्ष, निर्भीक, सटीक • खबरीदास की कलम (साप्ताहिक समाचार)</div>

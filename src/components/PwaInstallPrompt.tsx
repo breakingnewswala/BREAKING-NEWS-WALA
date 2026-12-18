@@ -61,18 +61,21 @@ export const PwaInstallPopup: React.FC = () => {
         <img
           src="/brand/favicon.png"
           alt="BREAKING NEWS WALA"
+          width={44}
+          height={44}
+          decoding="async"
           className="w-11 h-11 rounded-xl bg-white p-1 shrink-0 object-contain border border-slate-700"
         />
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <h4 className="text-xs font-black text-white truncate">
+            <p className="text-xs font-black text-white truncate">
               वेब ऐप इंस्टॉल करें (Chrome App)
-            </h4>
+            </p>
             <button
               type="button"
               onClick={handleDismiss}
               aria-label="बंद करें"
-              className="text-slate-400 hover:text-white p-0.5 cursor-pointer"
+              className="text-slate-300 hover:text-white min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

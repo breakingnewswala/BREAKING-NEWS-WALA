@@ -2,6 +2,7 @@ import './src/server/envLoader.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { handleHealthCheck, handleApiRequest, adapter } from './src/server/apiEngine.js';
 
@@ -23,6 +24,7 @@ const MIME_TYPES = {
   '.gif': 'image/gif',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json; charset=UTF-8',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
@@ -273,7 +275,24 @@ const server = http.createServer((req, res) => {
       headers['Cache-Control'] = 'no-cache';
     } else if (targetPath.includes(`${path.sep}assets${path.sep}`)) {
       headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+    } else if (targetPath.includes(`${path.sep}brand${path.sep}`) || ['.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico', '.woff2', '.woff', '.ttf'].includes(ext)) {
+      headers['Cache-Control'] = 'public, max-age=2592000, stale-while-revalidate=86400';
+    } else if (ext === '.webmanifest' || ext === '.txt') {
+      headers['Cache-Control'] = 'public, max-age=86400';
     }
+
+    if (isProduction || req.headers['x-forwarded-proto'] === 'https') {
+      headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+    }
+
+    const isCompressible = ['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.webmanifest'].includes(ext);
+    const acceptEncoding = String(req.headers['accept-encoding'] || '');
+    const pickEncoding = () => {
+      if (!isCompressible) return null;
+      if (acceptEncoding.includes('br')) return 'br';
+      if (acceptEncoding.includes('gzip')) return 'gzip';
+      return null;
+    };
 
     if (req.method === 'HEAD') {
       res.writeHead(200, headers);
@@ -352,16 +371,60 @@ const server = http.createServer((req, res) => {
             );
         }
 
+        const encoding = pickEncoding();
+        if (encoding === 'br') {
+          headers['Content-Encoding'] = 'br';
+          headers['Vary'] = 'Accept-Encoding';
+          zlib.brotliCompress(Buffer.from(renderedHtml, 'utf8'), (zErr, buf) => {
+            if (zErr) {
+              delete headers['Content-Encoding'];
+              res.writeHead(200, headers);
+              res.end(renderedHtml);
+              return;
+            }
+            res.writeHead(200, headers);
+            res.end(buf);
+          });
+          return;
+        }
+        if (encoding === 'gzip') {
+          headers['Content-Encoding'] = 'gzip';
+          headers['Vary'] = 'Accept-Encoding';
+          zlib.gzip(Buffer.from(renderedHtml, 'utf8'), (zErr, buf) => {
+            if (zErr) {
+              delete headers['Content-Encoding'];
+              res.writeHead(200, headers);
+              res.end(renderedHtml);
+              return;
+            }
+            res.writeHead(200, headers);
+            res.end(buf);
+          });
+          return;
+        }
         res.writeHead(200, headers);
         res.end(renderedHtml);
       });
       return;
     }
 
+    const encoding = pickEncoding();
     const stream = fs.createReadStream(targetPath);
     stream.on('open', () => {
-      res.writeHead(200, headers);
-      stream.pipe(res);
+      if (encoding === 'br') {
+        headers['Content-Encoding'] = 'br';
+        headers['Vary'] = 'Accept-Encoding';
+        res.writeHead(200, headers);
+        stream.pipe(zlib.createBrotliCompress()).pipe(res);
+      } else if (encoding === 'gzip') {
+        headers['Content-Encoding'] = 'gzip';
+        headers['Vary'] = 'Accept-Encoding';
+        res.writeHead(200, headers);
+        stream.pipe(zlib.createGzip()).pipe(res);
+      } else {
+        res.writeHead(200, headers);
+        stream.pipe(res);
+      }
     });
     stream.on('error', () => {
       if (!res.headersSent) {

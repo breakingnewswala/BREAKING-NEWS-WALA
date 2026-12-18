@@ -472,14 +472,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </aside>
 
             <div className="lg:col-span-9 xl:col-span-10">
-              <div className="text-center py-14 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs">
+              <div className="text-center py-14 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs min-h-[380px] flex flex-col items-center justify-center">
                 <Layers className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-                <h4 className="text-base font-bold text-slate-800">
+                <h2 className="text-base font-bold text-slate-800">
                   {showOnlyBookmarks
                     ? 'कोई सहेजा गया समाचार नहीं मिला'
                     : 'इस चयन के लिए वर्तमान में समाचार उपलब्ध नहीं हैं'}
-                </h4>
-                <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                </h2>
+                <p className="text-xs text-slate-600 mt-1 max-w-md mx-auto">
                   {showOnlyBookmarks
                     ? 'समाचार कार्ड पर बुकमार्क आइकन दबाकर अपनी पसंदीदा खबरें यहाँ सुरक्षित करें।'
                     : 'कृपया अन्य ज़िला या श्रेणी का चयन करें अथवा फ़िल्टर रीसेट करके सभी लाइव समाचार देखें।'}
@@ -522,6 +522,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     <img
                       src={leadStory.featuredImage || leadStory.imageUrl || 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&auto=format&fit=crop&q=80'}
                       alt={leadStory.title}
+                      width={1200}
+                      height={675}
+                      loading="eager"
+                      fetchPriority="high"
+                      decoding="async"
                       onError={(e) => {
                         e.currentTarget.src = 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&auto=format&fit=crop&q=80';
                       }}

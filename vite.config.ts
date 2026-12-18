@@ -42,6 +42,10 @@ export default defineConfig({
     entries: ['index.html', 'src/main.tsx'],
   },
   build: {
+    target: 'es2020',
+    minify: 'esbuild',
+    cssMinify: true,
+    sourcemap: false,
     rollupOptions: {
       output: {
         manualChunks: {
