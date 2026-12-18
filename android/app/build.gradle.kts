@@ -28,7 +28,7 @@ android {
     defaultConfig {
         applicationId = "com.breakingnewswala.news"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = resolvedVersionCode
         versionName = resolvedVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -49,8 +49,10 @@ android {
             !releaseKeyAlias.isNullOrBlank() &&
             !releaseKeyPassword.isNullOrBlank()
         ) {
+            val resolvedStoreFile = rootProject.file(releaseStorePath).takeIf { it.exists() }
+                ?: file(releaseStorePath)
             create("release") {
-                storeFile = file(releaseStorePath)
+                storeFile = resolvedStoreFile
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
