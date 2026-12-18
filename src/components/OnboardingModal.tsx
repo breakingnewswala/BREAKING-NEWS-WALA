@@ -16,7 +16,7 @@ import { DISTRICTS } from '../data/mockNewsData';
 
 interface OnboardingModalProps {
   user: AuthUser;
-  mode: 'READER' | 'REPORTER';
+  mode: 'READER' | 'REPORTER' | 'ADMIN';
   onCompleted: (updatedUser: AuthUser) => void;
   onDismiss?: () => void;
 }
@@ -144,11 +144,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setErrorMsg(null);
     const digits = whatsappNumber.replace(/\D/g, '').slice(-10);
 
-    if (!state.trim() || !homeDistrict.trim() || !fullAddress.trim()) {
+    if (!state.trim() || !homeDistrict.trim() || (!isAdminMode && !fullAddress.trim())) {
       setErrorMsg('कृपया राज्य, गृह ज़िला और संपूर्ण पता भरें।');
       return;
     }
-    if (!/^[6-9]\d{9}$/.test(digits)) {
+    if (mode !== 'ADMIN' && !/^[6-9]\d{9}$/.test(digits)) {
       setErrorMsg('कृपया मान्य 10-अंकीय WhatsApp नंबर दर्ज करें।');
       return;
     }
@@ -160,16 +160,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setIsSubmitting(true);
     try {
       const updated = await apiClient.auth.completeOnboarding({
-        mode,
+        mode: mode === 'ADMIN' ? 'REPORTER' : mode,
         fullName: fullName.trim() || user.fullName,
         ...(photoUrl.trim() ? { photoUrl: photoUrl.trim() } : {}),
         state,
         homeDistrict,
         fullAddress: fullAddress.trim(),
-        whatsappNumber: digits,
-        ...(mode === 'REPORTER'
+        whatsappNumber: digits || user.whatsappNumber || '',
+        ...(mode === 'REPORTER' || mode === 'ADMIN'
           ? {
-              reporterBeat: reporterBeat.trim(),
+              reporterBeat: mode === 'ADMIN' ? 'मास्टर एडमिन / केंद्रीय संपादकीय डेस्क' : reporterBeat.trim(),
               reporterExperience: reporterExperience.trim(),
               reporterIdProof: reporterIdProof.trim(),
             }
@@ -189,6 +189,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   };
 
   const isReporter = mode === 'REPORTER';
+  const isAdminMode = mode === 'ADMIN';
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
@@ -196,21 +197,29 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         {/* Header */}
         <div
           className={`px-5 py-4 text-white flex items-center justify-between ${
-            isReporter ? 'bg-gradient-to-r from-blue-900 to-indigo-900' : 'bg-gradient-to-r from-[#ED1727] to-red-800'
+            isAdminMode
+              ? 'bg-gradient-to-r from-slate-900 to-slate-800'
+              : isReporter
+              ? 'bg-gradient-to-r from-blue-900 to-indigo-900'
+              : 'bg-gradient-to-r from-[#ED1727] to-red-800'
           }`}
         >
           <div className="flex items-center gap-3">
             <div className="p-2 bg-white/15 rounded-xl">
-              {isReporter ? <PenTool className="w-5 h-5" /> : <UserCheck className="w-5 h-5" />}
+              {isAdminMode ? <ShieldCheck className="w-5 h-5 text-amber-400" /> : isReporter ? <PenTool className="w-5 h-5" /> : <UserCheck className="w-5 h-5" />}
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-black">
-                {isReporter
+                {isAdminMode
+                  ? 'मास्टर एडमिन / संपादकीय प्रोफ़ाइल'
+                  : isReporter
                   ? 'अधिकृत संवाददाता (Reporter) पंजीकरण'
                   : 'पाठक प्रोफ़ाइल पूर्ण करें (Sign-Up)'}
               </h3>
               <p className="text-[11px] text-white/85">
-                {isReporter
+                {isAdminMode
+                  ? 'केंद्रीय न्यूज़ डेस्क, प्रकाशन अधिकार व संवाददाता प्रबंधन हेतु'
+                  : isReporter
                   ? 'संवाददाता डेस्क सक्रिय करने हेतु आवश्यक जानकारी भरें'
                   : 'आपके क्षेत्र की खबरें व WhatsApp न्यूज़ अलर्ट पाने के लिए'}
               </p>

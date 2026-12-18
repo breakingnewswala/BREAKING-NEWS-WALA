@@ -323,7 +323,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       {/* Compact Header Profile Identity */}
       <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white px-4 py-4 border-b border-slate-800">
         <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5">
-          <div className="flex items-center gap-3.5 min-w-0">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 w-full">
             {(authUser as any)?.photoUrl || currentUser?.photoURL ? (
               <img
                 src={(authUser as any)?.photoUrl || currentUser?.photoURL || ''}
@@ -335,21 +335,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 {displayName ? displayName[0] : 'अ'}
               </div>
             )}
-            <div className="min-w-0 space-y-0.5">
+            <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-extrabold tracking-tight truncate">
+                <h2 className="text-base font-extrabold tracking-tight break-words">
                   {displayName}
                 </h2>
-                <span className="text-[10px] font-extrabold bg-[#ED1727] text-white px-2.5 py-0.5 rounded-full shadow-2xs">
+                <span className="text-[10px] font-extrabold bg-[#ED1727] text-white px-2.5 py-0.5 rounded-full shadow-2xs shrink-0">
                   {isMasterAccount ? 'मास्टर एडमिन (Google Verified)' : currentUser ? 'Google सत्यापित' : authUser ? 'सत्यापित खाता' : 'सामान्य पाठक'}
                 </span>
               </div>
-              <p className="text-xs text-slate-300 truncate">
-                {displayEmail ? `${displayEmail} • ` : ''}
+              <p className="text-xs text-slate-300 break-words leading-relaxed">
+                {displayEmail ? <span className="break-all">{displayEmail} • </span> : null}
                 {authUser?.state || 'मध्य प्रदेश'} • {authUser?.homeDistrict || selectedHomeDistrict}
               </p>
               {isLoggedIn && (authUser?.whatsappNumber || authUser?.fullAddress) && (
-                <p className="text-[11px] text-slate-400 truncate">
+                <p className="text-[11px] text-slate-400 break-words leading-relaxed">
                   {authUser?.whatsappNumber ? `WhatsApp: +91 ${authUser.whatsappNumber}` : ''}
                   {authUser?.whatsappNumber && authUser?.fullAddress ? ' • ' : ''}
                   {authUser?.fullAddress || ''}
@@ -1022,7 +1022,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       {isEditingProfile && authUser && (
         <OnboardingModal
           user={authUser}
-          mode={accountRole === 'REPORTER' ? 'REPORTER' : 'READER'}
+          mode={
+            isMasterAccount || ['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'CHIEF_EDITOR'].includes(accountRole)
+              ? 'ADMIN'
+              : accountRole === 'REPORTER'
+              ? 'REPORTER'
+              : 'READER'
+          }
           onCompleted={(updated) => {
             onProfileUpdated?.(updated);
             setIsEditingProfile(false);

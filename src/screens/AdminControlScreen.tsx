@@ -916,13 +916,13 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
   return (
     <div className="bg-slate-100 min-h-screen pb-24 font-sans">
       {/* 1. Master Admin System Profile & Session Bar */}
-      <div className="bg-slate-950 text-white px-4 py-2 border-b border-slate-800 text-xs">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-slate-300 font-medium">मास्टर एडमिनिस्ट्रेटर सत्र सक्रिय:</span>
-            <span className="font-bold text-amber-400 font-mono">{authEmail || 'breakingnewswala.com@gmail.com'}</span>
-            <span className="text-[10px] bg-red-700 text-white px-2 py-0.5 rounded font-extrabold">SUPER ADMIN</span>
+      <div className="bg-slate-950 text-white px-3 sm:px-4 py-2.5 border-b border-slate-800 text-xs">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            <span className="text-slate-300 font-medium whitespace-nowrap">मास्टर एडमिन सत्र:</span>
+            <span className="font-bold text-amber-400 font-mono break-all">{authEmail || 'breakingnewswala.com@gmail.com'}</span>
+            <span className="text-[10px] bg-red-700 text-white px-2 py-0.5 rounded font-extrabold shrink-0">SUPER ADMIN</span>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -1029,9 +1029,9 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
         </div>
       )}
 
-      {/* 3. Reorganized 2-Row Admin Navigation Bar (Single-Line Scrollable Rows, Zero Overlap) */}
-      <div className="bg-white border-b border-slate-200 sticky top-[56px] z-30 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4 py-1.5 space-y-1.5">
+      {/* 3. Reorganized 2-Row Admin Navigation Bar (With clean breathing space below dark blue header) */}
+      <div className="bg-white border-y border-slate-200 mt-3 sticky top-[56px] z-30 shadow-2xs">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 space-y-2">
           {/* ROW 1: Core Operations (Centered, Clean Single-Line Scrollable Row) */}
           <div className="flex items-center lg:justify-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap text-xs font-bold pb-0.5">
 

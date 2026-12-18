@@ -91,6 +91,12 @@ export const App: React.FC = () => {
   const [inAppNotifications, setInAppNotifications] = useState<any[]>([]);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [liveBannerAlert, setLiveBannerAlert] = useState<any | null>(null);
+  const [showOpeningSplash, setShowOpeningSplash] = useState(true);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShowOpeningSplash(false), 950);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const handleNavigateToAdminWithEpaperAction = (
     tab: any = 'epaper_studio',
@@ -1760,9 +1766,14 @@ export const App: React.FC = () => {
       <main className="flex-1">
         <React.Suspense
           fallback={
-            <div className="flex flex-col items-center justify-center min-h-[450px] space-y-4">
-              <div className="w-10 h-10 border-4 border-red-600 border-t-transparent rounded-full animate-spin"></div>
-              <p className="text-sm font-medium text-slate-600">लोड हो रहा है... / Loading...</p>
+            <div className="flex flex-col items-center justify-center min-h-[450px] space-y-5 px-4">
+              <div className="flex items-center justify-center gap-4">
+                <img src="/brand/logo.png" alt="ब्रेकिंग न्यूज़ वाला" className="h-10 sm:h-12 w-auto object-contain" />
+                <span className="h-8 w-px bg-slate-300" aria-hidden="true" />
+                <img src="/brand/khabridas-logo.png" alt="खबरीदास की कलम" className="h-11 sm:h-13 w-auto object-contain" />
+              </div>
+              <div className="w-8 h-8 border-4 border-red-600 border-t-transparent rounded-full animate-spin"></div>
+              <p className="text-xs font-bold text-slate-600">ब्रेकिंग न्यूज़ वाला लोड हो रहा है...</p>
             </div>
           }
         >
@@ -2412,6 +2423,35 @@ export const App: React.FC = () => {
 
       {/* 10. Chrome / Browser PWA Web App Install Popup */}
       <PwaInstallPopup />
+
+      {/* Primary Opening Splash Screen (Dual Brand Logos: Breaking News Wala + Khabri Das) */}
+      {showOpeningSplash && (
+        <div
+          className="fixed inset-0 z-[100] bg-white flex flex-col items-center justify-center px-6 text-center animate-in fade-in duration-150"
+          onClick={() => setShowOpeningSplash(false)}
+        >
+          <div className="flex items-center justify-center gap-4 sm:gap-6 mb-5">
+            <img
+              src="/brand/logo.png"
+              alt="ब्रेकिंग न्यूज़ वाला"
+              className="h-14 sm:h-20 w-auto object-contain"
+            />
+            <span className="h-12 sm:h-16 w-px bg-slate-300 shrink-0" aria-hidden="true" />
+            <img
+              src="/brand/khabridas-logo.png"
+              alt="खबरीदास की कलम (साप्ताहिक समाचार)"
+              className="h-16 sm:h-22 w-auto object-contain"
+            />
+          </div>
+          <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+            ब्रेकिंग न्यूज़ वाला
+          </h1>
+          <p className="text-xs sm:text-sm font-bold text-slate-500 mt-1">
+            निष्पक्ष, निर्भीक, सटीक • खबरीदास की कलम (साप्ताहिक समाचार)
+          </p>
+          <div className="mt-6 w-8 h-8 border-4 border-[#ED1727] border-t-transparent rounded-full animate-spin" />
+        </div>
+      )}
 
       {/* 11. Post-Google-Login Reader / Reporter Onboarding & WhatsApp OTP Modal */}
       {(() => {

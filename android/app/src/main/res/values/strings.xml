@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Breaking News Wala</string>
+    <string name="app_name">ब्रेकिंग न्यूज़ वाला</string>
     <string name="app_tagline">भारत के जिलों से, आपके दिलों तक</string>
     <string name="live_badge">LIVE</string>
     <string name="sign_in_google">Google से साइन इन करें</string>
