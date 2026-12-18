@@ -281,6 +281,60 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    if (ext === '.html') {
+      fs.readFile(targetPath, 'utf8', (readErr, htmlContent) => {
+        if (readErr) {
+          if (!res.headersSent) {
+            res.writeHead(500, { 'Content-Type': 'text/plain; charset=UTF-8' });
+            res.end('Internal Server Error');
+          }
+          return;
+        }
+        const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+          .split(',')[0]
+          .trim()
+          .toLowerCase()
+          .split(':')[0];
+        const isKhabridas =
+          rawHost === 'khabridas.com' ||
+          rawHost.endsWith('.khabridas.com') ||
+          rawHost === 'khabaridas.com' ||
+          rawHost.endsWith('.khabaridas.com');
+
+        let renderedHtml = htmlContent;
+        if (isKhabridas) {
+          renderedHtml = renderedHtml
+            .replace(
+              '<title>BREAKING NEWS WALA</title>',
+              '<title>खबरीदास की कलम (साप्ताहिक समाचार) — मध्य प्रदेश न्यूज़ व ई-पेपर</title>'
+            )
+            .replace(
+              'content="BREAKING NEWS WALA"',
+              'content="खबरीदास की कलम (साप्ताहिक समाचार)"'
+            )
+            .replace(
+              /content="मध्य प्रदेश का सबसे तेज़ डिजिटल न्यूज़ नेटवर्क[^"]*"/g,
+              'content="खबरीदास की कलम (साप्ताहिक समाचार) — भोपाल (मध्य प्रदेश) से संपादित डिजिटल व प्रिंट समाचार पत्र, ई-पेपर एवं जिलों की प्रमुख खबरें।"'
+            )
+            .replace(
+              'content="/brand/logo.png"',
+              `content="https://${rawHost}/brand/khabridas-icon-192.png"`
+            )
+            .replace('href="/brand/favicon.png"', 'href="/brand/khabridas-favicon.png"')
+            .replace('href="/brand/icon-192.png"', 'href="/brand/khabridas-icon-192.png"');
+        } else {
+          renderedHtml = renderedHtml.replace(
+            'content="/brand/logo.png"',
+            'content="https://breakingnewswala.com/brand/icon-192.png"'
+          );
+        }
+
+        res.writeHead(200, headers);
+        res.end(renderedHtml);
+      });
+      return;
+    }
+
     const stream = fs.createReadStream(targetPath);
     stream.on('open', () => {
       res.writeHead(200, headers);

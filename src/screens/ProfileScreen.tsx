@@ -32,6 +32,7 @@ import { auth, signInWithGoogle, logOut, getFirebaseAuthErrorMessage } from '../
 import { User as FirebaseUser, onAuthStateChanged } from 'firebase/auth';
 import { apiClient, AuthUser } from '../services/apiClient';
 import { PwaInstallProfileCard } from '../components/PwaInstallPrompt';
+import { OnboardingModal } from '../components/OnboardingModal';
 
 interface ProfileScreenProps {
   currentRole: AppRole;
@@ -40,6 +41,7 @@ interface ProfileScreenProps {
   onRoleChange: (role: AppRole) => void;
   onSwitchPersona?: (role: AppRole, targetTab?: NavTab) => void;
   onBackendLoginSuccess?: (user: AuthUser) => void;
+  onProfileUpdated?: (user: AuthUser) => void;
   onLogoutSuccess?: () => void;
   userCoins: number;
   bookmarkedArticles: ArticleDetail[];
@@ -59,6 +61,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onRoleChange,
   onSwitchPersona,
   onBackendLoginSuccess,
+  onProfileUpdated,
   onLogoutSuccess,
   userCoins,
   bookmarkedArticles,
@@ -72,6 +75,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [activeProfileTab, setActiveProfileTab] = useState<ProfileSectionTab>('overview');
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
 
   const [breakingAlerts, setBreakingAlerts] = useState<boolean>(() => {
     try {
@@ -347,13 +351,22 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
           <div className="shrink-0 w-full sm:w-auto flex items-center gap-2 justify-start sm:justify-end">
             {isLoggedIn ? (
-              <button
-                onClick={handleSignOut}
-                className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-bold rounded-xl transition-colors cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>लॉग आउट</span>
-              </button>
+              <>
+                <button
+                  onClick={() => setIsEditingProfile(true)}
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold rounded-xl transition-colors cursor-pointer"
+                >
+                  <PenTool className="w-3.5 h-3.5" />
+                  <span>प्रोफ़ाइल संपादित करें</span>
+                </button>
+                <button
+                  onClick={handleSignOut}
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>लॉग आउट</span>
+                </button>
+              </>
             ) : (
               <button
                 onClick={handleGoogleSignIn}
@@ -389,68 +402,41 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </div>
       )}
 
-      {/* Clean Profile Sub-Navigation Tabs */}
+      {/* Numbered 1-5 Profile Sub-Navigation Tabs */}
       <div className="bg-white border-b border-slate-200 sticky top-[56px] z-30 shadow-2xs">
-        <div className="max-w-4xl mx-auto px-3 sm:px-4 py-1 flex items-center gap-2 overflow-x-auto no-scrollbar text-xs font-bold">
-          <button
-            onClick={() => setActiveProfileTab('overview')}
-            className={`py-2.5 px-3 border-b-2 whitespace-nowrap flex items-center gap-1.5 transition-colors ${
-              activeProfileTab === 'overview'
-                ? 'border-[#ED1727] text-[#ED1727]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <User className="w-3.5 h-3.5" />
-            <span>अवलोकन व डेस्क</span>
-          </button>
-
-          <button
-            onClick={() => setActiveProfileTab('saved')}
-            className={`py-2.5 px-3 border-b-2 whitespace-nowrap flex items-center gap-1.5 transition-colors ${
-              activeProfileTab === 'saved'
-                ? 'border-[#ED1727] text-[#ED1727]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Bookmark className="w-3.5 h-3.5" />
-            <span>सेव्ड समाचार ({bookmarkedArticles.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveProfileTab('notifications')}
-            className={`py-2.5 px-3 border-b-2 whitespace-nowrap flex items-center gap-1.5 transition-colors ${
-              activeProfileTab === 'notifications'
-                ? 'border-[#ED1727] text-[#ED1727]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Bell className="w-3.5 h-3.5" />
-            <span>सूचना प्राथमिकताएं</span>
-          </button>
-
-          <button
-            onClick={() => setActiveProfileTab('privacy')}
-            className={`py-2.5 px-3 border-b-2 whitespace-nowrap flex items-center gap-1.5 transition-colors ${
-              activeProfileTab === 'privacy'
-                ? 'border-[#ED1727] text-[#ED1727]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <History className="w-3.5 h-3.5" />
-            <span>इतिहास व DPDPA</span>
-          </button>
-
-          <button
-            onClick={() => setActiveProfileTab('support')}
-            className={`py-2.5 px-3 border-b-2 whitespace-nowrap flex items-center gap-1.5 transition-colors ${
-              activeProfileTab === 'support'
-                ? 'border-[#ED1727] text-[#ED1727]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-            <span>सहायता व शिकायत</span>
-          </button>
+        <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2 grid grid-cols-5 gap-1 sm:gap-2 text-[10px] sm:text-xs font-bold">
+          {(
+            [
+              { key: 'overview', num: 1, label: 'अवलोकन', Icon: User },
+              { key: 'saved', num: 2, label: `सेव्ड (${bookmarkedArticles.length})`, Icon: Bookmark },
+              { key: 'notifications', num: 3, label: 'सूचनाएं', Icon: Bell },
+              { key: 'privacy', num: 4, label: 'इतिहास', Icon: History },
+              { key: 'support', num: 5, label: 'सहायता', Icon: MessageSquare },
+            ] as const
+          ).map(({ key, num, label, Icon }) => {
+            const active = activeProfileTab === key;
+            return (
+              <button
+                key={key}
+                onClick={() => setActiveProfileTab(key)}
+                className={`py-2 px-1 sm:px-2.5 rounded-xl border flex flex-col sm:flex-row items-center justify-center gap-1 transition-all cursor-pointer ${
+                  active
+                    ? 'bg-red-50 border-[#ED1727] text-[#ED1727] shadow-2xs'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+              >
+                <span
+                  className={`w-4 h-4 rounded-full text-[9px] font-black flex items-center justify-center shrink-0 ${
+                    active ? 'bg-[#ED1727] text-white' : 'bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {num}
+                </span>
+                <Icon className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
+                <span className="truncate max-w-full">{label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -539,28 +525,37 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-col justify-between space-y-2">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                      <User className="w-4 h-4 text-emerald-600" />
-                      खाता स्थिति: पाठक मोड (Reader Mode)
-                    </h3>
-                    <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
-                      सक्रिय
-                    </span>
+                isLoggedIn && (
+                  <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-col justify-between space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                        <User className="w-4 h-4 text-[#ED1727]" />
+                        <span>मेरी प्रोफ़ाइल जानकारी</span>
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingProfile(true)}
+                        className="text-[11px] font-bold text-[#344FD6] hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        <PenTool className="w-3 h-3" />
+                        <span>एडिट करें</span>
+                      </button>
+                    </div>
+                    <div className="text-[11px] text-slate-600 space-y-1">
+                      <p>
+                        <strong>राज्य / ज़िला:</strong> {authUser?.state || 'मध्य प्रदेश'} •{' '}
+                        {authUser?.homeDistrict || selectedHomeDistrict}
+                      </p>
+                      <p className="truncate">
+                        <strong>पता:</strong> {authUser?.fullAddress || 'पता जोड़ने के लिए एडिट करें'}
+                      </p>
+                      <p>
+                        <strong>WhatsApp:</strong>{' '}
+                        {authUser?.whatsappNumber ? `+91 ${authUser.whatsappNumber}` : 'लिंक नहीं है'}
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-slate-600">
-                    ताज़ा समाचार, ज़िला फ़िल्टर, सहेजे गए बुकमार्क और कॉइन रिवार्ड्स सक्रिय हैं।
-                  </p>
-                  {onNavigateTab && (
-                    <button
-                      onClick={() => onNavigateTab('home')}
-                      className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer"
-                    >
-                      ताज़ा खबरें पढ़ें (होम पेज)
-                    </button>
-                  )}
-                </div>
+                )
               )}
             </div>
 
@@ -915,6 +910,18 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </div>
         )}
       </div>
+
+      {isEditingProfile && authUser && (
+        <OnboardingModal
+          user={authUser}
+          mode={accountRole === 'REPORTER' ? 'REPORTER' : 'READER'}
+          onCompleted={(updated) => {
+            onProfileUpdated?.(updated);
+            setIsEditingProfile(false);
+          }}
+          onDismiss={() => setIsEditingProfile(false)}
+        />
+      )}
     </div>
   );
 };

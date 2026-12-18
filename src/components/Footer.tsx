@@ -56,185 +56,55 @@ export const Footer: React.FC<FooterProps> = ({
         <div className="flex-1 bg-[#344FD6]" />
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 py-10">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 text-center md:text-left">
-          {/* Col 1: Brand & Head Office (2 cols wide on desktop) */}
-          <div className="lg:col-span-2 space-y-5 flex flex-col items-center md:items-start">
-            {/* Dual Logos with Partition Line (Larger & Centered on Mobile) */}
-            <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-4 sm:gap-5 w-full">
-              <div className="flex flex-col items-center md:items-start gap-1.5">
-                <img
-                  src="/brand/bnw-logo-transparent.png"
-                  alt="BREAKING NEWS WALA"
-                  className="h-14 sm:h-12 w-auto object-contain"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
-                />
-                <div className="text-center md:text-left">
-                  <span className="text-xs sm:text-sm font-news-editorial font-bold text-yellow-300 tracking-wider block mt-0.5">
-                    निष्पक्ष, निर्भीक, सटीक
-                  </span>
-                </div>
-              </div>
-
-              <span
-                className="w-24 h-px sm:w-px sm:h-14 bg-slate-700 shrink-0"
-                aria-hidden="true"
+      <div className="max-w-7xl mx-auto px-4 py-8 sm:py-10">
+        {/* Top Dual-Brand Balanced Section: Left (BNW) | Partition | Right (Khabridas) */}
+        <div className="flex flex-col items-center text-center space-y-5">
+          <div className="w-full max-w-2xl grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6">
+            {/* Left: BREAKING NEWS WALA */}
+            <div className="flex flex-col items-center text-center gap-1.5">
+              <img
+                src="/brand/bnw-logo-transparent.png"
+                alt="BREAKING NEWS WALA"
+                className="h-12 sm:h-14 w-auto object-contain"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
               />
-
-              <div className="flex flex-col items-center md:items-start gap-1.5">
-                <img
-                  src="/brand/khabridas-logo.png"
-                  alt="खबरीदास की कलम (साप्ताहिक समाचार)"
-                  className="h-16 sm:h-14 w-auto object-contain"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
-                />
-                <div className="text-center md:text-left">
-                  <span className="text-xl sm:text-2xl font-news-hero text-amber-300 tracking-wide block">
-                    खबरीदास की कलम
-                  </span>
-                  <span className="text-[11px] font-bold text-slate-200 block">
-                    डिजिटल व प्रिंट संस्करण (साप्ताहिक समाचार)
-                  </span>
-                </div>
-              </div>
+              <span className="text-[11px] sm:text-sm font-news-editorial font-bold text-yellow-300 tracking-wide block">
+                निष्पक्ष, निर्भीक, सटीक
+              </span>
             </div>
 
-            <p className="text-slate-300 font-news-body font-medium leading-relaxed md:pr-4 max-w-xl">
-              <strong className="text-white">BREAKING NEWS WALA</strong> देश-दुनिया की हर बड़ी और
-              ज़मीनी खबर आप तक पहुँचाता है, वहीं{' '}
-              <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong>{' '}
-              हमारा विशेष मध्य प्रदेश संस्करण है, जो राजधानी{' '}
-              <strong className="text-white">भोपाल</strong> से संपादित होकर प्रदेश के सभी जिलों की
-              आवाज़ को प्रमुखता से प्रकाशित करता है।
-            </p>
+            {/* Center Partition Line */}
+            <span className="w-px h-16 sm:h-20 bg-slate-700 shrink-0" aria-hidden="true" />
+
+            {/* Right: Khabridas Ki Kalam */}
+            <div className="flex flex-col items-center text-center gap-1">
+              <img
+                src="/brand/khabridas-logo.png"
+                alt="खबरीदास की कलम (साप्ताहिक समाचार)"
+                className="h-14 sm:h-16 w-auto object-contain"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+              <span className="text-base sm:text-xl font-news-hero text-amber-300 tracking-wide block leading-tight">
+                खबरीदास की कलम
+              </span>
+              <span className="text-[10px] sm:text-[11px] font-bold text-slate-300 block leading-snug">
+                डिजिटल व प्रिंट संस्करण (साप्ताहिक समाचार)
+              </span>
+            </div>
           </div>
 
-          {/* Col 2: Statutory Legal & Financial Policies */}
-          <div className="space-y-3 flex flex-col items-center md:items-start">
-            <h4 className="text-white font-news-editorial font-bold text-sm border-b border-slate-800 pb-2 flex items-center justify-center md:justify-start gap-2 w-full">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              कानूनी व वित्तीय नीतियां
-            </h4>
-            <ul className="space-y-2 text-[11px] flex flex-col items-center md:items-start">
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleOpenPolicy('privacy')}
-                  className="hover:text-red-400 transition-colors text-left flex items-center gap-1.5 text-slate-300"
-                >
-                  <span className="text-emerald-500 font-bold">•</span>
-                  <span>गोपनीयता नीति (DPDPA 2023)</span>
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleOpenPolicy('terms')}
-                  className="hover:text-red-400 transition-colors text-left flex items-center gap-1.5 text-slate-300"
-                >
-                  <span className="text-blue-500 font-bold">•</span>
-                  <span>नियम एवं शर्तें (Terms of Service)</span>
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleOpenPolicy('payments')}
-                  className="hover:text-red-400 transition-colors text-left flex items-center gap-1.5 text-slate-300"
-                >
-                  <span className="text-purple-500 font-bold">•</span>
-                  <span>भुगतान, रिफंड व रद्दीकरण नीति (Razorpay)</span>
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleOpenPolicy('disclaimer')}
-                  className="hover:text-red-400 transition-colors text-left flex items-center gap-1.5 text-slate-300"
-                >
-                  <span className="text-slate-400 font-bold">•</span>
-                  <span>अस्वीकरण एवं कॉपीराइट (Disclaimer)</span>
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleOpenPolicy('advertising')}
-                  className="hover:text-red-400 transition-colors text-left flex items-center gap-1.5 text-slate-300"
-                >
-                  <span className="text-amber-500 font-bold">•</span>
-                  <span>विज्ञापन एवं प्रायोजन नीति (Advertising)</span>
-                </button>
-              </li>
-            </ul>
-          </div>
-
-          {/* Col 3: Editorial, Grievance & Contact */}
-          <div className="space-y-3 flex flex-col items-center md:items-start">
-            <h4 className="text-white font-news-editorial font-bold text-sm border-b border-slate-800 pb-2 flex items-center justify-center md:justify-start gap-2 w-full">
-              <Building2 className="w-4 h-4 text-red-500" />
-              संपादकीय व शिकायत निवारण
-            </h4>
-            <ul className="space-y-2 text-[11px] flex flex-col items-center md:items-start">
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleOpenPolicy('about')}
-                  className="hover:text-red-400 transition-colors text-left flex items-center gap-1.5 text-slate-300"
-                >
-                  <span className="text-red-500 font-bold">•</span>
-                  <span>हमारे बारे में (About Newsroom)</span>
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleOpenPolicy('editorial')}
-                  className="hover:text-red-400 transition-colors text-left flex items-center gap-1.5 text-slate-300"
-                >
-                  <span className="text-amber-400 font-bold">•</span>
-                  <span>संपादकीय आचार संहिता व 10-बिंदु तथ्य-जांच</span>
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleOpenPolicy('grievance')}
-                  className="hover:text-red-400 transition-colors text-left flex items-center gap-1.5 text-slate-300"
-                >
-                  <span className="text-amber-500 font-bold">•</span>
-                  <span>शिकायत निवारण अधिकारी (IT Rules 2021)</span>
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => handleOpenPolicy('contact')}
-                  className="hover:text-red-400 transition-colors text-left flex items-center gap-1.5 text-slate-300"
-                >
-                  <span className="text-blue-400 font-bold">•</span>
-                  <span>संपर्क करें व 10 संभाग ब्यूरो नेटवर्क</span>
-                </button>
-              </li>
-              <li className="pt-1 border-t border-slate-900">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigateTab('epaper');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="hover:text-red-400 transition-colors text-left flex items-center gap-1.5 text-slate-400"
-                >
-                  <FileText className="w-3.5 h-3.5 text-blue-400" />
-                  <span>खबरीदास की कलम (साप्ताहिक समाचार) ई-पेपर</span>
-                </button>
-              </li>
-            </ul>
-          </div>
+          <p className="text-slate-300 font-news-body font-medium leading-relaxed max-w-2xl text-xs">
+            <strong className="text-white">BREAKING NEWS WALA</strong> देश-दुनिया की हर बड़ी और
+            ज़मीनी खबर आप तक पहुँचाता है, वहीं{' '}
+            <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong>{' '}
+            हमारा विशेष मध्य प्रदेश संस्करण है, जो राजधानी{' '}
+            <strong className="text-white">भोपाल</strong> से संपादित होकर प्रदेश के सभी जिलों की
+            आवाज़ को प्रमुखता से प्रकाशित करता है।
+          </p>
         </div>
 
         {/* 3 Contact Boxes (Web: 3 Columns, Mobile: 3 Stacked Boxes) */}

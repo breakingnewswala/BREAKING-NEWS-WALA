@@ -1925,6 +1925,7 @@ export const App: React.FC = () => {
                 onRoleChange={(newRole) => setCurrentRole(newRole)}
                 onSwitchPersona={handleSwitchPersona}
                 onBackendLoginSuccess={handleBackendSessionLogin}
+                onProfileUpdated={(updated) => setAuthUser(updated)}
                 onLogoutSuccess={() => {
                   lastAuthUidRef.current = null;
                   setAuthUser(null);
