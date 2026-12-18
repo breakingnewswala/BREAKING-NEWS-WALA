@@ -341,7 +341,9 @@ const server = http.createServer((req, res) => {
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
       gtag('config', 'G-7TDGEBJBQ6');
-    </script>`;
+    </script>
+    <!-- Google AdSense - BreakingNewsWala.com -->
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2934231138592130" crossorigin="anonymous"></script>`;
           renderedHtml = renderedHtml
             .replace('<head>', bnwGoogleTag)
             .replace(
