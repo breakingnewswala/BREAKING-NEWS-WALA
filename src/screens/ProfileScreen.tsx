@@ -31,6 +31,7 @@ import { NavTab } from '../components/BottomNav';
 import { auth, signInWithGoogle, logOut, getFirebaseAuthErrorMessage } from '../firebase';
 import { User as FirebaseUser, onAuthStateChanged } from 'firebase/auth';
 import { apiClient, AuthUser } from '../services/apiClient';
+import { PwaInstallProfileCard } from '../components/PwaInstallPrompt';
 
 interface ProfileScreenProps {
   currentRole: AppRole;
@@ -315,40 +316,40 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   return (
     <div className="bg-slate-50 min-h-screen pb-24 md:pb-12">
       {/* Compact Header Profile Identity */}
-      <div className="bg-slate-900 text-white px-4 py-3.5 border-b border-slate-800">
-        <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+      <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white px-4 py-4 border-b border-slate-800">
+        <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5">
+          <div className="flex items-center gap-3.5 min-w-0">
             {currentUser?.photoURL ? (
               <img
                 src={currentUser.photoURL}
                 alt={displayName}
-                className="w-11 h-11 rounded-full border-2 border-white/20 object-cover shadow-md shrink-0"
+                className="w-12 h-12 rounded-full border-2 border-amber-400/50 object-cover shadow-md shrink-0"
               />
             ) : (
-              <div className="w-11 h-11 rounded-full bg-red-600 text-white font-extrabold flex items-center justify-center text-lg shadow-md border-2 border-white/20 shrink-0">
-                {displayName ? displayName[0] : 'पा'}
+              <div className="w-12 h-12 rounded-full bg-[#ED1727] text-white font-extrabold flex items-center justify-center text-lg shadow-md border-2 border-white/25 shrink-0">
+                {displayName ? displayName[0] : 'अ'}
               </div>
             )}
-            <div className="min-w-0">
+            <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm md:text-base font-bold truncate">
+                <h2 className="text-base font-extrabold tracking-tight truncate">
                   {displayName}
                 </h2>
-                <span className="text-[10px] font-bold bg-red-700 text-white px-2 py-0.5 rounded-full">
+                <span className="text-[10px] font-extrabold bg-[#ED1727] text-white px-2.5 py-0.5 rounded-full shadow-2xs">
                   {isMasterAccount ? 'मास्टर एडमिन (Google Verified)' : currentUser ? 'Google सत्यापित' : authUser ? 'सत्यापित खाता' : 'सामान्य पाठक'}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-300 truncate">
+              <p className="text-xs text-slate-300 truncate">
                 {displayEmail ? `${displayEmail} • ` : ''}गृह ज़िला: {selectedHomeDistrict}
               </p>
             </div>
           </div>
 
-          <div className="shrink-0 flex items-center gap-2 flex-wrap justify-center">
+          <div className="shrink-0 w-full sm:w-auto flex items-center gap-2 justify-start sm:justify-end">
             {isLoggedIn ? (
               <button
                 onClick={handleSignOut}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-bold rounded-xl transition-colors cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>लॉग आउट</span>
@@ -357,7 +358,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <button
                 onClick={handleGoogleSignIn}
                 disabled={isAuthLoading}
-                className="flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-100 text-slate-900 text-xs font-extrabold rounded-xl shadow-sm transition-colors cursor-pointer"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 bg-white hover:bg-slate-100 text-slate-900 text-xs font-extrabold rounded-xl shadow-md transition-colors cursor-pointer"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
@@ -390,7 +391,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
       {/* Clean Profile Sub-Navigation Tabs */}
       <div className="bg-white border-b border-slate-200 sticky top-[56px] z-30 shadow-2xs">
-        <div className="max-w-4xl mx-auto px-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar text-xs font-bold">
+        <div className="max-w-4xl mx-auto px-3 sm:px-4 py-1 flex items-center gap-2 overflow-x-auto no-scrollbar text-xs font-bold">
           <button
             onClick={() => setActiveProfileTab('overview')}
             className={`py-2.5 px-3 border-b-2 whitespace-nowrap flex items-center gap-1.5 transition-colors ${
@@ -458,27 +459,30 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         {/* TAB 1: OVERVIEW & WORKSPACES */}
         {activeProfileTab === 'overview' && (
           <div className="space-y-4">
+            {/* Permanent Web App (PWA) Install Card */}
+            <PwaInstallProfileCard />
+
             {/* Compact 2-Column Top Grid: Coin Wallet + Active Role Summary */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Coin Wallet Card */}
-              <div className="bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-600 text-white p-4 rounded-xl shadow-sm flex items-center justify-between">
+              <div className="bg-gradient-to-br from-amber-600 via-amber-700 to-orange-700 text-white p-4 rounded-xl shadow-sm flex items-center justify-between border border-amber-500/40">
                 <div>
-                  <span className="text-xs font-semibold text-amber-100 flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5" />
+                  <span className="text-xs font-bold text-amber-50 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-yellow-200" />
                     पाठक रिवार्ड कॉइन्स (Wallet)
                   </span>
-                  <div className="text-2xl font-black mt-1 flex items-baseline gap-1">
+                  <div className="text-2xl font-black mt-1.5 flex items-baseline gap-1.5">
                     <span>{userCoins}</span>
-                    <span className="text-xs font-semibold text-amber-100">सिक्के</span>
+                    <span className="text-xs font-bold text-amber-100">सिक्के</span>
                   </div>
-                  <p className="text-[11px] text-amber-100 mt-1">
+                  <p className="text-[11px] text-amber-50/95 mt-1">
                     प्रति समाचार पढ़ने पर +5 सिक्के अर्जित होते हैं।
                   </p>
                 </div>
 
-                <div className="bg-white/20 backdrop-blur-xs p-2.5 rounded-lg border border-white/30 text-center shrink-0">
+                <div className="bg-black/20 backdrop-blur-xs p-2.5 rounded-xl border border-white/25 text-center shrink-0">
                   <Award className="w-6 h-6 mx-auto mb-0.5 text-yellow-200" />
-                  <span className="text-[10px] font-bold block">सिल्वर स्तर</span>
+                  <span className="text-[10px] font-extrabold block">सिल्वर स्तर</span>
                 </div>
               </div>
 

@@ -93,9 +93,9 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
               title="खबरीदास की कलम ई-पेपर"
             >
               <img
-                src="/brand/khabridas-logo.jpg"
-                alt="खबरीदास की कलम"
-                className="h-8 md:h-9 w-auto rounded-md object-contain border border-slate-200 bg-black"
+                src="/brand/khabridas-logo.png"
+                alt="खबरीदास की कलम (साप्ताहिक समाचार)"
+                className="h-9 md:h-10 w-auto object-contain"
               />
             </div>
           ) : (
@@ -134,12 +134,12 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
               <div
                 onClick={() => onTabChange('epaper')}
                 className="flex items-center cursor-pointer hover:opacity-95 transition-opacity shrink-0"
-                title="खबरीदास की कलम ई-पेपर"
+                title="खबरीदास की कलम (साप्ताहिक समाचार) ई-पेपर"
               >
                 <img
-                  src="/brand/khabridas-logo.jpg"
-                  alt="खबरीदास की कलम"
-                  className="h-7 sm:h-8 md:h-9 w-auto rounded-md object-contain border border-slate-200 bg-black"
+                  src="/brand/khabridas-logo.png"
+                  alt="खबरीदास की कलम (साप्ताहिक समाचार)"
+                  className="h-8 sm:h-9 md:h-10 w-auto object-contain"
                 />
               </div>
             </div>

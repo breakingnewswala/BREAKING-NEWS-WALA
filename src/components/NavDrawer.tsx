@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { AppRole, CategoryItem, DistrictItem, DivisionItem, EpaperEdition, PolicySectionKey } from '../types';
 import { NavTab } from './BottomNav';
+import { PwaInstallMenuButton } from './PwaInstallPrompt';
 
 interface NavDrawerProps {
   isOpen: boolean;
@@ -451,6 +452,10 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
 
               {/* Public User Navigation (Clean, zero duplicate links) */}
               <div className="p-3 space-y-1">
+                <div className="pb-2 mb-1 border-b border-slate-100">
+                  <PwaInstallMenuButton onAfterAction={onClose} />
+                </div>
+
                 <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider px-2 mb-1">
                   सार्वजनिक नेविगेशन
                 </p>

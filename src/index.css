@@ -51,3 +51,22 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@keyframes bnw-marquee-ltr {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+.animate-bnw-marquee-ltr {
+  display: flex;
+  width: max-content;
+  animation: bnw-marquee-ltr 38s linear infinite;
+}
+
+.animate-bnw-marquee-ltr:hover {
+  animation-play-state: paused;
+}

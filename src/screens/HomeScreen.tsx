@@ -78,9 +78,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     return articles.filter((a) => a.status === 'PUBLISHED');
   }, [articles]);
 
-  // Top Breaking story for the ticker
+  // Top Breaking story for the ticker & featured slot
   const topBreaking = useMemo(() => {
     return publishedArticles.find((a) => a.isBreaking) || publishedArticles[0];
+  }, [publishedArticles]);
+
+  // Top Breaking stories for the left-to-right scroller
+  const breakingTickerItems = useMemo(() => {
+    const breaking = publishedArticles.filter((a) => a.isBreaking);
+    const source = breaking.length > 0 ? breaking : publishedArticles;
+    return source.slice(0, 10).map((a) => ({
+      id: a.id,
+      headline: a.title,
+      districtName: a.districtName,
+    }));
   }, [publishedArticles]);
 
   // District article count map for left MP coverage rail
@@ -341,6 +352,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
         </div>
       </div>
+
+      {/* 4b. Breaking News Alert Left-to-Right Scroller */}
+      {breakingTickerItems.length > 0 && (
+        <BreakingNewsTicker
+          items={breakingTickerItems}
+          onClick={(articleId) => {
+            if (articleId) onArticleClick(articleId);
+          }}
+        />
+      )}
 
       {/* 5. Active Filter Context Bar */}
       <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-3 pb-1 flex items-center justify-between gap-2 flex-wrap">

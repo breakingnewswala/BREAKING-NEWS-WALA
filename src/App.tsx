@@ -25,6 +25,7 @@ import { Footer } from './components/Footer';
 import { StagingBanner } from './components/common/StagingBanner';
 import { PolicySectionKey } from './types';
 import { getArticleShareUrl } from './utils/domainConfig';
+import { PwaInstallPopup } from './components/PwaInstallPrompt';
 // Performance Optimization (ME-027 / STEP 18): Code-splitting operational and content surfaces
 const HomeScreen = React.lazy(() => import('./screens/HomeScreen').then((m) => ({ default: m.HomeScreen })));
 const ArticleDetailScreen = React.lazy(() => import('./screens/ArticleDetailScreen').then((m) => ({ default: m.ArticleDetailScreen })));
@@ -2215,6 +2216,9 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* 10. Chrome / Browser PWA Web App Install Popup */}
+      <PwaInstallPopup />
     </div>
   );
 };

@@ -60,7 +60,7 @@ export const Footer: React.FC<FooterProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8">
           {/* Col 1: Brand & Head Office (2 cols wide on desktop) */}
           <div className="lg:col-span-2 space-y-4">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
               <img
                 src="/brand/logo.png"
                 alt="BREAKING NEWS WALA"
@@ -69,20 +69,33 @@ export const Footer: React.FC<FooterProps> = ({
                   e.currentTarget.style.display = 'none';
                 }}
               />
+              <span className="h-8 w-px bg-slate-700 hidden sm:inline-block" aria-hidden="true" />
+              <img
+                src="/brand/khabridas-logo.png"
+                alt="खबरीदास की कलम (साप्ताहिक समाचार)"
+                className="h-11 w-auto object-contain"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
               <div>
                 <span className="text-lg font-black tracking-tight text-white font-news-hero block">
                   BREAKING NEWS WALA
                 </span>
-                <span className="text-[11px] font-news-stylish font-bold text-red-500">
+                <span className="text-[11px] font-news-stylish font-bold text-red-500 block">
                   ब्रेकिंग न्यूज़ वाला • निष्पक्ष, निर्भीक, सटीक
+                </span>
+                <span className="text-[11px] font-bold text-amber-400 block">
+                  खबरीदास की कलम (साप्ताहिक समाचार) — डिजिटल व प्रिंट संस्करण
                 </span>
               </div>
             </div>
 
             <p className="text-slate-300 font-news-body font-medium leading-relaxed pr-4">
               मध्य प्रदेश के 55 जिलों और 10 संभागों की ज़मीनी सच्चाइयों, जनसमस्याओं और त्वरित
-              समाचारों का अग्रणी डिजिटल प्लेटफ़ॉर्म। हम ग्रामीण व कस्बाई भारत की आवाज़ को
-              राज्य और राष्ट्रीय मंच पर स्थापित करते हैं।
+              समाचारों का अग्रणी डिजिटल प्लेटफ़ॉर्म। हमारे प्रिंट एवं ई-पेपर संस्करण{' '}
+              <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong> के
+              साथ हम ग्रामीण व कस्बाई भारत की आवाज़ को राज्य और राष्ट्रीय मंच पर स्थापित करते हैं।
             </p>
 
             <div className="space-y-2 text-slate-300 pt-2 border-t border-slate-800">
