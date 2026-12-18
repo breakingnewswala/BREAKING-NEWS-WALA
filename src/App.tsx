@@ -102,16 +102,8 @@ export const App: React.FC = () => {
     setSelectedArticleId(null);
     setActivePolicySection(section);
     setActiveTab('policies');
-    const targetHash = section === 'privacy' ? '#privacy' :
-                       section === 'terms' ? '#terms' :
-                       section === 'payments' ? '#payments' :
-                       section === 'grievance' ? '#grievance' :
-                       section === 'editorial' ? '#editorial-policy' :
-                       section === 'about' ? '#about' :
-                       section === 'contact' ? '#contact' :
-                       section === 'disclaimer' ? '#disclaimer' :
-                       section === 'advertising' ? '#advertising' : `#${section}`;
-    window.location.hash = targetHash;
+    const targetPath = section === 'editorial' ? '/editorial-policy' : `/${section}`;
+    window.history.pushState({}, '', targetPath);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -502,7 +494,11 @@ export const App: React.FC = () => {
 
     handleHashChange();
     window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    window.addEventListener('popstate', handleHashChange);
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('popstate', handleHashChange);
+    };
   }, [currentRole, articles]);
 
   // Shared Backend Server Data Synchronizer
@@ -568,13 +564,13 @@ export const App: React.FC = () => {
   const navigateToTab = (tab: NavTab) => {
     setSelectedArticleId(null);
     setActiveTab(tab);
-    if (tab === 'home') {
-      window.location.hash = '';
-    } else if (tab === 'policies') {
-      window.location.hash = activePolicySection ? `#${activePolicySection}` : '#privacy';
-    } else {
-      window.location.hash = tab;
-    }
+    const nextPath =
+      tab === 'home'
+        ? '/'
+        : tab === 'policies'
+        ? `/${activePolicySection || 'privacy'}`
+        : `/${tab}`;
+    window.history.pushState({}, '', nextPath);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -731,7 +727,7 @@ export const App: React.FC = () => {
   const handleArticleClick = (articleId: string) => {
     const matched = articles.find((a) => a.id === articleId);
     const slugOrId = matched?.slug || articleId;
-    window.location.hash = `#article-${encodeURIComponent(slugOrId)}`;
+    window.history.pushState({}, '', `/article/${encodeURIComponent(slugOrId)}`);
     setSelectedArticleId(articleId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1639,8 +1635,11 @@ export const App: React.FC = () => {
               isBookmarked={bookmarkedIds.includes(currentDetailArticle.id)}
               relatedArticles={articles.filter((a) => a.id !== currentDetailArticle.id)}
               onBackClick={() => {
-                if (window.location.hash.toLowerCase().startsWith('#article-')) {
-                  window.location.hash = '';
+                if (
+                  window.location.hash.toLowerCase().startsWith('#article-') ||
+                  window.location.pathname.toLowerCase().startsWith('/article/')
+                ) {
+                  window.history.pushState({}, '', '/');
                 }
                 setSelectedArticleId(null);
               }}

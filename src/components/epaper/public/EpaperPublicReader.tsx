@@ -455,8 +455,8 @@ export const EpaperPublicReader: React.FC<EpaperPublicReaderProps> = ({
     const url = getEpaperShareUrl(editionId, currentPageIndex + 1);
     if (navigator.share) {
       navigator.share({
-        title: edition?.title || 'ब्रेकिंग न्यूज़ वाला ई-पेपर',
-        text: `ब्रेकिंग न्यूज़ वाला डिजिटल ई-पेपर (पृष्ठ ${currentPageIndex + 1}):`,
+        title: edition?.title || 'खबरीदास की कलम (साप्ताहिक समाचार) ई-पेपर',
+        text: `खबरीदास की कलम (साप्ताहिक समाचार) डिजिटल ई-पेपर (पृष्ठ ${currentPageIndex + 1}):`,
         url,
       }).catch(() => {});
     } else {

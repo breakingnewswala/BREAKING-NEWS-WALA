@@ -358,7 +358,7 @@ export const EpaperDigitalArchive: React.FC<EpaperDigitalArchiveProps> = ({
                     <div className="aspect-[1/1.4] bg-slate-100 rounded-lg p-2.5 border border-slate-200 flex flex-col justify-between text-center relative overflow-hidden group-hover:bg-slate-50">
                       <div className="border-b border-slate-300 pb-1">
                         <span className="text-[8px] font-black text-[#ED1727] block">
-                          ब्रेकिंग न्यूज़ वाला
+                          खबरीदास की कलम
                         </span>
                         <span className="text-[7px] text-slate-500 font-bold block">
                           {edition.editionCode || 'EP-ARCHIVE'}

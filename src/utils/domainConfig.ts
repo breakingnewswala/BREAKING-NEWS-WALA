@@ -32,7 +32,7 @@ export function isKhabaridasDomain(): boolean {
 
 export function getArticleShareUrl(slugOrId: string): string {
   const cleanId = encodeURIComponent(slugOrId);
-  return `${getActiveOrigin()}/#article-${cleanId}`;
+  return `${getActiveOrigin()}/article/${cleanId}`;
 }
 
 export function getEpaperShareUrl(editionId: string, page?: number): string {

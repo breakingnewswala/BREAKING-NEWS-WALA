@@ -122,8 +122,8 @@ export const EpaperPublicHomepage: React.FC<EpaperPublicHomepageProps> = ({
     const shareUrl = getEpaperShareUrl(edition.id);
     if (navigator.share) {
       navigator.share({
-        title: edition.title || 'ब्रेकिंग न्यूज़ वाला ई-पेपर',
-        text: `ब्रेकिंग न्यूज़ वाला - दैनिक डिजिटल ई-पेपर (${edition.districtName || 'मध्य प्रदेश'} संस्करण):`,
+        title: edition.title || 'खबरीदास की कलम (साप्ताहिक समाचार) ई-पेपर',
+        text: `खबरीदास की कलम (साप्ताहिक समाचार) - डिजिटल ई-पेपर (${edition.districtName || 'मध्य प्रदेश'} संस्करण):`,
         url: shareUrl,
       }).catch(() => {});
     } else {
@@ -192,14 +192,14 @@ export const EpaperPublicHomepage: React.FC<EpaperPublicHomepageProps> = ({
                 डिजिटल ई-पेपर
               </span>
               <span className="text-xs font-extrabold text-[#344FD6]">
-                मध्य प्रदेश का विश्वसनीय समाचार पत्र
+                खबरीदास की कलम (साप्ताहिक समाचार) • प्रामाणिक समाचार पत्र
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-1 flex items-center gap-2">
-              <span>ब्रेकिंग न्यूज़ वाला — डिजिटल संस्करण</span>
+              <span>खबरीदास की कलम (साप्ताहिक समाचार) — डिजिटल संस्करण</span>
             </h1>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
-              प्रामाणिक ब्रॉडशीट लेआउट • 55 जिलों का संपूर्ण प्रादेशिक व स्थानीय कवरेज
+              प्रामाणिक ब्रॉडशीट लेआउट • डिजिटल एडिशन, क्विक एडिशन एवं व्हाट्सएप एडिशन
             </p>
           </div>
 
@@ -356,7 +356,7 @@ export const EpaperPublicHomepage: React.FC<EpaperPublicHomepageProps> = ({
                     {/* Simulated Masthead Header */}
                     <div className="border-b-2 border-slate-900 pb-1 text-center">
                       <span className="text-[9px] font-black tracking-widest text-[#ED1727] block">
-                        ब्रेकिंग न्यूज़ वाला
+                        खबरीदास की कलम
                       </span>
                       <span className="text-[7px] text-slate-500 font-bold block">
                         {latestDailyEdition.districtName || 'भोपाल'} • {latestDailyEdition.publicationDate}
@@ -444,7 +444,7 @@ export const EpaperPublicHomepage: React.FC<EpaperPublicHomepageProps> = ({
                   <div className="aspect-[1/1.4] bg-slate-100 rounded-lg p-2 border border-slate-200 flex flex-col justify-between text-center relative overflow-hidden group-hover:bg-slate-50">
                     <div className="border-b border-slate-300 pb-1">
                       <span className="text-[8px] font-black text-red-600 block">
-                        ब्रेकिंग न्यूज़ वाला
+                        खबरीदास की कलम
                       </span>
                     </div>
                     <div className="my-auto px-1">

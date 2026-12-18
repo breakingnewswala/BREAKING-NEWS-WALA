@@ -171,19 +171,21 @@ export const EpaperScreen: React.FC<EpaperScreenProps> = ({
                 <ChevronLeft className="w-5 h-5" />
               </button>
             )}
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-[#ED1727] flex items-center justify-center text-white font-black text-sm shadow-xs">
-                BNW
-              </div>
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/brand/khabridas-logo.png"
+                alt="खबरीदास की कलम (साप्ताहिक समाचार)"
+                className="h-9 w-auto object-contain shrink-0"
+              />
               <div>
-                <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-1.5">
-                  ब्रेकिंग न्यूज़ वाला
-                  <span className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
-                    ई-पेपर
+                <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-1.5 flex-wrap">
+                  <span>खबरीदास की कलम</span>
+                  <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                    साप्ताहिक समाचार • ई-पेपर
                   </span>
                 </h1>
                 <p className="text-[10px] text-slate-500 font-medium hidden sm:block">
-                  मध्य प्रदेश का सर्वाधिक विश्वसनीय दैनिक डिजिटल अख़बार
+                  खबरीदास की कलम (साप्ताहिक समाचार) — डिजिटल, क्विक एवं व्हाट्सएप संस्करण
                 </p>
               </div>
             </div>

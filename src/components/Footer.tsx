@@ -56,24 +56,24 @@ export const Footer: React.FC<FooterProps> = ({
         <div className="flex-1 bg-[#344FD6]" />
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8">
+      <div className="max-w-7xl mx-auto px-4 py-10">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
           {/* Col 1: Brand & Head Office (2 cols wide on desktop) */}
           <div className="lg:col-span-2 space-y-4">
             <div className="flex items-center gap-3 flex-wrap">
               <img
-                src="/brand/logo.png"
+                src="/brand/bnw-logo-transparent.png"
                 alt="BREAKING NEWS WALA"
-                className="h-10 w-auto object-contain bg-white p-1 rounded-md"
+                className="h-11 w-auto object-contain"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                 }}
               />
-              <span className="h-8 w-px bg-slate-700 hidden sm:inline-block" aria-hidden="true" />
+              <span className="h-9 w-px bg-slate-700 hidden sm:inline-block" aria-hidden="true" />
               <img
                 src="/brand/khabridas-logo.png"
                 alt="खबरीदास की कलम (साप्ताहिक समाचार)"
-                className="h-11 w-auto object-contain"
+                className="h-12 w-auto object-contain"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                 }}
@@ -82,7 +82,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <span className="text-lg font-black tracking-tight text-white font-news-hero block">
                   BREAKING NEWS WALA
                 </span>
-                <span className="text-[11px] font-news-stylish font-bold text-red-500 block">
+                <span className="text-[11px] font-news-stylish font-bold text-red-400 block">
                   ब्रेकिंग न्यूज़ वाला • निष्पक्ष, निर्भीक, सटीक
                 </span>
                 <span className="text-[11px] font-bold text-amber-400 block">
@@ -108,7 +108,7 @@ export const Footer: React.FC<FooterProps> = ({
 
               <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>संपादक: editor@breakingnewswala.com | जनसंपर्क: press@breakingnewswala.com</span>
+                <span>संपादक: editor@breakingnewswala.com | जनसंपर्क: press@khabridas.com</span>
               </div>
 
               <div className="flex items-center gap-2">
@@ -118,32 +118,7 @@ export const Footer: React.FC<FooterProps> = ({
             </div>
           </div>
 
-          {/* Col 2: Top News Categories */}
-          <div className="space-y-3">
-            <h4 className="text-white font-news-editorial font-bold text-sm border-b border-slate-800 pb-2 flex items-center gap-2">
-              <Award className="w-4 h-4 text-amber-400" />
-              प्रमुख श्रेणियां
-            </h4>
-            <ul className="space-y-1.5">
-              {categories.slice(0, 8).map((cat) => (
-                <li key={cat.id}>
-                  <button
-                    onClick={() => {
-                      if (onSelectCategory) onSelectCategory(cat.id);
-                      onNavigateTab('home');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="hover:text-red-400 transition-colors text-left flex items-center gap-1.5"
-                  >
-                    <span className="text-red-600 font-bold">•</span>
-                    <span>{cat.nameHi}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Col 3: Statutory Legal & Financial Policies */}
+          {/* Col 2: Statutory Legal & Financial Policies */}
           <div className="space-y-3">
             <h4 className="text-white font-news-editorial font-bold text-sm border-b border-slate-800 pb-2 flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
@@ -260,44 +235,17 @@ export const Footer: React.FC<FooterProps> = ({
                   className="hover:text-red-400 transition-colors text-left flex items-center gap-1.5 text-slate-400"
                 >
                   <FileText className="w-3.5 h-3.5 text-blue-400" />
-                  <span>दैनिक डिजिटल ई-पेपर (55 जिले)</span>
+                  <span>खबरीदास की कलम (साप्ताहिक समाचार) ई-पेपर</span>
                 </button>
               </li>
             </ul>
           </div>
         </div>
 
-        {/* MP 10 Divisions & 55 Districts Cloud Directory */}
-        <div className="mt-10 pt-8 border-t border-slate-900">
-          <div className="flex items-center justify-between mb-3">
-            <h5 className="text-white font-bold text-xs flex items-center gap-1.5 uppercase tracking-wider">
-              <Globe className="w-3.5 h-3.5 text-red-500" />
-              मध्य प्रदेश के 55 जिले (10 प्रशासनिक संभाग)
-            </h5>
-            <span className="text-[11px] text-slate-500">ज़िले पर क्लिक कर स्थानीय समाचार देखें</span>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {districts.map((d) => (
-              <button
-                key={d.id}
-                onClick={() => {
-                  if (onSelectDistrict) onSelectDistrict(d.id);
-                  onNavigateTab('home');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className="px-2 py-1 rounded bg-slate-900 hover:bg-red-950 hover:text-red-300 text-slate-400 text-[11px] font-medium border border-slate-900 hover:border-red-800 transition-colors"
-              >
-                {d.nameHi}
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* Bottom Legal Copyright Bar */}
-        <div className="mt-10 pt-6 border-t border-slate-900 flex flex-col md:flex-row items-center justify-between gap-4 text-slate-500 text-[11px]">
+        <div className="mt-8 pt-6 border-t border-slate-900 flex flex-col md:flex-row items-center justify-between gap-4 text-slate-500 text-[11px]">
           <div>
-            © {new Date().getFullYear()} <strong>BREAKING NEWS WALA</strong> (ब्रेकिंग न्यूज़ वाला). सर्वाधिकार सुरक्षित।
+            © {new Date().getFullYear()} <strong>BREAKING NEWS WALA</strong> एवं <strong>खबरीदास की कलम (साप्ताहिक समाचार)</strong>. सर्वाधिकार सुरक्षित।
           </div>
 
           <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-[11px]">
