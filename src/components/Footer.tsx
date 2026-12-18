@@ -147,7 +147,7 @@ export const Footer: React.FC<FooterProps> = ({
         <div className="mt-6 pt-5 border-t border-slate-900 flex flex-col items-center justify-center gap-2.5 text-center text-slate-400 text-[11px]">
           <div className="leading-relaxed">
             © {new Date().getFullYear()} <strong className="text-white">ब्रेकिंग न्यूज़ वाला</strong> एवं{' '}
-            <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong>।
+            <strong className="text-amber-300">खबरीदास की कलम (साप्ताहिक समाचार)</strong>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2 text-slate-300 font-medium">
             <span>सर्वाधिकार सुरक्षित</span>

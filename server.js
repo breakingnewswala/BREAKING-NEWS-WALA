@@ -331,8 +331,7 @@ const server = http.createServer((req, res) => {
               'content="/brand/logo.png"',
               `content="https://${rawHost}/brand/khabridas-icon-192.png"`
             )
-            .replace('href="/brand/favicon.png"', 'href="/brand/khabridas-favicon.png"')
-            .replace('href="/brand/icon-192.png"', 'href="/brand/khabridas-icon-192.png"');
+            .replace('href="/brand/favicon.png"', 'href="/brand/khabridas-favicon.png"');
         } else {
           renderedHtml = renderedHtml.replace(
             'content="/brand/logo.png"',

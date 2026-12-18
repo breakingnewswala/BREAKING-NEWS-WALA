@@ -88,64 +88,50 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
             <span className="font-extrabold tracking-wide">मेन्यू</span>
           </button>
 
-          {activeTab === 'epaper' ? (
+          <div className="flex items-center gap-2 shrink-0">
             <div
-              onClick={() => onTabChange('epaper')}
+              onClick={() => onTabChange('home')}
               className="flex items-center gap-2 cursor-pointer hover:opacity-95 transition-opacity shrink-0"
-              title="खबरीदास की कलम ई-पेपर"
+              title="BREAKING NEWS WALA"
+            >
+              <img
+                src="/brand/logo.png"
+                alt="BREAKING NEWS WALA"
+                className="h-7 sm:h-8 md:h-9 w-auto object-contain"
+                onError={(e) => {
+                  const target = e.currentTarget;
+                  target.style.display = 'none';
+                  const sibling = target.nextElementSibling;
+                  if (sibling) (sibling as HTMLElement).style.display = 'flex';
+                }}
+              />
+              <div className="hidden flex-col items-start leading-none">
+                <span className="text-base md:text-lg font-black tracking-tight text-red-600 font-news-hero whitespace-nowrap">
+                  BREAKING NEWS WALA
+                </span>
+                <span className="text-[10px] font-news-stylish font-bold text-slate-700 tracking-wider whitespace-nowrap">
+                  ब्रेकिंग न्यूज़ वाला • मध्य प्रदेश
+                </span>
+              </div>
+            </div>
+
+            <span
+              className="h-6 sm:h-7 w-px bg-slate-300 shrink-0"
+              aria-hidden="true"
+            />
+
+            <div
+              onClick={() => onTabChange('home')}
+              className="flex items-center cursor-pointer hover:opacity-95 transition-opacity shrink-0"
+              title="खबरीदास की कलम (साप्ताहिक समाचार)"
             >
               <img
                 src="/brand/khabridas-logo.png"
                 alt="खबरीदास की कलम (साप्ताहिक समाचार)"
-                className="h-9 md:h-10 w-auto object-contain"
+                className="h-8 sm:h-9 md:h-10 w-auto object-contain"
               />
             </div>
-          ) : (
-            <div className="flex items-center gap-2 shrink-0">
-              <div
-                onClick={() => onTabChange('home')}
-                className="flex items-center gap-2 cursor-pointer hover:opacity-95 transition-opacity shrink-0"
-                title="BREAKING NEWS WALA"
-              >
-                <img
-                  src="/brand/logo.png"
-                  alt="BREAKING NEWS WALA"
-                  className="h-7 sm:h-8 md:h-9 w-auto object-contain"
-                  onError={(e) => {
-                    const target = e.currentTarget;
-                    target.style.display = 'none';
-                    const sibling = target.nextElementSibling;
-                    if (sibling) (sibling as HTMLElement).style.display = 'flex';
-                  }}
-                />
-                <div className="hidden flex-col items-start leading-none">
-                  <span className="text-base md:text-lg font-black tracking-tight text-red-600 font-news-hero whitespace-nowrap">
-                    BREAKING NEWS WALA
-                  </span>
-                  <span className="text-[10px] font-news-stylish font-bold text-slate-700 tracking-wider whitespace-nowrap">
-                    ब्रेकिंग न्यूज़ वाला • मध्य प्रदेश
-                  </span>
-                </div>
-              </div>
-
-              <span
-                className="h-6 sm:h-7 w-px bg-slate-300 shrink-0"
-                aria-hidden="true"
-              />
-
-              <div
-                onClick={() => onTabChange('epaper')}
-                className="flex items-center cursor-pointer hover:opacity-95 transition-opacity shrink-0"
-                title="खबरीदास की कलम (साप्ताहिक समाचार) ई-पेपर"
-              >
-                <img
-                  src="/brand/khabridas-logo.png"
-                  alt="खबरीदास की कलम (साप्ताहिक समाचार)"
-                  className="h-8 sm:h-9 md:h-10 w-auto object-contain"
-                />
-              </div>
-            </div>
-          )}
+          </div>
 
           <div className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 bg-red-50 border border-red-200 rounded-full shrink-0 whitespace-nowrap">
             <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
