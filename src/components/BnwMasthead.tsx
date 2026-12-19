@@ -194,6 +194,17 @@ export const BnwMasthead: React.FC<BnwMastheadProps> = ({
             <Newspaper className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
             <span>ई-पेपर</span>
           </button>
+
+          <button
+            onClick={() => onTabChange('subscription')}
+            className={`px-2.5 lg:px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer font-black ${
+              activeTab === 'subscription'
+                ? 'bg-[#ED1727] text-white shadow-xs'
+                : 'bg-amber-50 text-red-700 border border-amber-300 hover:bg-amber-100'
+            }`}
+          >
+            <span>सहयोग करें</span>
+          </button>
         </nav>
 
         {/* Right Header Controls */}

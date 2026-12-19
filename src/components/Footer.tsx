@@ -168,6 +168,17 @@ export const Footer: React.FC<FooterProps> = ({
           <div className="flex flex-wrap lg:flex-nowrap items-center justify-center gap-2 sm:gap-3 text-[11px] lg:whitespace-nowrap">
             <button
               type="button"
+              onClick={() => {
+                onNavigateTab('subscription');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="text-amber-300 font-bold hover:text-amber-200 underline-offset-2 hover:underline cursor-pointer"
+            >
+              सहयोग करें (सब्सक्रिप्शन)
+            </button>
+            <span>•</span>
+            <button
+              type="button"
               onClick={() => handleOpenPolicy('privacy')}
               className="hover:text-white underline-offset-2 hover:underline cursor-pointer"
             >

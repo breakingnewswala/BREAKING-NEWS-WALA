@@ -42,6 +42,7 @@ const GraphicsStudioScreen = React.lazy(() => import('./screens/GraphicsStudioSc
 const VideoStudioScreen = React.lazy(() => import('./screens/VideoStudioScreen').then((m) => ({ default: m.VideoStudioScreen })));
 const AiNewsroomScreen = React.lazy(() => import('./screens/AiNewsroomScreen').then((m) => ({ default: m.AiNewsroomScreen })));
 const PolicyHubScreen = React.lazy(() => import('./screens/PolicyHubScreen').then((m) => ({ default: m.PolicyHubScreen })));
+const SubscriptionScreen = React.lazy(() => import('./screens/SubscriptionScreen').then((m) => ({ default: m.SubscriptionScreen })));
 const TazaFeedScreen = React.lazy(() => import('./components/taza/TazaFeedScreen').then((m) => ({ default: m.TazaFeedScreen })));
 const PublicVideoFeedScreen = React.lazy(() => import('./components/video/PublicVideoFeedScreen').then((m) => ({ default: m.PublicVideoFeedScreen })));
 import { AdminVideoManagerModal } from './components/video/AdminVideoManagerModal';
@@ -391,7 +392,10 @@ export const App: React.FC = () => {
         return;
       }
 
-      if (target === 'epaper' || target === 'search' || target === 'profile' || target === 'taza' || target === 'video-feed') {
+      if (target === 'subscription' || target === 'support' || target === 'donate') {
+        setSelectedArticleId(null);
+        setActiveTab('subscription');
+      } else if (target === 'epaper' || target === 'search' || target === 'profile' || target === 'taza' || target === 'video-feed') {
         setSelectedArticleId(null);
         setActiveTab(target as NavTab);
       } else if (
@@ -482,33 +486,146 @@ export const App: React.FC = () => {
     const brandTitle = isKhabridas
       ? 'खबरीदास की कलम (साप्ताहिक समाचार)'
       : 'BREAKING NEWS WALA';
+    const baseOrigin = isKhabridas
+      ? 'https://khabridas.com'
+      : 'https://breakingnewswala.com';
+
+    const updateSeoTags = (title: string, description: string, canonicalPath: string) => {
+      document.title = title;
+      let descMeta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+      if (!descMeta) {
+        descMeta = document.createElement('meta');
+        descMeta.name = 'description';
+        document.head.appendChild(descMeta);
+      }
+      descMeta.content = description;
+
+      let ogTitle = document.querySelector<HTMLMetaElement>('meta[property="og:title"]');
+      if (ogTitle) ogTitle.content = title;
+      let ogDesc = document.querySelector<HTMLMetaElement>('meta[property="og:description"]');
+      if (ogDesc) ogDesc.content = description;
+
+      let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+      if (!canonicalLink) {
+        canonicalLink = document.createElement('link');
+        canonicalLink.rel = 'canonical';
+        document.head.appendChild(canonicalLink);
+      }
+      const cleanPath = canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`;
+      canonicalLink.href = `${baseOrigin}${cleanPath}`;
+    };
 
     if (selectedArticleId) {
       const matched = articles.find((a) => a.id === selectedArticleId);
-      document.title = matched?.title ? `${matched.title} | ${brandTitle}` : brandTitle;
+      const artTitle = matched?.title ? `${matched.title} | ${brandTitle}` : brandTitle;
+      const artDesc =
+        matched?.summary ||
+        'मध्य प्रदेश व देश-दुनिया की ताज़ा, निष्पक्ष और तथ्य-जांचित खबरें पढ़ें।';
+      const artPath = matched ? buildArticleSeoPath(matched) : window.location.pathname || '/';
+      updateSeoTags(artTitle, artDesc, artPath);
       return;
     }
 
+    const policySeoMap: Record<string, { title: string; desc: string; path: string }> = {
+      about: {
+        title: `हमारे बारे में | ${brandTitle}`,
+        desc: 'ब्रेकिंग न्यूज़ वाला एवं खबरीदास की कलम (साप्ताहिक समाचार) के संपादकीय मिशन और टीम के बारे में जानें।',
+        path: '/about',
+      },
+      contact: {
+        title: `संपर्क करें | ${brandTitle}`,
+        desc: 'संपादकीय कार्यालय भोपाल, हेल्पलाइन नंबर, ईमेल और प्रेस संपर्क विवरण।',
+        path: '/contact',
+      },
+      editorial: {
+        title: `संपादकीय व तथ्य-जांच नीति | ${brandTitle}`,
+        desc: 'हमारी निष्पक्ष, निर्भीक पत्रकारिता और 10-बिंदु तथ्य-जांच (Fact-Check) मानक।',
+        path: '/editorial-policy',
+      },
+      privacy: {
+        title: `गोपनीयता नीति (DPDPA 2023) | ${brandTitle}`,
+        desc: 'ब्रेकिंग न्यूज़ वाला की डेटा सुरक्षा एवं गोपनीयता नीति।',
+        path: '/privacy',
+      },
+      terms: {
+        title: `नियम व शर्तें | ${brandTitle}`,
+        desc: 'वेबसाइट एवं डिजिटल सेवाओं के उपयोग से जुड़े नियम और शर्तें।',
+        path: '/terms',
+      },
+      grievance: {
+        title: `शिकायत निवारण अधिकारी | ${brandTitle}`,
+        desc: 'आईटी नियम 2021 के अंतर्गत शिकायत निवारण प्रक्रिया एवं अधिकारी संपर्क।',
+        path: '/grievance',
+      },
+      payments: {
+        title: `भुगतान व रिफंड नीति | ${brandTitle}`,
+        desc: 'सहयोग राशि, डिजिटल सब्सक्रिप्शन भुगतान और रिफंड से जुड़ी स्पष्ट नीति।',
+        path: '/payments',
+      },
+      advertising: {
+        title: `विज्ञापन एवं साझेदारी | ${brandTitle}`,
+        desc: 'ब्रेकिंग न्यूज़ वाला और खबरीदास की कलम के साथ विज्ञापन व ब्रांड साझेदारी के विकल्प।',
+        path: '/advertising',
+      },
+      disclaimer: {
+        title: `अस्वीकरण (Disclaimer) | ${brandTitle}`,
+        desc: 'प्रकाशित समाचारों, विचारों और बाहरी लिंक के संबंध में अस्वीकरण।',
+        path: '/disclaimer',
+      },
+    };
+
     switch (activeTab) {
+      case 'subscription':
+        updateSeoTags(
+          `स्वतंत्र पत्रकारिता को सहयोग करें | ${brandTitle}`,
+          '₹101, ₹501, ₹1001 या स्वेच्छा राशि से स्वतंत्र, निष्पक्ष और ज़मीनी पत्रकारिता का समर्थन करें। QR कोड और सुरक्षित भुगतान विकल्प उपलब्ध।',
+          '/subscription'
+        );
+        break;
       case 'epaper':
-        document.title = `खबरीदास की कलम (साप्ताहिक समाचार) — डिजिटल ई-पेपर`;
+        updateSeoTags(
+          'खबरीदास की कलम (साप्ताहिक समाचार) — डिजिटल ई-पेपर',
+          'खबरीदास की कलम साप्ताहिक समाचारपत्र का नवीनतम डिजिटल ई-पेपर पढ़ें, क्लिपिंग डाउनलोड करें और साझा करें।',
+          '/epaper'
+        );
         break;
       case 'taza':
-        document.title = `ताज़ा खबरें | ${brandTitle}`;
+        updateSeoTags(
+          `ताज़ा खबरें | ${brandTitle}`,
+          'मध्य प्रदेश के सभी 55 जिलों और देश-दुनिया की ताज़ा संक्षिप्त खबरें तुरंत पढ़ें।',
+          '/taza'
+        );
         break;
       case 'video-feed':
-        document.title = `वीडियो समाचार | ${brandTitle}`;
+        updateSeoTags(
+          `वीडियो समाचार | ${brandTitle}`,
+          'ताज़ा वीडियो रिपोर्ट्स, ग्राउंड कवरेज और विशेष बुलेटिन देखें।',
+          '/video-feed'
+        );
         break;
       case 'profile':
-        document.title = `प्रोफ़ाइल | ${brandTitle}`;
+        updateSeoTags(
+          `प्रोफ़ाइल | ${brandTitle}`,
+          'सहेजे गए समाचार, पाठक प्राथमिकताएं और खाता विवरण प्रबंधित करें।',
+          '/profile'
+        );
         break;
+      case 'policies': {
+        const meta = policySeoMap[activePolicySection] || policySeoMap.privacy;
+        updateSeoTags(meta.title, meta.desc, meta.path);
+        break;
+      }
       default:
-        document.title = isKhabridas
-          ? 'खबरीदास की कलम (साप्ताहिक समाचार) — मध्य प्रदेश न्यूज़ व ई-पेपर'
-          : 'BREAKING NEWS WALA — देश-दुनिया व मध्य प्रदेश ताज़ा खबरें';
+        updateSeoTags(
+          isKhabridas
+            ? 'खबरीदास की कलम (साप्ताहिक समाचार) — मध्य प्रदेश न्यूज़ व ई-पेपर'
+            : 'BREAKING NEWS WALA — देश-दुनिया व मध्य प्रदेश ताज़ा खबरें',
+          'मध्य प्रदेश का सबसे तेज़ डिजिटल न्यूज़ नेटवर्क — 55 जिले, ई-पेपर, लाइव ब्रेकिंग न्यूज़ एवं फील्ड रिपोर्टर डेस्क।',
+          '/'
+        );
         break;
     }
-  }, [activeTab, selectedArticleId, articles]);
+  }, [activeTab, activePolicySection, selectedArticleId, articles]);
 
   // Shared Backend Server Data Synchronizer (Mobile-Resilient: Promise.allSettled + Auto-Retry + Visibility Refresh)
   useEffect(() => {
@@ -2158,6 +2275,14 @@ export const App: React.FC = () => {
                 onSectionChange={(sec) => setActivePolicySection(sec)}
               />
             )}
+
+            {/* Surface 9: Independent Journalism Support / Subscription Page */}
+            {activeTab === 'subscription' && (
+              <SubscriptionScreen
+                onBackClick={() => navigateToTab('home')}
+                onNavigatePolicy={(sec) => handleNavigatePolicy(sec)}
+              />
+            )}
             </>
           )}
         </React.Suspense>
@@ -2170,6 +2295,7 @@ export const App: React.FC = () => {
         activeTab === 'profile' ||
         activeTab === 'video-feed' ||
         activeTab === 'policies' ||
+        activeTab === 'subscription' ||
         selectedArticleId) && (
           <Footer
             categories={CATEGORIES}

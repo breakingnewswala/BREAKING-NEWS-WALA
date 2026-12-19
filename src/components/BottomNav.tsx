@@ -16,6 +16,7 @@ export type NavTab =
   | 'graphics'
   | 'videos'
   | 'ai-newsroom'
+  | 'subscription'
   | 'policies';
 
 export type PolicySectionKey =
