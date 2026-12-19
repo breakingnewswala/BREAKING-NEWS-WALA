@@ -30,6 +30,7 @@ import { EditorialAlertModal } from './components/admin/EditorialAlertModal';
 import { PwaInstallPopup } from './components/PwaInstallPrompt';
 import { OnboardingModal } from './components/OnboardingModal';
 import { playNotificationChime, unlockNotificationAudio } from './utils/notificationSound';
+import { trackAnalyticsEvent } from './utils/analyticsTracker';
 // Performance Optimization (ME-027 / STEP 18): Code-splitting operational and content surfaces
 const HomeScreen = React.lazy(() => import('./screens/HomeScreen').then((m) => ({ default: m.HomeScreen })));
 const ArticleDetailScreen = React.lazy(() => import('./screens/ArticleDetailScreen').then((m) => ({ default: m.ArticleDetailScreen })));
@@ -96,6 +97,26 @@ export const App: React.FC = () => {
     }
     return [];
   });
+
+  // Real-time Analytics: track segment / tab views and article opens automatically
+  useEffect(() => {
+    if (selectedArticleId) {
+      const art = articles.find((a) => a.id === selectedArticleId);
+      trackAnalyticsEvent({
+        eventType: 'article_view',
+        segment: 'article',
+        category: art?.categoryName || '',
+        articleId: selectedArticleId,
+        articleTitle: art?.title || '',
+        district: art?.districtName || '',
+      });
+    } else {
+      trackAnalyticsEvent({
+        eventType: 'page_view',
+        segment: activeTab,
+      });
+    }
+  }, [activeTab, selectedArticleId]);
   const [pendingStories, setPendingStories] = useState<ArticleDetail[]>([]);
   const [reporterDrafts, setReporterDrafts] = useState<ArticleDetail[]>([]);
 
@@ -757,8 +778,15 @@ export const App: React.FC = () => {
     window.addEventListener('bnw_feed_refresh_needed', handleFeedRefreshNeeded);
     document.addEventListener('visibilitychange', handleVisibilityOrOnline);
 
+    // Live Analytics heartbeat every 60s so active real-time user counts stay accurate
+    trackAnalyticsEvent({ eventType: 'heartbeat', segment: activeTab });
+    const heartbeatTimer = window.setInterval(() => {
+      trackAnalyticsEvent({ eventType: 'heartbeat', segment: activeTab });
+    }, 60000);
+
     return () => {
       isMounted = false;
+      window.clearInterval(heartbeatTimer);
       window.removeEventListener('online', handleVisibilityOrOnline);
       window.removeEventListener('bnw_feed_refresh_needed', handleFeedRefreshNeeded);
       document.removeEventListener('visibilitychange', handleVisibilityOrOnline);

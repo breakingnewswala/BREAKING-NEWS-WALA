@@ -366,7 +366,7 @@ export class FirestoreAdapter {
     return value;
   }
 
-  async _hydrateFromFirestore(collectionName, ttlMs = 1500) {
+  async _hydrateFromFirestore(collectionName, ttlMs = 30000) {
     if (!this.firestore || typeof this.firestore.collection !== 'function') return;
     const now = Date.now();
     const lastHydrated = this._hydratedCollections.get(collectionName) || 0;
@@ -411,6 +411,25 @@ export class FirestoreAdapter {
         const docRef = colRef.doc(docId);
         if (docRef && typeof docRef.set === 'function') {
           const cleanRecord = this._sanitizeForFirestore(record);
+          // Guard against Firestore's 1MB document limit (e.g. accidental raw base64 thumbnail/video)
+          const serializedSize = Buffer.byteLength(JSON.stringify(cleanRecord), 'utf8');
+          if (serializedSize > 950 * 1024) {
+            console.warn(`[FirestoreAdapter] Oversized doc ${collectionName}/${docId} (${Math.round(serializedSize / 1024)}KB) — trimming large inline data URLs so save succeeds.`);
+            const trimDataUrls = (val) => {
+              if (typeof val === 'string' && val.startsWith('data:') && val.length > 180000) {
+                return '';
+              }
+              if (Array.isArray(val)) return val.map(trimDataUrls);
+              if (val && typeof val === 'object') {
+                const out = {};
+                for (const [k, v] of Object.entries(val)) out[k] = trimDataUrls(v);
+                return out;
+              }
+              return val;
+            };
+            await docRef.set(trimDataUrls(cleanRecord), { merge: true });
+            return;
+          }
           await docRef.set(cleanRecord, { merge: true });
         }
       }
@@ -1500,8 +1519,41 @@ export class FirestoreAdapter {
   }
 
   async getReporters() {
+    await this._hydrateFromFirestore('reporterProfiles');
     const repMap = this._collections.get('reporterProfiles');
     return Array.from(repMap.values());
+  }
+
+  async saveReporter(reporterData) {
+    await this._hydrateFromFirestore('reporterProfiles');
+    const repMap = this._collections.get('reporterProfiles');
+    const id = reporterData.id || `rep-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const existing = repMap.get(id);
+    const now = this.serverTimestamp();
+    const record = {
+      ...(existing || {}),
+      ...reporterData,
+      id,
+      status: reporterData.status || existing?.status || 'ACTIVE',
+      badgeNumber: reporterData.badgeNumber || existing?.badgeNumber || `BNW-REP-${String(repMap.size + 101).padStart(4, '0')}`,
+      totalStoriesFiled: reporterData.totalStoriesFiled ?? existing?.totalStoriesFiled ?? 0,
+      totalStoriesPublished: reporterData.totalStoriesPublished ?? existing?.totalStoriesPublished ?? 0,
+      joinedDate: reporterData.joinedDate || existing?.joinedDate || new Date().toLocaleDateString('hi-IN'),
+      updatedAt: now,
+      createdAt: existing?.createdAt || now,
+    };
+    repMap.set(id, record);
+    await this._persistDocToFirestore('reporterProfiles', id, record);
+    return { ...record };
+  }
+
+  async deleteReporter(id) {
+    await this._hydrateFromFirestore('reporterProfiles');
+    const repMap = this._collections.get('reporterProfiles');
+    if (!repMap || !repMap.has(id)) return false;
+    repMap.delete(id);
+    await this._deleteDocFromFirestore('reporterProfiles', id);
+    return true;
   }
 
   async getTickers() {

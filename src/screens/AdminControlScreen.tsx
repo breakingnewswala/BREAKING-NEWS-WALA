@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { DonationQrSettingsCard } from '../components/admin/DonationQrSettingsCard';
+import { RealtimeAnalyticsPanel } from '../components/admin/RealtimeAnalyticsPanel';
+import { AddReporterButtonAndModal } from '../components/admin/AddReporterButtonAndModal';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -1751,7 +1753,13 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <AddReporterButtonAndModal
+                  onReporterCreated={() => {
+                    fetchReporterQuotas();
+                    window.dispatchEvent(new CustomEvent('bnw_feed_refresh_needed'));
+                  }}
+                />
                 <button
                   type="button"
                   onClick={fetchReporterQuotas}
@@ -4160,6 +4168,14 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('audience')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-600 hover:bg-red-700 text-white shadow-2xs cursor-pointer"
+                  >
+                    <Activity className="w-3.5 h-3.5" />
+                    <span>रियल-टाइम एनालिटिक्स देखें</span>
+                  </button>
                   <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800">
                     {auditLogs.length > 0 ? 'लाइव सर्वर लॉग्स' : 'सत्र स्नैपशॉट सक्रिय'}
                   </span>
@@ -4242,7 +4258,9 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 
         {/* TAB 8: AUDIENCE INTELLIGENCE & ENGAGEMENT CONSOLE (MASTER EXECUTION 026) */}
         {activeTab === 'audience' && (
-          <div className="bg-white p-3.5 sm:p-5 rounded-xl border border-slate-200 shadow-2xs space-y-4 text-xs">
+          <div className="space-y-4">
+            <RealtimeAnalyticsPanel />
+            <div className="bg-white p-3.5 sm:p-5 rounded-xl border border-slate-200 shadow-2xs space-y-4 text-xs">
             {/* Header & Sub-Navigation */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div className="flex items-start gap-2.5 min-w-0">
@@ -4698,6 +4716,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                 </div>
               </div>
             )}
+            </div>
             </div>
           </div>
         )}

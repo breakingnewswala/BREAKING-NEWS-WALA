@@ -45,6 +45,7 @@ import { conductNewsResearch } from './ai/researchAgent.js';
 import { generateSocialCaptions } from './ai/socialAgent.js';
 import { optimizeNewsSeo } from './ai/seoAgent.js';
 import { rewriteExtractedNewsItem, rewriteArticleForNewsroom } from './ai/editorialRewriterAgent.js';
+import { realtimeAnalytics } from './analytics/realtimeAnalytics.js';
 import {
   GENERATED_WEB_RSS_FEEDS,
   buildEmptyRssXml,
@@ -5158,6 +5159,22 @@ export async function handleApiRequest(req, res) {
     });
   }
 
+  // 0. Real-Time Audience Analytics Endpoints
+  if (pathname === '/api/v1/analytics/track' && req.method === 'POST') {
+    await realtimeAnalytics.hydrate(adapter);
+    const body = await parseRequestBody(req);
+    const out = realtimeAnalytics.track(body || {}, adapter);
+    return sendSuccess(res, out);
+  }
+
+  if (pathname === '/api/v1/admin/analytics/realtime' && req.method === 'GET') {
+    if (!user || (!isAdminUser(user) && !isMasterAdminUser(user))) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'रियल-टाइम एनालिटिक्स देखने हेतु एडमिन अधिकार आवश्यक हैं।');
+    }
+    await realtimeAnalytics.hydrate(adapter);
+    return sendSuccess(res, realtimeAnalytics.getSnapshot());
+  }
+
   // 7b. Reporters Management
   if (pathname === '/api/v1/admin/reporters' && req.method === 'GET') {
     const reps = await adapter.getReporters();
@@ -5165,6 +5182,57 @@ export async function handleApiRequest(req, res) {
       return sendError(res, reps.statusCode || 503, reps.code, reps.message);
     }
     return sendSuccess(res, reps);
+  }
+
+  if (pathname === '/api/v1/admin/reporters' && req.method === 'POST') {
+    if (!user || (!isAdminUser(user) && !isMasterAdminUser(user))) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'नया संवाददाता जोड़ने हेतु एडमिन अधिकार आवश्यक हैं।');
+    }
+    const body = await parseRequestBody(req);
+    const name = String(body?.name || '').trim();
+    if (!name) {
+      return sendError(res, 400, 'ERR_VALIDATION', 'संवाददाता का पूरा नाम अनिवार्य है।');
+    }
+    if (typeof adapter.saveReporter !== 'function') {
+      return sendError(res, 501, 'ERR_NOT_SUPPORTED', 'इस एडॉप्टर में संवाददाता सेव करने की सुविधा उपलब्ध नहीं है।');
+    }
+    const districtsList = Array.isArray(body.assignedDistricts)
+      ? body.assignedDistricts
+      : String(body.assignedDistricts || '')
+          .split(',')
+          .map((d) => d.trim())
+          .filter(Boolean);
+    const saved = await adapter.saveReporter({
+      name,
+      email: String(body.email || '').trim(),
+      phone: String(body.phone || '').trim(),
+      role: body.role || 'trusted_reporter',
+      assignedDivision: String(body.assignedDivision || 'मध्य प्रदेश').trim(),
+      assignedDistricts: districtsList.length > 0 ? districtsList : ['भोपाल'],
+      badgeNumber: String(body.badgeNumber || '').trim() || undefined,
+      upiId: String(body.upiId || '').trim() || undefined,
+      status: body.status || 'ACTIVE',
+      avatar: String(body.avatar || '').trim() || undefined,
+    });
+    adapter.addAuditLog(user?.fullName || 'मास्टर एडमिन', user?.roles?.[0] || 'MASTER_ADMIN', 'REPORTER_CREATED', `नया संवाददाता जोड़ा गया: ${saved.name} (${saved.badgeNumber})`, req);
+    return sendSuccess(res, saved);
+  }
+
+  const reporterDeleteMatch = pathname.match(/^\/api\/v1\/admin\/reporters\/([^/]+)$/);
+  if (reporterDeleteMatch && req.method === 'DELETE') {
+    if (!user || (!isAdminUser(user) && !isMasterAdminUser(user))) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'संवाददाता हटाने हेतु एडमिन अधिकार आवश्यक हैं।');
+    }
+    const repId = decodeURIComponent(reporterDeleteMatch[1]);
+    if (typeof adapter.deleteReporter !== 'function') {
+      return sendError(res, 501, 'ERR_NOT_SUPPORTED', 'इस एडॉप्टर में संवाददाता हटाने की सुविधा उपलब्ध नहीं है।');
+    }
+    const ok = await adapter.deleteReporter(repId);
+    if (!ok) {
+      return sendError(res, 404, 'ERR_NOT_FOUND', 'संवाददाता नहीं मिला।');
+    }
+    adapter.addAuditLog(user?.fullName || 'मास्टर एडमिन', user?.roles?.[0] || 'MASTER_ADMIN', 'REPORTER_DELETED', `संवाददाता हटाया गया [${repId}]`, req);
+    return sendSuccess(res, { deleted: true, id: repId });
   }
 
   const reporterRoleMatch = pathname.match(/^\/api\/v1\/admin\/reporters\/([^/]+)\/role$/);

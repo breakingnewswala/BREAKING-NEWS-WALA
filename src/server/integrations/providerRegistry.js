@@ -499,20 +499,38 @@ export class ProviderRegistry {
   }
 
   async testProviderHealth(id) {
+    if (typeof this.syncFromPersistence === 'function') {
+      try {
+        await this.syncFromPersistence();
+      } catch {
+        // continue with RAM state
+      }
+    }
     const prov = this.findProvider(id);
     if (!prov) return null;
 
-    if (!prov.isEnabled || (prov.configStatus !== 'configured' && prov.authMethod !== 'none')) {
+    const apiKey = this.credentialVault.get(prov.id);
+    if (!prov.isEnabled) {
       prov.healthStatus = 'degraded';
+      prov.connectionStatus = 'disconnected';
       prov.lastFailedRequestAt = new Date().toISOString();
-      prov.lastErrorMessage = 'Provider is disabled or credentials unconfigured';
+      prov.lastErrorMessage = 'प्रोवाइडर निष्क्रिय (disabled) है — पहले इसे सक्रिय करें।';
+      prov.avgLatencyMs = 0;
+      prov.updatedAt = new Date().toISOString();
+      return this.sanitizeProviderForClient(prov);
+    }
+
+    if (prov.category === 'ai_services' && !apiKey && prov.authMethod !== 'none') {
+      prov.healthStatus = 'degraded';
+      prov.connectionStatus = 'unconfigured';
+      prov.lastFailedRequestAt = new Date().toISOString();
+      prov.lastErrorMessage = 'API Key कॉन्फ़िगर नहीं है — कृपया पहले मान्य API Key जोड़कर सहेजें।';
       prov.avgLatencyMs = 0;
       prov.updatedAt = new Date().toISOString();
       return this.sanitizeProviderForClient(prov);
     }
 
     const providerType = prov.providerType || inferProviderType(`${prov.providerId || ''} ${prov.name || ''} ${prov.baseUrl || ''}`);
-    const apiKey = this.credentialVault.get(prov.id);
 
     if (prov.category === 'ai_services' && process.env.NODE_ENV !== 'test' && apiKey) {
       const started = Date.now();
@@ -520,7 +538,7 @@ export class ProviderRegistry {
         if (providerType === 'gemini') {
           const checkRes = await fetch(
             `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-            { signal: AbortSignal.timeout(7000) }
+            { signal: AbortSignal.timeout(8000) }
           );
           const elapsed = Date.now() - started;
           if (!checkRes.ok) {
@@ -538,7 +556,7 @@ export class ProviderRegistry {
           const base = String(prov.baseUrl || defaultBaseUrlForType(providerType)).replace(/\/+$/, '');
           const checkRes = await fetch(`${base}/models`, {
             headers: { Authorization: `Bearer ${apiKey}` },
-            signal: AbortSignal.timeout(7000),
+            signal: AbortSignal.timeout(8000),
           });
           const elapsed = Date.now() - started;
           if (!checkRes.ok) {
@@ -558,7 +576,7 @@ export class ProviderRegistry {
               'x-api-key': apiKey,
               'anthropic-version': '2023-06-01',
             },
-            signal: AbortSignal.timeout(7000),
+            signal: AbortSignal.timeout(8000),
           });
           const elapsed = Date.now() - started;
           if (!checkRes.ok) {
@@ -575,13 +593,16 @@ export class ProviderRegistry {
         }
         prov.healthStatus = 'healthy';
         prov.connectionStatus = 'connected';
+        prov.configStatus = 'configured';
         prov.lastSuccessfulRequestAt = new Date().toISOString();
         prov.lastErrorMessage = null;
         prov.updatedAt = new Date().toISOString();
         this._syncEntryToPool(prov);
+        this.adapter?.saveApiProvider?.(this.sanitizeProviderForClient(prov)).catch(() => {});
         return this.sanitizeProviderForClient(prov);
       } catch (err) {
         prov.healthStatus = 'degraded';
+        prov.connectionStatus = 'error';
         prov.lastFailedRequestAt = new Date().toISOString();
         prov.lastErrorMessage = `${prov.name} नेटवर्क त्रुटि: ${err.message}`;
         prov.avgLatencyMs = Date.now() - started;
@@ -590,10 +611,21 @@ export class ProviderRegistry {
       }
     }
 
+    if (prov.configStatus !== 'configured' && prov.authMethod !== 'none' && !apiKey) {
+      prov.healthStatus = 'degraded';
+      prov.connectionStatus = 'unconfigured';
+      prov.lastFailedRequestAt = new Date().toISOString();
+      prov.lastErrorMessage = 'क्रेडेंशियल कॉन्फ़िगर नहीं हैं।';
+      prov.avgLatencyMs = 0;
+      prov.updatedAt = new Date().toISOString();
+      return this.sanitizeProviderForClient(prov);
+    }
+
     prov.healthStatus = 'healthy';
+    prov.connectionStatus = 'connected';
     prov.lastSuccessfulRequestAt = new Date().toISOString();
     prov.lastErrorMessage = null;
-    prov.avgLatencyMs = Math.floor(Math.random() * 200 + 100);
+    prov.avgLatencyMs = prov.avgLatencyMs || 120;
     prov.updatedAt = new Date().toISOString();
 
     return this.sanitizeProviderForClient(prov);

@@ -482,19 +482,19 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
   const activeReporter: ReporterProfile =
     reporters.find((r) => r.id === selectedReporterId) ||
     reporters[0] || {
-      id: 'rep-active',
-      name: 'राजेश पटेल',
-      email: 'rajesh.patel@breakingnewswala.com',
-      phone: '+91 98260 12345',
+      id: 'rep-none',
+      name: 'संवाददाता चयनित नहीं',
+      email: '',
+      phone: '',
       role: 'trusted_reporter',
-      assignedDistricts: ['भोपाल', 'सीहोर'],
-      assignedDivision: 'भोपाल संभाग',
-      totalStoriesFiled: 148,
-      totalStoriesPublished: 142,
-      badgeNumber: 'BNW-REP-0101',
-      joinedDate: '15 जनवरी 2024',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
-      status: 'ACTIVE',
+      assignedDistricts: [],
+      assignedDivision: 'मध्य प्रदेश',
+      totalStoriesFiled: 0,
+      totalStoriesPublished: 0,
+      badgeNumber: 'BNW-NEW',
+      joinedDate: '—',
+      avatar: '',
+      status: 'PENDING',
     };
 
   // Form states
@@ -542,7 +542,7 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
     phone: activeReporter.phone,
     email: activeReporter.email,
     bio: 'वरिष्ठ जिला संवाददाता, मध्य प्रदेश ब्यूरो। निष्पक्ष एवं खोजी पत्रकारिता।',
-    upiId: 'rajesh.patel@okaxis',
+    upiId: (activeReporter as any).upiId || '',
     avatar: activeReporter.avatar,
   });
   const [profileSaveSuccess, setProfileSaveSuccess] = useState(false);
