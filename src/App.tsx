@@ -730,12 +730,17 @@ export const App: React.FC = () => {
           .catch(() => {});
       }
     };
+    const handleFeedRefreshNeeded = () => {
+      syncSharedBackend();
+    };
     window.addEventListener('online', handleVisibilityOrOnline);
+    window.addEventListener('bnw_feed_refresh_needed', handleFeedRefreshNeeded);
     document.addEventListener('visibilitychange', handleVisibilityOrOnline);
 
     return () => {
       isMounted = false;
       window.removeEventListener('online', handleVisibilityOrOnline);
+      window.removeEventListener('bnw_feed_refresh_needed', handleFeedRefreshNeeded);
       document.removeEventListener('visibilitychange', handleVisibilityOrOnline);
     };
   }, [currentRole]);

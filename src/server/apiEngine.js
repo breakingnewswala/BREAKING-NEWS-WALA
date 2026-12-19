@@ -45,6 +45,13 @@ import { generateSocialCaptions } from './ai/socialAgent.js';
 import { optimizeNewsSeo } from './ai/seoAgent.js';
 import { rewriteExtractedNewsItem, rewriteArticleForNewsroom } from './ai/editorialRewriterAgent.js';
 import {
+  GENERATED_WEB_RSS_FEEDS,
+  buildEmptyRssXml,
+  convertWebUrlToRssFeed,
+  isIndividualArticleUrl,
+  refreshGeneratedWebRssFeed,
+} from './integrations/webToRssService.js';
+import {
   ProviderRegistry,
   RssManager,
   SocialPublisher,
@@ -7103,7 +7110,59 @@ export async function handleApiRequest(req, res) {
     return sendSuccess(res, result);
   }
 
-  // 12c-2. URL to RSS Feed Converter & Live Article Extractor Endpoint
+  // 12c-1b. Dynamic Live Web-to-RSS XML Endpoint (GET /api/v1/rss/web-feed?feedId=wf_...)
+  if (pathname === '/api/v1/rss/web-feed' && req.method === 'GET') {
+    const feedId = (parsedUrl.searchParams.get('feedId') || '').trim();
+    const forceRefresh = parsedUrl.searchParams.get('refresh') === '1';
+    if (!feedId || !/^wf_[a-zA-Z0-9_]+$/.test(feedId)) {
+      res.writeHead(200, {
+        'Content-Type': 'application/rss+xml; charset=utf-8',
+        'Cache-Control': 'no-cache',
+      });
+      res.end(buildEmptyRssXml('BREAKING NEWS WALA Feed'));
+      return;
+    }
+
+    try {
+      let fallbackMeta = {};
+      if (!GENERATED_WEB_RSS_FEEDS.has(feedId)) {
+        const allSources = await adapter.listRssSources({});
+        const match = (allSources.items || []).find((s) =>
+          String(s.feedUrl || '').includes(`feedId=${feedId}`)
+        );
+        if (match) {
+          fallbackMeta = {
+            sourceUrl: match.publisherWebsite || '',
+            channelTitle: match.name,
+            category: match.sourceCategory || 'देश',
+            stateName: match.stateName || 'मध्य प्रदेश',
+            districtId: match.districtId || 'AUTO',
+            districtName: match.districtName || '',
+          };
+        }
+      }
+      const record = await refreshGeneratedWebRssFeed(
+        feedId,
+        { ...fallbackMeta, force: forceRefresh },
+        RssManager
+      );
+      res.writeHead(200, {
+        'Content-Type': 'application/rss+xml; charset=utf-8',
+        'Cache-Control': 'public, max-age=120',
+      });
+      res.end(record?.xmlContent || buildEmptyRssXml(fallbackMeta.channelTitle || 'BREAKING NEWS WALA Feed'));
+      return;
+    } catch {
+      res.writeHead(200, {
+        'Content-Type': 'application/rss+xml; charset=utf-8',
+        'Cache-Control': 'no-cache',
+      });
+      res.end(buildEmptyRssXml('BREAKING NEWS WALA Feed'));
+      return;
+    }
+  }
+
+  // 12c-2. Fast URL to RSS Feed Converter (BNW Web-to-RSS Core Rule)
   if (pathname === '/api/v1/rss/convert-url' && req.method === 'POST') {
     const body = await parseRequestBody(req);
     const targetUrl = (body.url || '').trim();
@@ -7116,9 +7175,17 @@ export async function handleApiRequest(req, res) {
       return sendError(res, 400, 'ERR_SSRF_BLOCKED', `असुरक्षित URL अवरुद्ध: ${ssrf.reason}`);
     }
 
+    // Reject single-article URLs on Step 2 (direct user to Step 1 Quick Web Link)
+    if (isIndividualArticleUrl(targetUrl)) {
+      return sendError(
+        res,
+        400,
+        'ERR_SINGLE_ARTICLE_URL',
+        'यह एकल समाचार लेख (Single Article) का लिंक है। RSS फ़ीड बनाने के लिए होमपेज या कैटेगरी पेज का URL दर्ज करें — एकल खबर के लिए ऊपर स्टेप 1 ("त्वरित वेब लिंक") का उपयोग करें।'
+      );
+    }
+
     try {
-      const parsedUrl = new URL(targetUrl);
-      const host = parsedUrl.hostname.toLowerCase();
       const defaultState = body.stateName || 'मध्य प्रदेश';
       const isStateOnlyDistrict =
         body.districtId === 'NONE' ||
@@ -7127,173 +7194,38 @@ export async function handleApiRequest(req, res) {
         body.district === 'NONE' ||
         body.district === 'कोई नहीं' ||
         body.district === '';
-      const defaultDistrictId = isStateOnlyDistrict ? 'NONE' : body.districtId;
-      const defaultDistrict = isStateOnlyDistrict ? '' : (body.district || 'भोपाल');
-      const defaultCategory = body.category || 'मध्य प्रदेश';
+      const defaultDistrictId = isStateOnlyDistrict ? 'NONE' : (body.districtId || 'AUTO');
+      const defaultDistrict = isStateOnlyDistrict ? '' : (body.district || '');
+      const defaultCategory = body.category && body.category !== 'AUTO' ? body.category : 'देश';
 
-      let doc = null;
-      try {
-        doc = await RssManager.fetchExternalDocument(targetUrl);
-      } catch (fetchErr) {
-        return sendError(res, 400, 'ERR_FETCH_FAILED', `वेबसाइट लोड नहीं हो सकी: ${fetchErr.message}`);
-      }
+      const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+      const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || 'breakingnewswala.com').split(',')[0].trim();
+      const publicOrigin = `${proto}://${reqHost}`;
 
-      if (!doc || !doc.text) {
-        return sendError(res, 400, 'ERR_EMPTY_RESPONSE', 'दिए गए URL से कोई सामग्री प्राप्त नहीं हुई।');
-      }
-
-      let discoveredRssUrl = targetUrl;
-      let publisher = host;
-      let feedTitle = host;
-      let articles = [];
-      let extractedImages = [];
-
-      const mapFeedItemsToArticles = async (parsedFeed, sourceFeedUrl) => {
-        feedTitle = parsedFeed.title || publisher;
-        const freshItems = [];
-        let skippedStaleCount = 0;
-        for (const it of (parsedFeed.items || []).slice(0, 25)) {
-          // Strict 48-hour freshness filter: never import old news (e.g. Dec 5 stories)
-          if (it.publishedAt && !isWithinLast48Hours(it.publishedAt)) {
-            skippedStaleCount += 1;
-            continue;
-          }
-          freshItems.push(it);
-          // Cap batch to 10 fresh stories per request so convert-url responds rapidly without timing out
-          if (freshItems.length >= 10) break;
-        }
-
-        const mapped = [];
-        const chunkSize = 3;
-        for (let i = 0; i < freshItems.length; i += chunkSize) {
-          const chunk = freshItems.slice(i, i + chunkSize);
-          const chunkResults = await Promise.all(
-            chunk.map(async (it) => {
-              const mediaUrls = Array.isArray(it.mediaUrls) ? it.mediaUrls : [];
-              const cleanRaw = stripRepeatedDeskDatelines(
-                it.plainContent || SafeXmlParser.htmlToPlainText(it.content) || it.description || ''
-              );
-              const rewritten = await rewriteExtractedNewsItem(
-                {
-                  title: it.title || 'वेब समाचार',
-                  summary: stripRepeatedDeskDatelines(it.description || '').slice(0, 240),
-                  content: cleanRaw,
-                  mediaUrls,
-                  sourceUrl: it.link || targetUrl,
-                  category: (it.categories && it.categories[0]) || defaultCategory,
-                },
-                {
-                  stateName: defaultState,
-                  districtId: defaultDistrictId,
-                  districtName: defaultDistrict,
-                  categoryName: (it.categories && it.categories[0]) || defaultCategory,
-                }
-              );
-              return {
-                ...rewritten,
-                summary: stripRepeatedDeskDatelines(rewritten.summary || ''),
-                content: stripRepeatedDeskDatelines(rewritten.content || ''),
-                sourceUrl: it.link || targetUrl,
-                sourceFeedUrl,
-                publisher: publisher || 'RSS / वेब समाचार स्रोत',
-                publishedAt: it.publishedAt || new Date().toISOString(),
-                district: rewritten.districtName || '',
-                stateName: rewritten.stateName || defaultState,
-                category: rewritten.category || (it.categories && it.categories[0]) || defaultCategory,
-              };
-            })
-          );
-          mapped.push(...chunkResults);
-        }
-        mapped.skippedStaleCount = skippedStaleCount;
-        return mapped;
-      };
-
-      if (RssManager.isXmlFeed(doc.text)) {
-        const parsedFeed = SafeXmlParser.parseFeed(doc.text);
-        publisher = 'बीएनडब्ल्यू वायर फ़ीड';
-        articles = await mapFeedItemsToArticles(parsedFeed, targetUrl);
-      } else {
-        const htmlMeta = RssManager.extractHtmlMetadataAndArticles(doc.text, doc.finalUrl || targetUrl, {
-          stateName: defaultState,
-          districtId: defaultDistrictId,
-          district: isStateOnlyDistrict ? 'NONE' : defaultDistrict,
-          category: defaultCategory,
-        });
-        publisher = htmlMeta.publisher || host;
-        feedTitle = htmlMeta.pageTitle || publisher;
-        extractedImages = htmlMeta.extractedImages || [];
-
-        const rssCandidates = [
-          ...(htmlMeta.discoveredRssUrls || []),
-          `${parsedUrl.origin}/rss.xml`,
-          `${parsedUrl.origin}/feed`,
-          `${parsedUrl.origin}/rss`,
-        ];
-
-        const hasMultiHtmlArticles = Array.isArray(htmlMeta.articles) && htmlMeta.articles.length >= 2;
-        let parsedFromDiscoveredRss = false;
-        if (!hasMultiHtmlArticles) {
-          // Probe RSS candidates in parallel with short 4.5s timeout so slow sites never hang
-          const uniqueCandidates = [...new Set(rssCandidates)]
-            .slice(0, 4)
-            .filter((c) => {
-              try {
-                return SsrfValidator.validateUrl(c).isSafe;
-              } catch {
-                return false;
-              }
-            });
-          const probeResults = await Promise.allSettled(
-            uniqueCandidates.map((candidateUrl) =>
-              RssManager.fetchExternalDocument(candidateUrl, undefined, 4500).then((subDoc) => ({
-                candidateUrl,
-                subDoc,
-              }))
-            )
-          );
-          for (const pr of probeResults) {
-            if (pr.status === 'fulfilled' && pr.value.subDoc.ok && RssManager.isXmlFeed(pr.value.subDoc.text)) {
-              const parsedFeed = SafeXmlParser.parseFeed(pr.value.subDoc.text);
-              if (parsedFeed.items && parsedFeed.items.length > 0) {
-                discoveredRssUrl = pr.value.subDoc.finalUrl || pr.value.candidateUrl;
-                articles = await mapFeedItemsToArticles(parsedFeed, discoveredRssUrl);
-                parsedFromDiscoveredRss = true;
-                break;
-              }
-            }
-          }
-        }
-
-        if (!parsedFromDiscoveredRss) {
-          discoveredRssUrl = htmlMeta.discoveredRssUrls?.[0] || targetUrl;
-          articles = await RssManager.enrichHtmlArticles(htmlMeta.articles || [], hasMultiHtmlArticles ? 6 : 1, {
-            stateName: defaultState,
-            districtId: defaultDistrictId,
-            districtName: defaultDistrict,
-            categoryName: defaultCategory,
-          });
-        }
-      }
-
-      const allImages = [
-        ...new Set([
-          ...extractedImages,
-          ...articles.flatMap((a) => a.mediaUrls || (a.imageUrl ? [a.imageUrl] : [])),
-        ]),
-      ].slice(0, 18);
+      const result = await convertWebUrlToRssFeed({
+        targetUrl,
+        channelName: body.channelName || '',
+        stateName: defaultState,
+        districtId: defaultDistrictId,
+        districtName: defaultDistrict,
+        category: defaultCategory,
+        publicOrigin,
+        RssManagerClass: RssManager,
+      });
 
       return sendSuccess(res, {
         success: true,
-        originalUrl: targetUrl,
-        feedUrl: discoveredRssUrl,
-        convertedFeedUrl: discoveredRssUrl,
-        title: feedTitle,
-        publisher,
-        itemsCount: articles.length,
-        articles,
-        convertedArticle: articles[0] || null,
-        extractedImages: allImages,
+        isNativeFeed: result.isNativeFeed,
+        feedId: result.feedId,
+        originalUrl: result.originalUrl,
+        feedUrl: result.feedUrl,
+        convertedFeedUrl: result.feedUrl,
+        title: result.title,
+        publisher: result.publisher,
+        itemsCount: result.itemsCount,
+        articles: result.articles,
+        convertedArticle: result.articles[0] || null,
+        extractedImages: result.extractedImages,
       });
     } catch (err) {
       return sendError(res, 400, 'ERR_CONVERSION_FAILED', `URL को RSS में कनवर्ट करने में त्रुटि: ${err.message}`);

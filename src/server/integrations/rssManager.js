@@ -14,6 +14,10 @@ import {
   isWithinLast48Hours,
   stripRepeatedDeskDatelines,
 } from './rssFreshness.js';
+import {
+  extractFeedIdFromUrl,
+  refreshGeneratedWebRssFeed,
+} from './webToRssService.js';
 
 export class RssManager {
   constructor(adapter) {
@@ -917,14 +921,19 @@ export class RssManager {
       throw new Error(`Source "${source.name}" is ${source.status}. Syncing inactive sources is prohibited.`);
     }
 
-    // SSRF re-check
-    const ssrfCheck = SsrfValidator.validateUrl(source.feedUrl);
-    if (!ssrfCheck.isSafe) {
-      await this.adapter.saveRssSource(
-        { ...source, status: 'failed', errorCount: (source.errorCount || 0) + 1, lastFailedFetch: new Date().toISOString() },
-        user
-      );
-      throw new Error(`SSRF Blocked during sync: ${ssrfCheck.reason}`);
+    // Check if this is an internal generated Web-to-RSS feed (/api/v1/rss/web-feed?feedId=...)
+    const localWebFeedId = extractFeedIdFromUrl(source.feedUrl);
+
+    // SSRF re-check (skip only for internal in-process generated web-feed URLs)
+    if (!localWebFeedId) {
+      const ssrfCheck = SsrfValidator.validateUrl(source.feedUrl);
+      if (!ssrfCheck.isSafe) {
+        await this.adapter.saveRssSource(
+          { ...source, status: 'failed', errorCount: (source.errorCount || 0) + 1, lastFailedFetch: new Date().toISOString() },
+          user
+        );
+        throw new Error(`SSRF Blocked during sync: ${ssrfCheck.reason}`);
+      }
     }
 
     const sourceStateName = source.stateName || 'मध्य प्रदेश';
@@ -943,6 +952,25 @@ export class RssManager {
     let rawXml = this.mockFeedFixtures.get(source.feedUrl.toLowerCase().trim());
     let parsed = null;
     let lastHttpStatus = 200;
+
+    // Resolve internal Web-to-RSS feeds directly in-process (zero self-HTTP deadlock!)
+    if (!rawXml && localWebFeedId) {
+      const refreshed = await refreshGeneratedWebRssFeed(
+        localWebFeedId,
+        {
+          sourceUrl: source.publisherWebsite || '',
+          channelTitle: source.name,
+          category: source.sourceCategory || 'देश',
+          stateName: sourceStateName,
+          districtId: sourceDistrictId === null ? 'NONE' : sourceDistrictId,
+          districtName: sourceDistrictName,
+        },
+        RssManager
+      );
+      if (refreshed?.xmlContent) {
+        rawXml = refreshed.xmlContent;
+      }
+    }
 
     if (!rawXml) {
       try {

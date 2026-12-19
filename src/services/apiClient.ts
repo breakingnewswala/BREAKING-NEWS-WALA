@@ -1621,6 +1621,7 @@ export const apiClient = {
       const res = await request<any>('/ai/newsroom-rewrite', {
         method: 'POST',
         body: JSON.stringify(payload),
+        timeoutMs: 45000,
       });
       if (res.success && res.data) {
         return res.data;
@@ -1944,6 +1945,7 @@ export const apiClient = {
 
     async convertUrl(payload: {
       url: string;
+      channelName?: string;
       stateName?: string;
       districtId?: string;
       district?: string;
@@ -1952,7 +1954,7 @@ export const apiClient = {
       const res = await request<any>('/rss/convert-url', {
         method: 'POST',
         body: JSON.stringify(payload),
-        timeoutMs: 65000,
+        timeoutMs: 30000,
       });
       if (res.success && res.data) return res.data;
       throw new Error(res.error?.message || 'URL को RSS में कनवर्ट करने में त्रुटि हुई।');

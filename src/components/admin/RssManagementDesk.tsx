@@ -368,6 +368,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
       const targetDistrictPayload = converterDistrict === 'NONE' ? 'NONE' : converterDistrict;
       const res = await apiClient.rss.convertUrl({
         url: converterUrl.trim(),
+        channelName: converterChannelName.trim(),
         stateName: converterState,
         district: targetDistrictPayload,
         districtId: targetDistrictPayload,
@@ -391,8 +392,41 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
       };
       setConvertedResult(result);
 
+      // Core Rule: Immediately persist the generated/discovered RSS feedUrl into active RSS Sources
+      let savedSource: any = null;
+      if (result.feedUrl) {
+        try {
+          savedSource = await apiClient.rss.createSource({
+            name: result.title,
+            feedUrl: result.feedUrl,
+            publisherName: result.publisher,
+            publisherWebsite: result.originalUrl,
+            sourceCategory: converterCategory === 'AUTO' ? 'देश' : converterCategory,
+            stateName: converterState,
+            districtId: targetDistrictPayload,
+            districtName: targetDistrictPayload,
+            geographicCoverage: targetDistrictPayload === 'NONE' || targetDistrictPayload === 'AUTO' ? converterState : targetDistrictPayload,
+            language: 'hi',
+          });
+          await loadBackendRssData();
+          setConverterUrl('');
+          setConverterChannelName('');
+          // Trigger background non-blocking sync & instant feed refresh event
+          if (savedSource?.id) {
+            apiClient.rss.syncSource(savedSource.id)
+              .then(() => {
+                window.dispatchEvent(new CustomEvent('bnw_feed_refresh_needed'));
+                loadBackendRssData();
+              })
+              .catch(() => {});
+          }
+        } catch {
+          // Non-fatal: user can still click "RSS फ़ीड में जोड़ें व सिंक करें"
+        }
+      }
+
       if (resolvedArticles.length > 0) {
-        const staged: WireDraftArticle[] = resolvedArticles.map((sample: any, idx: number) =>
+        const staged: WireDraftArticle[] = resolvedArticles.slice(0, 12).map((sample: any, idx: number) =>
           buildWireDraftFromSample(sample, idx, result)
         );
 
@@ -406,16 +440,9 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             autoQueued++;
           }
           setConvertedCount((c) => c + autoQueued);
-          const exclCount = staged.filter((s) => s.isExclusive).length;
-          const thinCount = staged.filter((s) => s.isInsufficientInfo).length;
-          const flagsNote = [
-            exclCount > 0 ? `⭐ ${exclCount} एक्सक्लूसिव` : '',
-            thinCount > 0 ? `⚠️ ${thinCount} अपर्याप्त जानकारी` : '',
-          ]
-            .filter(Boolean)
-            .join(', ');
+          window.dispatchEvent(new CustomEvent('bnw_feed_refresh_needed'));
           setConversionStatus(
-            `✅ ${autoQueued} ओरिजिनल खबरें बिना किसी बाहरी चैनल नाम/CSS के बीएनडब्ल्यू न्यूज़ डेस्क शैली में पैराफ्रेज़ होकर सीधे "समीक्षा कतार" में भेज दी गई हैं!${flagsNote ? ` (${flagsNote})` : ''}`
+            `✅ ${savedSource ? `"${savedSource.name}" सक्रिय RSS फ़ीड में जुड़ गया व ` : ''}${autoQueued} ताज़ा खबरें सीधे "समीक्षा कतार" में भेज दी गई हैं! (${res.isNativeFeed ? 'Native RSS' : 'Dynamic Web-to-RSS'})`
           );
         } else {
           setDraftArticles((prev) => {
@@ -424,11 +451,15 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
             return [...uniqueNew, ...prev];
           });
           setConversionStatus(
-            `वेबसाइट से ${resolvedArticles.length} पैराफ्रेज़ की गई खबरें व ${result.extractedImages.length} फ़ोटो नीचे सूची में लोड किए गए! अब समीक्षा कतार में भेजें।`
+            `${savedSource ? `RSS फ़ीड "${savedSource.name}" सहेजी गई! ` : ''}वेबसाइट से ${resolvedArticles.length} ताज़ा खबरें नीचे सूची में लोड की गईं।`
           );
         }
       } else {
-        setConversionStatus('वेबसाइट का विश्लेषण पूरा हुआ, किंतु कोई नया लेख नहीं मिला। आप इसे RSS स्रोत के रूप में सहेज सकते हैं।');
+        setConversionStatus(
+          savedSource
+            ? `RSS फ़ीड "${savedSource.name}" सक्रिय स्रोत सूची में जुड़ गई है।`
+            : 'वेबसाइट का विश्लेषण पूरा हुआ, किंतु कोई नया लेख नहीं मिला।'
+        );
       }
     } catch (err: any) {
       setConverterError(err.message || 'URL को RSS में कनवर्ट करने में त्रुटि हुई।');
