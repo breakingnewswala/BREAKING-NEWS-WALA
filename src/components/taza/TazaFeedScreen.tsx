@@ -140,13 +140,13 @@ function buildDetailedCardParagraphs(art: ArticleItem): { lead: string; details:
     }
   }
 
-  // Keep a rich, readable brief (~95–130 words) so reader grasps the full story right inside the card
-  const targetMaxChars = 540;
+  // Keep a rich, full readable brief so BOTH mobile & web users understand the full story inside the card
+  const targetMaxChars = 980;
   let details = body;
   if (details.length > targetMaxChars) {
     const cut = details.slice(0, targetMaxChars);
     const lastStop = Math.max(cut.lastIndexOf('।'), cut.lastIndexOf('.'), cut.lastIndexOf('?'));
-    details = lastStop > 180 ? cut.slice(0, lastStop + 1) : `${cut.trim()}…`;
+    details = lastStop > 280 ? cut.slice(0, lastStop + 1) : `${cut.trim()}…`;
   }
 
   // If content is missing/very short, keep clean fallback from summary/lead
@@ -331,7 +331,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
       </div>
 
       {/* 2. Vertical Snap-Scroll News Cards (Up-to-Down Swipe / Scroll) */}
-      <div className="flex-1 min-h-0 relative max-w-xl w-full mx-auto px-2 sm:px-4 py-2">
+      <div className="flex-1 min-h-0 relative max-w-xl md:max-w-2xl w-full mx-auto px-2 sm:px-4 py-2">
         {filteredArticles.length === 0 ? (
           <div className="h-full bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center justify-center p-6 text-center space-y-2">
             <Flame className="w-10 h-10 text-[#ED1727]" />

@@ -472,7 +472,7 @@ export const App: React.FC = () => {
     const favLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     const appleLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
     if (favLink) {
-      favLink.href = isKhabridas ? '/brand/khabridas-favicon.png' : '/brand/favicon.png';
+      favLink.href = isKhabridas ? '/brand/khabridas-favicon.png?v=2' : '/brand/favicon.png?v=2';
     }
     if (appleLink) {
       appleLink.href = isKhabridas ? '/brand/khabridas-icon-192.png' : '/brand/icon-192.png';
