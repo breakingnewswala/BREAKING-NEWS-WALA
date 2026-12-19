@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Flame,
   Bookmark,
@@ -40,6 +40,136 @@ const TAZA_CATEGORIES = [
   { id: 'lifestyle', nameHi: 'धर्म व संस्कृति' },
 ];
 
+const TAZA_CARD_THEMES = [
+  {
+    name: 'crimson',
+    border: 'border-[#ED1727]/60 ring-1 ring-[#ED1727]/15',
+    topBar: 'bg-gradient-to-r from-[#ED1727] via-rose-500 to-amber-400',
+    badge: 'bg-[#ED1727] text-white',
+    quoteBorder: 'border-[#ED1727]/70 bg-red-50/40',
+    cta: 'bg-red-50 text-[#ED1727] border border-red-200 hover:bg-red-100',
+    footerBorder: 'border-t-2 border-[#ED1727]',
+    counter: 'text-[#ED1727] bg-red-50 border-red-200',
+  },
+  {
+    name: 'royal',
+    border: 'border-[#344FD6]/60 ring-1 ring-[#344FD6]/15',
+    topBar: 'bg-gradient-to-r from-[#344FD6] via-blue-500 to-cyan-400',
+    badge: 'bg-[#344FD6] text-white',
+    quoteBorder: 'border-[#344FD6]/70 bg-blue-50/40',
+    cta: 'bg-blue-50 text-[#344FD6] border border-blue-200 hover:bg-blue-100',
+    footerBorder: 'border-t-2 border-[#344FD6]',
+    counter: 'text-[#344FD6] bg-blue-50 border-blue-200',
+  },
+  {
+    name: 'emerald',
+    border: 'border-emerald-600/55 ring-1 ring-emerald-500/15',
+    topBar: 'bg-gradient-to-r from-emerald-600 via-teal-500 to-lime-400',
+    badge: 'bg-emerald-700 text-white',
+    quoteBorder: 'border-emerald-600/70 bg-emerald-50/40',
+    cta: 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100',
+    footerBorder: 'border-t-2 border-emerald-500',
+    counter: 'text-emerald-800 bg-emerald-50 border-emerald-200',
+  },
+  {
+    name: 'saffron',
+    border: 'border-amber-500/70 ring-1 ring-amber-400/20',
+    topBar: 'bg-gradient-to-r from-amber-500 via-orange-500 to-yellow-400',
+    badge: 'bg-amber-600 text-white',
+    quoteBorder: 'border-amber-500/80 bg-amber-50/50',
+    cta: 'bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100',
+    footerBorder: 'border-t-2 border-amber-500',
+    counter: 'text-amber-900 bg-amber-50 border-amber-300',
+  },
+  {
+    name: 'purple',
+    border: 'border-purple-600/55 ring-1 ring-purple-500/15',
+    topBar: 'bg-gradient-to-r from-purple-700 via-indigo-500 to-pink-400',
+    badge: 'bg-purple-700 text-white',
+    quoteBorder: 'border-purple-600/70 bg-purple-50/40',
+    cta: 'bg-purple-50 text-purple-800 border border-purple-200 hover:bg-purple-100',
+    footerBorder: 'border-t-2 border-purple-500',
+    counter: 'text-purple-800 bg-purple-50 border-purple-200',
+  },
+  {
+    name: 'teal',
+    border: 'border-teal-600/55 ring-1 ring-teal-500/15',
+    topBar: 'bg-gradient-to-r from-teal-700 via-cyan-600 to-sky-400',
+    badge: 'bg-teal-700 text-white',
+    quoteBorder: 'border-teal-600/70 bg-teal-50/40',
+    cta: 'bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100',
+    footerBorder: 'border-t-2 border-teal-500',
+    counter: 'text-teal-800 bg-teal-50 border-teal-200',
+  },
+];
+
+function cleanPlainNewsText(raw?: string): string {
+  return String(raw || '')
+    .replace(/\[INLINE_IMAGE:[^\]]+\]/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\bhttps?:\/\/[^\s]+/gi, ' ')
+    .replace(/^#{1,4}\s*/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/^>\s*/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildDetailedCardParagraphs(art: ArticleItem): { lead: string; details: string } {
+  const titleClean = cleanPlainNewsText(art.title).toLowerCase();
+  const leadRaw = cleanPlainNewsText(art.subheadline || art.summary || '');
+  const contentRaw = cleanPlainNewsText((art as any).content || '');
+
+  // Strip duplicate leading title or dateline prefix cleanly
+  let lead = leadRaw;
+  if (lead && lead.toLowerCase() === titleClean) {
+    lead = '';
+  }
+
+  let body = contentRaw;
+  if (lead && body.startsWith(lead)) {
+    body = body.slice(lead.length).trim();
+  }
+  // Remove markdown-style leading bold dateline repetition if it equals lead
+  if (!lead && body) {
+    const firstSentenceEnd = body.search(/[।?!]\s+/);
+    if (firstSentenceEnd > 30 && firstSentenceEnd < 200) {
+      lead = body.slice(0, firstSentenceEnd + 1).trim();
+      body = body.slice(firstSentenceEnd + 1).trim();
+    }
+  }
+
+  // Keep a rich, readable brief (~95–130 words) so reader grasps the full story right inside the card
+  const targetMaxChars = 540;
+  let details = body;
+  if (details.length > targetMaxChars) {
+    const cut = details.slice(0, targetMaxChars);
+    const lastStop = Math.max(cut.lastIndexOf('।'), cut.lastIndexOf('.'), cut.lastIndexOf('?'));
+    details = lastStop > 180 ? cut.slice(0, lastStop + 1) : `${cut.trim()}…`;
+  }
+
+  // If content is missing/very short, keep clean fallback from summary/lead
+  if (!lead && !details) {
+    lead = 'इस खबर की विस्तृत जानकारी पढ़ने के लिए नीचे दिए गए "पूरी खबर पढ़ें" बटन पर टैप करें।';
+  }
+  return { lead, details };
+}
+
+function isRedundantStateCategory(categoryName?: string, stateName?: string): boolean {
+  const cat = String(categoryName || '').trim().toLowerCase();
+  const st = String(stateName || 'मध्य प्रदेश').trim().toLowerCase();
+  if (!cat) return true;
+  if (cat === st) return true;
+  if (
+    (cat === 'मध्य प्रदेश' || cat === 'madhya pradesh' || cat === 'mp') &&
+    (st === 'मध्य प्रदेश' || st === 'madhya pradesh' || st === 'mp' || !st)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
   articles,
   bookmarkedIds = [],
@@ -52,8 +182,29 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [activeIndex, setActiveIndex] = useState<number>(0);
+  const [showSwipeHint, setShowSwipeHint] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('bnw_taza_swipe_hint_seen') !== '1';
+    } catch {
+      return true;
+    }
+  });
   const feedContainerRef = useRef<HTMLDivElement | null>(null);
   const isKhabridas = isKhabaridasDomain();
+
+  const dismissSwipeHint = () => {
+    if (!showSwipeHint) return;
+    setShowSwipeHint(false);
+    try {
+      localStorage.setItem('bnw_taza_swipe_hint_seen', '1');
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (!showSwipeHint) return;
+    const t = setTimeout(dismissSwipeHint, 6500);
+    return () => clearTimeout(t);
+  }, [showSwipeHint]);
 
   const filteredArticles = useMemo(() => {
     const published = articles.filter(
@@ -91,6 +242,9 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
     const el = feedContainerRef.current;
     if (!el || el.clientHeight === 0) return;
     const idx = Math.round(el.scrollTop / el.clientHeight);
+    if (el.scrollTop > 30 && showSwipeHint) {
+      dismissSwipeHint();
+    }
     if (idx !== activeIndex) {
       setActiveIndex(idx);
     }
@@ -207,20 +361,25 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
               const thumbUrl = art.featuredImage || art.imageUrl || (art as any).thumbnailUrl;
               const isBookmarked = bookmarkedIds.includes(art.id);
               const attr = getAttribution(art);
-              const desc = (art.summary || art.subheadline || art.content || '')
-                .replace(/<[^>]+>/g, ' ')
-                .replace(/\s+/g, ' ')
-                .trim();
+              const theme = TAZA_CARD_THEMES[idx % TAZA_CARD_THEMES.length];
+              const { lead, details } = buildDetailedCardParagraphs(art);
+              const hasDistrict = Boolean(art.districtName && !/^(?:none|auto|null)$/i.test(String(art.districtName)));
+              const hideCategoryBecauseStateDuplicate =
+                hasDistrict && isRedundantStateCategory(art.categoryName, (art as any).stateName);
+              const showLocationBadge = Boolean(hasDistrict || (art as any).stateName);
 
               return (
                 <article
                   key={art.id}
-                  className="snap-start h-full w-full bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden flex flex-col justify-between shrink-0"
+                  className={`snap-start h-full w-full bg-white rounded-2xl border-2 ${theme.border} shadow-md overflow-hidden flex flex-col justify-between shrink-0 relative`}
                 >
+                  {/* Multi-Color Top Editorial Accent Bar */}
+                  <div className={`h-1 w-full shrink-0 ${theme.topBar}`} />
+
                   {/* Top Primary Thumbnail Image */}
                   <div
                     onClick={() => handleOpenArticle(art.id)}
-                    className="relative h-[42%] sm:h-[45%] bg-slate-900 shrink-0 cursor-pointer overflow-hidden"
+                    className="relative h-[34%] sm:h-[38%] bg-slate-900 shrink-0 cursor-pointer overflow-hidden"
                   >
                     {thumbUrl ? (
                       <img
@@ -238,16 +397,20 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                       </div>
                     )}
 
-                    {/* Top Overlay Badges */}
+                    {/* Top Overlay Badges — Balanced Single Name Rule (Never repeat MP when district + MP category overlap) */}
                     <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="px-2.5 py-0.5 bg-[#ED1727] text-white text-[10px] font-black rounded-full shadow">
-                          {art.categoryName || 'ताज़ा खबर'}
-                        </span>
-                        {(art.districtName || (art as any).stateName) && (
-                          <span className="px-2 py-0.5 bg-black/70 backdrop-blur-xs text-white text-[10px] font-bold rounded-full flex items-center gap-1">
+                        {!hideCategoryBecauseStateDuplicate && art.categoryName && (
+                          <span className={`px-2.5 py-0.5 text-[10px] font-black rounded-full shadow ${theme.badge}`}>
+                            {art.categoryName}
+                          </span>
+                        )}
+                        {showLocationBadge && (
+                          <span className="px-2.5 py-0.5 bg-black/75 backdrop-blur-xs text-white text-[10px] font-bold rounded-full flex items-center gap-1 shadow">
                             <MapPin className="w-3 h-3 text-amber-300" />
-                            {formatLocationBadge(art.districtName, (art as any).stateName)}
+                            {hideCategoryBecauseStateDuplicate
+                              ? String(art.districtName).replace(/\s*\([^)]*\)\s*/g, '').trim()
+                              : formatLocationBadge(art.districtName, (art as any).stateName)}
                           </span>
                         )}
                       </div>
@@ -298,35 +461,92 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                         {formatDateLabel(art)}
                       </span>
                     </div>
+
+                    {/* Subtle Indirect Swipe Hint Pill for First-Time Readers */}
+                    {showSwipeHint && idx === 0 && filteredArticles.length > 1 && (
+                      <div
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          dismissSwipeHint();
+                        }}
+                        className="absolute bottom-2 right-2.5 bg-slate-950/85 text-amber-300 text-[10px] font-black px-2.5 py-1 rounded-full flex items-center gap-1 shadow-lg border border-amber-300/40 animate-bounce"
+                      >
+                        <ChevronUp className="w-3 h-3" />
+                        <ChevronDown className="w-3 h-3" />
+                        <span>ऊपर-नीचे स्वाइप</span>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Middle Story Headline & Concise Description */}
+                  {/* Middle Story Headline & Detailed Readable Brief */}
                   <div
                     onClick={() => handleOpenArticle(art.id)}
-                    className="flex-1 px-4 py-3 flex flex-col justify-between min-h-0 cursor-pointer"
+                    className="flex-1 px-4 py-3 flex flex-col justify-between min-h-0 cursor-pointer bg-white"
                   >
-                    <div className="space-y-2 overflow-hidden">
-                      <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug line-clamp-3">
+                    <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-2.5 pr-0.5">
+                      <h2 className="font-news-hero text-[17px] sm:text-[19px] text-slate-900 leading-[1.35]">
                         {art.title}
                       </h2>
-                      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-4 sm:line-clamp-5">
-                        {desc || 'विस्तृत समाचार पढ़ने के लिए नीचे दिए गए बटन पर क्लिक करें।'}
-                      </p>
+
+                      {lead && (
+                        <p className={`text-[13px] sm:text-[14px] font-semibold text-slate-800 leading-[1.6] border-l-[3px] pl-2.5 py-1 rounded-r-md ${theme.quoteBorder}`}>
+                          {lead}
+                        </p>
+                      )}
+
+                      {details && (
+                        <p className="font-news-body text-[13px] sm:text-[14px] text-slate-700 leading-[1.68]">
+                          {details}
+                        </p>
+                      )}
                     </div>
 
-                    <div className="pt-2 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#ED1727]">
+                    {/* Action Row: Read Full Story + Clear Up/Down Cue (kept clear of floating + FAB!) */}
+                    <div className={`pt-2.5 mt-2 border-t border-slate-100 flex items-center justify-between gap-2 shrink-0 ${canCreateNews ? 'pr-12 sm:pr-0' : ''}`}>
+                      <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold transition-colors ${theme.cta}`}>
                         <span>पूरी खबर पढ़ें</span>
                         <ArrowUpRight className="w-3.5 h-3.5" />
                       </span>
-                      <span className="text-[10px] font-bold text-slate-400">
-                        {idx + 1} / {filteredArticles.length} • ऊपर स्क्रॉल करें
-                      </span>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${theme.counter}`}>
+                          {idx + 1} / {filteredArticles.length}
+                        </span>
+                        {filteredArticles.length > 1 && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-0.5 bg-slate-100 border border-slate-200 rounded-full px-1 py-0.5"
+                            title="ऊपर या नीचे स्वाइप करके अन्य खबरें पढ़ें"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => scrollToCard(idx - 1)}
+                              disabled={idx === 0}
+                              aria-label="पिछली खबर"
+                              className="p-0.5 text-slate-700 hover:text-slate-950 disabled:opacity-30 cursor-pointer"
+                            >
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="text-[9px] font-bold text-slate-500 px-0.5 hidden sm:inline">
+                              ऊपर-नीचे
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => scrollToCard(idx + 1)}
+                              disabled={idx === filteredArticles.length - 1}
+                              aria-label="अगली खबर"
+                              className="p-0.5 text-slate-700 hover:text-slate-950 disabled:opacity-30 cursor-pointer"
+                            >
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
 
                   {/* Card Footer: Reporter or Newsroom Attribution */}
-                  <div className="px-4 py-2.5 bg-slate-950 text-white flex items-center justify-between gap-2 shrink-0">
+                  <div className={`px-4 py-2.5 bg-slate-950 text-white flex items-center justify-between gap-2 shrink-0 ${theme.footerBorder} ${canCreateNews ? 'pr-16 sm:pr-4' : ''}`}>
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center shrink-0">
                         {attr.isReporter ? (
@@ -343,26 +563,28 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => scrollToCard(idx - 1)}
-                        disabled={idx === 0}
-                        aria-label="पिछली खबर"
-                        className="p-1 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 cursor-pointer"
-                      >
-                        <ChevronUp className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => scrollToCard(idx + 1)}
-                        disabled={idx === filteredArticles.length - 1}
-                        aria-label="अगली खबर"
-                        className="p-1 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 cursor-pointer"
-                      >
-                        <ChevronDown className="w-4 h-4" />
-                      </button>
-                    </div>
+                    {filteredArticles.length > 1 && (
+                      <div className="hidden sm:flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => scrollToCard(idx - 1)}
+                          disabled={idx === 0}
+                          aria-label="पिछली खबर"
+                          className="p-1 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ChevronUp className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => scrollToCard(idx + 1)}
+                          disabled={idx === filteredArticles.length - 1}
+                          aria-label="अगली खबर"
+                          className="p-1 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ChevronDown className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </article>
               );
