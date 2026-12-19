@@ -212,6 +212,65 @@ export class RssManager {
     return result.slice(0, 24);
   }
 
+  /**
+   * Extracts ONLY this specific article page's own hero images (og:image / twitter:image / NewsArticle JSON-LD).
+   * Strictly ignores ItemList, related articles, sidebars, and footer chrome so wrong photos never bleed across stories.
+   */
+  static extractStrictOwnMetaImages(html, baseUrl) {
+    const urls = [];
+    const seen = new Set();
+    const add = (candidate) => {
+      if (!candidate) return;
+      try {
+        const raw = String(candidate).trim().replace(/&amp;/g, '&');
+        if (!raw || raw.startsWith('data:') || raw.startsWith('javascript:')) return;
+        const abs = new URL(raw, baseUrl).href;
+        if (!abs.startsWith('http://') && !abs.startsWith('https://')) return;
+        if (this.isLikelyBrandOrIconImage(abs)) return;
+        if (seen.has(abs)) return;
+        seen.add(abs);
+        urls.push(abs);
+      } catch {}
+    };
+
+    const headHtml = (String(html || '').match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1]) || String(html || '').slice(0, 20000);
+    const metaPatterns = [
+      /<meta[^>]+(?:property|name)=["'](?:og:image|og:image:url|og:image:secure_url|twitter:image|twitter:image:src)["'][^>]+content=["']([^"']+)["'][^>]*>/gi,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|og:image:url|og:image:secure_url|twitter:image|twitter:image:src)["'][^>]*>/gi,
+    ];
+    for (const re of metaPatterns) {
+      let m;
+      while ((m = re.exec(headHtml)) !== null) add(m[1]);
+    }
+
+    // Strict NewsArticle-only JSON-LD images (skip ItemList completely)
+    const ldRegex = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+    const extractImg = (field) => {
+      if (!field) return [];
+      if (typeof field === 'string') return [field];
+      if (Array.isArray(field)) return field.flatMap(extractImg);
+      if (typeof field === 'object' && field.url) return [field.url];
+      return [];
+    };
+    const scanNode = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) return node.forEach(scanNode);
+      if (Array.isArray(node['@graph'])) node['@graph'].forEach(scanNode);
+      const types = Array.isArray(node['@type']) ? node['@type'] : [node['@type']];
+      if (types.some((t) => ['NewsArticle', 'ReportageNewsArticle', 'Article', 'BlogPosting'].includes(String(t || '')))) {
+        extractImg(node.image).forEach(add);
+      }
+    };
+    let ldMatch;
+    while ((ldMatch = ldRegex.exec(String(html || ''))) !== null) {
+      try {
+        scanNode(JSON.parse(ldMatch[1].trim()));
+      } catch {}
+    }
+
+    return urls.slice(0, 3);
+  }
+
   static extractJsonLdArticles(html, baseUrl, publisher, defaults = {}) {
     const articles = [];
     const jsonLdRegex = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
@@ -521,42 +580,23 @@ export class RssManager {
           const detailHtml = await res.text();
           if (!detailHtml || detailHtml.length < 200) return art;
 
-          // 1. STRICTLY extract THIS article's own meta og:image / twitter:image FIRST (zero sidebar/related bleed!)
-          const ownMetaImgs = [];
-          const ogMetaRe = /<meta[^>]+(?:property|name)=["'](?:og:image|og:image:url|og:image:secure_url|twitter:image|twitter:image:src)["'][^>]+content=["']([^"']+)["'][^>]*>/gi;
-          let om;
-          while ((om = ogMetaRe.exec(detailHtml)) !== null) {
-            try {
-              const abs = new URL(om[1].trim(), res.url || art.sourceUrl).href;
-              if (!this.isLikelyBrandOrIconImage(abs)) ownMetaImgs.push(abs);
-            } catch {}
-          }
-          const ogMetaRevRe = /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|og:image:url|twitter:image)["'][^>]*>/gi;
-          while ((om = ogMetaRevRe.exec(detailHtml)) !== null) {
-            try {
-              const abs = new URL(om[1].trim(), res.url || art.sourceUrl).href;
-              if (!this.isLikelyBrandOrIconImage(abs)) ownMetaImgs.push(abs);
-            } catch {}
-          }
-
-          // 2. Clean JSON-LD NewsArticle strictly matching THIS page (NEVER ItemList / related articles!)
+          // 1. STRICTLY extract THIS article's own meta og:image / twitter:image / NewsArticle JSON-LD image
+          const strictOwnImgs = this.extractStrictOwnMetaImages(detailHtml, res.url || art.sourceUrl);
           const ldDocs = this.extractJsonLdArticles(detailHtml, res.url || art.sourceUrl, art.publisher || '');
           const ldPrimary = ldDocs.find((d) => (d.content || '').length > 150) || ldDocs[0];
-          const detailImages = ownMetaImgs.length > 0
-            ? ownMetaImgs
+          const detailImages = strictOwnImgs.length > 0
+            ? strictOwnImgs
             : this.extractHtmlImages(detailHtml, res.url || art.sourceUrl, {
                 allowBrandFallback: false,
                 scopeToArticle: true,
-              });
-          // 3. Clean HTML article paragraphs (zero CSS/scripts/nav/cookies)
+              }).slice(0, 2);
+          // 2. Clean HTML article paragraphs (zero CSS/scripts/nav/cookies)
           const cleanHtmlBody = SafeXmlParser.extractCleanArticleBodyFromHtml(detailHtml);
           const ogDesc = detailHtml.match(/<meta\s+(?:property|name)=["'](?:og:description|description)["']\s+content=["']([^"']+)["']/i);
           const h1Match = detailHtml.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
           const bestTitle = SafeXmlParser.htmlToPlainText(h1Match?.[1] || ldPrimary?.title || art.title).trim();
 
-          // Prioritize THIS page's own og:image / NewsArticle image; NEVER merge unrelated listing photos!
-          const strictOwnImgs = [...new Set([...ownMetaImgs, ...(ldPrimary?.mediaUrls || [])])].slice(0, 4);
-          const mergedImgs = (strictOwnImgs.length > 0 ? strictOwnImgs : [...new Set(detailImages || [])]).slice(0, 4);
+          const mergedImgs = (strictOwnImgs.length > 0 ? strictOwnImgs : detailImages).slice(0, 3);
           const extractedPubDate = extractPublishedDateFromHtml(detailHtml) || ldPrimary?.publishedAt || art.publishedAt || '';
           const summary = SafeXmlParser.htmlToPlainText(ogDesc?.[1] || ldPrimary?.summary || cleanHtmlBody.split('\n\n')[0] || art.summary || bestTitle).trim();
           const bestContent =
@@ -625,10 +665,13 @@ export class RssManager {
     const html = doc.text;
     const parsedHost = new URL(finalUrl).hostname.replace(/^www\./, '');
 
-    const detailImages = this.extractHtmlImages(html, finalUrl, {
-      allowBrandFallback: false,
-      scopeToArticle: true,
-    });
+    const strictOwnImgs = this.extractStrictOwnMetaImages(html, finalUrl);
+    const detailImages = strictOwnImgs.length > 0
+      ? strictOwnImgs
+      : this.extractHtmlImages(html, finalUrl, {
+          allowBrandFallback: false,
+          scopeToArticle: true,
+        }).slice(0, 2);
     const ldDocs = this.extractJsonLdArticles(html, finalUrl, parsedHost, options);
     const ldPrimary = ldDocs.find((d) => (d.content || '').length > 150) || ldDocs[0];
     const cleanHtmlBody = SafeXmlParser.extractCleanArticleBodyFromHtml(html);
@@ -644,7 +687,7 @@ export class RssManager {
       cleanHtmlBody.length >= (ldPrimary?.content || '').length
         ? cleanHtmlBody
         : ldPrimary?.content || rawSummary;
-    const mergedImgs = [...new Set([...(ldPrimary?.mediaUrls || []), ...(detailImages || [])])].slice(0, 8);
+    const mergedImgs = (strictOwnImgs.length > 0 ? strictOwnImgs : detailImages).slice(0, 3);
 
     const rewritten = await rewriteExtractedNewsItem(
       {

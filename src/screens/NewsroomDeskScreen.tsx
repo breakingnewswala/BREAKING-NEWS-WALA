@@ -499,8 +499,16 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     return base;
   }, [filteredByTabAndCriteria, filterChannel, selectedRssChannels]);
 
-  // Tab count badges
+  // Tab count badges (PENDING_REVIEW strictly matches the 48-hour filtered list so badge count === list count!)
   const queueCounts = useMemo(() => {
+    const nowMs = Date.now();
+    const MAX_PENDING_AGE_MS = 48 * 60 * 60 * 1000;
+    const getTs = (a: Partial<ArticleDetail>) => {
+      const raw = a.createdAt || a.updatedAt || a.publishedAt || '';
+      const ts = raw ? Date.parse(String(raw)) : NaN;
+      return Number.isFinite(ts) ? ts : nowMs;
+    };
+
     const counts: Record<QueueTab, number> = {
       ALL: combinedArticles.length,
       PENDING_REVIEW: 0,
@@ -513,6 +521,12 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     };
     combinedArticles.forEach((a) => {
       const st = (a.status as string) === 'IN_REVIEW' ? 'UNDER_REVIEW' : a.status;
+      if (st === 'PENDING_REVIEW') {
+        if (nowMs - getTs(a) <= MAX_PENDING_AGE_MS) {
+          counts.PENDING_REVIEW += 1;
+        }
+        return;
+      }
       if (st in counts) {
         counts[st as QueueTab] = (counts[st as QueueTab] || 0) + 1;
       }

@@ -672,7 +672,7 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
             </div>
             <div>
               <p className="font-bold text-slate-900 flex items-center gap-1">
-                {article.authorName}
+                {article.authorName === 'राजेश पटेल' ? 'न्यूज़ रूम डैशबोर्ड' : (article.authorName || 'न्यूज़ रूम डैशबोर्ड')}
                 <CheckCircle className="w-3.5 h-3.5 text-blue-600 inline" />
               </p>
               <p className="text-[11px] text-slate-500">
@@ -885,7 +885,11 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
             }
           });
 
-          const rawParas = (article.content || '').split('\n\n').filter((p) => p.trim().length > 0);
+          const cleanDisplayBody = String(article.content || '')
+            .replace(/^(?:[A-Za-z0-9 ,.&'-]{6,70}:\s*)+/gm, '')
+            .replace(/((?:[\u0900-\u097F]+\s*)?\(\s*(?:बीएनडब्ल्यू|BNW)\s*न्यूज़\s*डेस्क\s*\)\s*[।|:\-–—]?\s*){2,}/gi, '$1')
+            .replace(/डिजिटल\s*डेस्क\s*,?\s*[\u0900-\u097F/\s,-]{1,30}[।|]/gi, '');
+          const rawParas = cleanDisplayBody.split('\n\n').filter((p) => p.trim().length > 0);
           const textParas = rawParas.filter((p) => !p.trim().startsWith('[INLINE_IMAGE:'));
           const midIdx = Math.max(1, Math.floor(textParas.length / 2) - 1);
 

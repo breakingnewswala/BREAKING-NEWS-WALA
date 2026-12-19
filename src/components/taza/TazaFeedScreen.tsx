@@ -11,11 +11,14 @@ import {
   ChevronUp,
   ChevronDown,
   Building2,
+  Download,
   Heart,
+  Loader2,
   MessageCircle,
   Plus,
 } from 'lucide-react';
 import { getLikedArticleIds, toggleLikedArticle, subscribeLikedArticles } from '../../utils/likedArticles';
+import { downloadTazaStoryCardPng } from '../../utils/tazaStoryDownloader';
 import { ArticleItem } from '../../types';
 import { isKhabaridasDomain } from '../../utils/domainConfig';
 import { formatLocationBadge } from '../../utils/locationUtils';
@@ -145,8 +148,14 @@ function buildDirectCardBody(art: ArticleItem): string {
   if (titleClean && body.toLowerCase().startsWith(titleClean)) {
     body = body.slice(titleClean.length).trim();
   }
-  // Remove leading single-word broken stubs and duplicate summary sentences
   body = stripRepeatedDatelines(body);
+  // Strictly fit inside ONE frame with ZERO scrolling (sentence-boundary cut)
+  const MAX_BRIEF_CHARS = 340;
+  if (body.length > MAX_BRIEF_CHARS) {
+    const cut = body.slice(0, MAX_BRIEF_CHARS);
+    const lastStop = Math.max(cut.lastIndexOf('।'), cut.lastIndexOf('?'), cut.lastIndexOf('.'));
+    body = lastStop > 120 ? cut.slice(0, lastStop + 1).trim() : `${cut.trim()}…`;
+  }
   return body || 'पूरी जानकारी के लिए नीचे "पूरी खबर पढ़ें" पर टैप करें।';
 }
 
@@ -177,6 +186,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [whatsAppStoryArticle, setWhatsAppStoryArticle] = useState<ArticleItem | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [likedIds, setLikedIds] = useState<string[]>(() => getLikedArticleIds());
 
   useEffect(() => {
@@ -427,7 +437,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
               return (
                 <article
                   key={art.id}
-                  className={`snap-start h-full w-full bg-white rounded-2xl border-2 ${theme.border} shadow-md overflow-hidden flex flex-col justify-between shrink-0 relative`}
+                  className={`snap-start w-full h-full lg:h-full max-w-[440px] lg:max-w-none mx-auto bg-white rounded-2xl border-2 ${theme.border} shadow-md overflow-hidden flex flex-col justify-between shrink-0 relative`}
                 >
                   {/* Multi-Color Top Editorial Accent Bar */}
                   <div className={`h-1 w-full shrink-0 ${theme.topBar}`} />
@@ -555,12 +565,12 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                     onClick={() => handleOpenArticle(art.id)}
                     className="flex-1 px-4 py-3 flex flex-col justify-start min-h-0 overflow-hidden cursor-pointer bg-white"
                   >
-                    <div className="min-h-0 flex-1 overflow-y-auto no-scrollbar space-y-2.5 pr-0.5">
-                      <h2 className="font-news-hero text-[18px] sm:text-[20px] md:text-[22px] text-slate-900 leading-[1.32]">
+                    <div className="min-h-0 flex-1 overflow-hidden space-y-2.5">
+                      <h2 className="font-news-hero text-[18px] sm:text-[20px] md:text-[22px] text-slate-900 leading-[1.32] line-clamp-3">
                         {art.title}
                       </h2>
 
-                      <p className="font-news-body text-[13.5px] sm:text-[14.5px] md:text-[15.5px] text-slate-700 leading-[1.68] whitespace-pre-line">
+                      <p className="font-news-body text-[13.5px] sm:text-[14.5px] md:text-[15.5px] text-slate-700 leading-[1.68]">
                         {directBody}
                       </p>
                     </div>
@@ -569,7 +579,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                   {/* Unified Split Dual-Tone Footer: Left RED Desk Box | Right DARK Actions */}
                   <div className={`bg-slate-950 text-white flex flex-col sm:flex-row sm:items-stretch shrink-0 ${theme.footerBorder}`}>
                     {/* Left Half: RED Desk / Reporter Badge */}
-                    <div className="bg-[#ED1727] px-3.5 py-2 sm:py-2.5 flex items-center gap-2 min-w-0 sm:max-w-[44%] shrink-0">
+                    <div className="bg-[#ED1727] px-3.5 py-2 sm:py-2.5 flex items-center gap-2 min-w-0 sm:max-w-[34%] shrink-0">
                       <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-white/20 flex items-center justify-center shrink-0">
                         {attr.isReporter ? (
                           <User className="w-3.5 h-3.5 text-white" />
@@ -585,16 +595,16 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                       </div>
                     </div>
 
-                    {/* Right Half: DARK Read Full Story + WhatsApp + Counter + Arrows */}
-                    <div className="flex-1 px-3 py-2 sm:py-2.5 bg-slate-950 flex items-center justify-between gap-1.5 min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
+                    {/* Right Half: DARK Read Full Story + WhatsApp + Download Story + Counter + Arrows */}
+                    <div className="flex-1 px-2.5 sm:px-3 py-2 sm:py-2.5 bg-slate-950 flex items-center justify-between gap-1.5 min-w-0">
+                      <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 overflow-x-auto no-scrollbar">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleOpenArticle(art.id);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold bg-white/15 hover:bg-white/25 text-white border border-white/20 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-full text-[10.5px] sm:text-xs font-extrabold bg-white/15 hover:bg-white/25 text-white border border-white/20 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                         >
                           <span>पूरी खबर पढ़ें</span>
                           <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
@@ -605,11 +615,30 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                             e.stopPropagation();
                             setWhatsAppStoryArticle(art);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xs whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-full text-[10.5px] sm:text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xs whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                           title="9:16 WhatsApp स्टेटस / स्टोरी शेयर करें"
                         >
                           <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                           <span>WhatsApp</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={downloadingId === art.id}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            setDownloadingId(art.id);
+                            await downloadTazaStoryCardPng(art, directBody);
+                            setDownloadingId(null);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-full text-[10.5px] sm:text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-2xs whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60"
+                          title="डिफ़ॉल्ट डुअल-लोगो फुटर के साथ 9:16 स्टोरी डाउनलोड करें"
+                        >
+                          {downloadingId === art.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>स्टोरी</span>
                         </button>
                       </div>
 
