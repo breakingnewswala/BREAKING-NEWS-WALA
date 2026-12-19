@@ -1918,6 +1918,7 @@ export const apiClient = {
     async deleteSource(id: string): Promise<boolean> {
       const res = await request<any>(`/rss/sources/${encodeURIComponent(id)}`, {
         method: 'DELETE',
+        timeoutMs: 30000,
       });
       return Boolean(res.success);
     },
@@ -1926,6 +1927,7 @@ export const apiClient = {
       const res = await request<any>(`/rss/sources/${encodeURIComponent(id)}/sync`, {
         method: 'POST',
         body: options ? JSON.stringify(options) : undefined,
+        timeoutMs: 65000,
       });
       if (res.success && res.data) return res.data;
       throw new Error(res.error?.message || 'फ़ीड सिंक विफल रहा।');

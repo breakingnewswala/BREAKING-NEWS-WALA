@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { ArticleDetail, DistrictItem, CategoryItem, RssSourceItem, ImportedRssItemDto } from '../../types';
 import { apiClient } from '../../services/apiClient';
+import { BrandConfirmModal } from '../common/BrandConfirmModal';
 import { StepAccordionHeader } from '../common/VerticalStepTabs';
 
 export interface RssFeedConfig {
@@ -204,6 +205,10 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
   // Real Synced RSS & URL-Converted Wire Articles (No hardcoded fake mocks)
   const [draftArticles, setDraftArticles] = useState<WireDraftArticle[]>([]);
   const [sendingId, setSendingId] = useState<string | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    message: string;
+    onConfirm: () => void;
+  } | null>(null);
   const [editingArticle, setEditingArticle] = useState<WireDraftArticle | null>(null);
 
   const loadBackendRssData = async () => {
@@ -626,14 +631,23 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
     }
   };
 
-  const handleDeleteFeed = async (id: string) => {
-    if (!window.confirm('क्या आप इस RSS फ़ीड को हटाना चाहते हैं?')) return;
-    try {
-      await apiClient.rss.deleteSource(id);
-      setFeeds((prev) => prev.filter((f) => f.id !== id));
-    } catch (err: any) {
-      setConversionStatus(`स्रोत हटाने में त्रुटि: ${err.message || 'विफल'}`);
-    }
+  const handleDeleteFeed = (id: string) => {
+    setConfirmState({
+      message: 'क्या आप वाकई इस RSS फ़ीड स्रोत को हटाना चाहते हैं?',
+      onConfirm: async () => {
+        setConfirmState(null);
+        // Instant optimistic removal so UI responds immediately (0ms lag)
+        const previousFeeds = feeds;
+        setFeeds((prev) => prev.filter((f) => f.id !== id));
+        try {
+          await apiClient.rss.deleteSource(id);
+          setConversionStatus('✓ RSS फ़ीड सफलतापूर्वक हटाई गई।');
+        } catch (err: any) {
+          setFeeds(previousFeeds);
+          setConversionStatus(`स्रोत हटाने में त्रुटि: ${err.message || 'विफल'}`);
+        }
+      },
+    });
   };
 
   const autoRoutePendingItemsToQueue = async () => {
@@ -1716,6 +1730,13 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
           </div>
         </div>
       )}
+      <BrandConfirmModal
+        isOpen={Boolean(confirmState)}
+        message={confirmState?.message || ''}
+        confirmLabel="हाँ, हटाएं"
+        onConfirm={() => confirmState?.onConfirm()}
+        onCancel={() => setConfirmState(null)}
+      />
     </div>
   );
 };

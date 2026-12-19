@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { AdminNotifyButton } from '../components/admin/AdminNotifyButton';
+import { BrandConfirmModal } from '../components/common/BrandConfirmModal';
 import {
   CheckCircle,
   XCircle,
@@ -372,6 +373,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   const [broadcastHeadline, setBroadcastHeadline] = useState('');
   const [broadcastDistrict, setBroadcastDistrict] = useState('पूरा मध्य प्रदेश');
   const [broadcastToast, setBroadcastToast] = useState<string | null>(null);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const [deskNotice, setDeskNotice] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
   const [showReporterDrawer, setShowReporterDrawer] = useState(false);
@@ -1835,19 +1837,9 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           {onDeleteArticle && (
                             <button
                               type="button"
-                              onClick={async (e) => {
+                              onClick={(e) => {
                                 e.stopPropagation();
-                                const ok = window.confirm(`क्या आप वाकई "${(art.title || '').slice(0, 60)}" को समीक्षा कतार से हटाना चाहते हैं?`);
-                                if (!ok) return;
-                                try {
-                                  await onDeleteArticle(art.id);
-                                  if (selectedArticleId === art.id) {
-                                    const next = filteredArticles.find((x) => x.id !== art.id);
-                                    setSelectedArticleId(next?.id || '');
-                                  }
-                                } catch (err: any) {
-                                  setDeskNotice({ type: 'error', text: err?.message || 'खबर हटाने में समस्या आई।' });
-                                }
+                                setConfirmDeleteTarget({ id: art.id, title: (art.title || '').slice(0, 65) });
                               }}
                               title="इस खबर को कतार सूची से हटाएं"
                               aria-label="खबर हटाएं"
@@ -3944,6 +3936,28 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
         </div>
       )}
 
+      <BrandConfirmModal
+        isOpen={Boolean(confirmDeleteTarget)}
+        title="खबर हटाने की पुष्टि करें"
+        message={`क्या आप वाकई "${confirmDeleteTarget?.title || ''}" को समीक्षा कतार से हटाना चाहते हैं?`}
+        confirmLabel="हाँ, हटाएं"
+        onCancel={() => setConfirmDeleteTarget(null)}
+        onConfirm={async () => {
+          const target = confirmDeleteTarget;
+          setConfirmDeleteTarget(null);
+          if (!target || !onDeleteArticle) return;
+          try {
+            await onDeleteArticle(target.id);
+            if (selectedArticleId === target.id) {
+              const next = filteredArticles.find((x) => x.id !== target.id);
+              setSelectedArticleId(next?.id || '');
+            }
+            setDeskNotice({ type: 'success', text: '✓ खबर सफलतापूर्वक हटाई गई।' });
+          } catch (err: any) {
+            setDeskNotice({ type: 'error', text: err?.message || 'खबर हटाने में समस्या आई।' });
+          }
+        }}
+      />
     </div>
   );
 };

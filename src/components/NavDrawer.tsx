@@ -127,23 +127,34 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
 
       {/* Sliding Drawer Panel */}
       <div className="fixed inset-y-0 left-0 max-w-sm w-full bg-white shadow-2xl flex flex-col z-10 animate-in slide-in-from-left duration-250">
-        {/* Drawer Header */}
-        <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
-          <div className="flex items-center gap-2">
-            <img
-              src="/brand/logo.png"
-              alt="BREAKING NEWS WALA"
-              className="h-7 w-auto object-contain"
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
-            />
-            <div>
-              <span className="text-sm font-black text-red-500 font-serif block leading-tight">
-                BREAKING NEWS WALA
+        {/* Drawer Header: Dual Brand Logos (BREAKING NEWS WALA + खबरीदास की कलम) */}
+        <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-1.5 bg-white/95 rounded-lg px-2 py-1 shrink-0">
+              <img
+                src="/brand/bnw-logo-transparent.png"
+                alt="BREAKING NEWS WALA"
+                className="h-6 w-auto object-contain"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+              <span className="h-5 w-px bg-slate-300 shrink-0" aria-hidden="true" />
+              <img
+                src="/brand/khabridas-logo.png"
+                alt="खबरीदास की कलम"
+                className="h-7 w-auto object-contain"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            </div>
+            <div className="min-w-0">
+              <span className="text-[11px] font-black text-amber-300 block leading-tight truncate">
+                ब्रेकिंग न्यूज़ वाला • खबरीदास
               </span>
-              <span className="text-[10px] text-slate-300 font-bold">
-                मध्य प्रदेश डिजिटल नेटवर्क • 55 जिले
+              <span className="text-[10px] text-slate-300 font-semibold block truncate">
+                देश-दुनिया व राष्ट्रीय न्यूज़ नेटवर्क
               </span>
             </div>
           </div>
@@ -250,38 +261,10 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
           )}
         </div>
 
-        {/* User-Friendly Drawer Section Tabs */}
-        <div className="grid grid-cols-3 bg-slate-100 border-b border-slate-200 text-xs font-bold">
-          <button
-            onClick={() => setDrawerTab('menu')}
-            className={`py-2.5 border-b-2 transition-colors ${
-              drawerTab === 'menu'
-                ? 'border-[#ED1727] bg-white text-[#ED1727]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            मुख्य मेन्यू
-          </button>
-          <button
-            onClick={() => setDrawerTab('categories')}
-            className={`py-2.5 border-b-2 transition-colors ${
-              drawerTab === 'categories'
-                ? 'border-[#ED1727] bg-white text-[#ED1727]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            श्रेणियां ({categories.length})
-          </button>
-          <button
-            onClick={() => setDrawerTab('districts')}
-            className={`py-2.5 border-b-2 transition-colors ${
-              drawerTab === 'districts'
-                ? 'border-[#ED1727] bg-white text-[#ED1727]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            जिले ({districts.length})
-          </button>
+        {/* Unified Single Menu Header (No extra Districts or Categories sub-tabs) */}
+        <div className="px-4 py-2 bg-slate-100 border-b border-slate-200 text-xs font-black text-[#ED1727] flex items-center justify-between">
+          <span>मुख्य मेन्यू</span>
+          <span className="text-[10px] font-bold text-slate-500">देश-दुनिया व राष्ट्रीय कवरेज</span>
         </div>
 
         {/* Scrollable Drawer Tab Content */}
@@ -553,18 +536,27 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
                   </span>
                 </button>
 
-                <button
-                  onClick={() => setDrawerTab('districts')}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg font-bold text-slate-700 hover:bg-slate-50 transition-colors"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <MapPin className="w-4 h-4 text-red-500" />
-                    ज़िला चुनें (55 जिले)
+                {/* Inline News Categories directly inside Main Menu */}
+                <div className="pt-2 mt-2 border-t border-slate-200/80 space-y-2 px-1">
+                  <span className="px-2 text-[10px] font-black uppercase text-slate-500 tracking-wider block">
+                    समाचार श्रेणियां ({categories.length})
                   </span>
-                  <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded font-bold">
-                    एमपी विशेष
-                  </span>
-                </button>
+                  <div className="flex flex-wrap gap-1.5 px-2 pb-1">
+                    {categories.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          if (onSelectCategory) onSelectCategory(cat.id);
+                          navigateTo('home');
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-[#ED1727] hover:text-white text-slate-700 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        {cat.nameHi}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
                 <button
                   onClick={() => navigateTo('profile')}
