@@ -1814,15 +1814,41 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                         {art.title}
                       </h4>
 
-                      <div className="text-[11px] text-slate-500 mt-2 flex items-center justify-between pt-1.5 border-t border-slate-100">
-                        <span className="truncate max-w-[180px]">
+                      <div className="text-[11px] text-slate-500 mt-2 flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+                        <span className="truncate flex-1 min-w-0">
                           स्रोत/डेस्क: <strong className="text-slate-700">{resolveDisplayAuthor(art)}</strong>
                         </span>
-                        {art.assignedEditorName && (
-                          <span className="text-indigo-700 font-semibold truncate max-w-[120px]">
-                            डेस्क: {art.assignedEditorName}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {art.assignedEditorName && (
+                            <span className="text-indigo-700 font-semibold truncate max-w-[90px]">
+                              डेस्क: {art.assignedEditorName}
+                            </span>
+                          )}
+                          {onDeleteArticle && (
+                            <button
+                              type="button"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                const ok = window.confirm(`क्या आप वाकई "${(art.title || '').slice(0, 60)}" को समीक्षा कतार से हटाना चाहते हैं?`);
+                                if (!ok) return;
+                                try {
+                                  await onDeleteArticle(art.id);
+                                  if (selectedArticleId === art.id) {
+                                    const next = filteredArticles.find((x) => x.id !== art.id);
+                                    setSelectedArticleId(next?.id || '');
+                                  }
+                                } catch (err: any) {
+                                  setDeskNotice({ type: 'error', text: err?.message || 'खबर हटाने में समस्या आई।' });
+                                }
+                              }}
+                              title="इस खबर को कतार सूची से हटाएं"
+                              aria-label="खबर हटाएं"
+                              className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );

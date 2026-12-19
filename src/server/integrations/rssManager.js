@@ -417,28 +417,22 @@ export class RssManager {
         ).replace(/\s+/g, ' ').trim();
         if (!rawHeadline || rawHeadline.length < 18 || rawHeadline.split(/\s+/).length < 3) continue;
 
-        // Inspect nearby container window for story image & summary snippet
-        const startIdx = Math.max(0, ancMatch.index - 900);
-        const endIdx = Math.min((html || '').length, ancMatch.index + ancMatch[0].length + 700);
-        const snippetWindow = (html || '').slice(startIdx, endIdx);
+        // Strictly scope images to THIS anchor element itself (never grab neighboring cards' photos!)
         const cardImgs = this.extractHtmlImages(anchorInner, baseUrl, { allowBrandFallback: false });
-        const nearImgs = cardImgs.length > 0
-          ? cardImgs
-          : this.extractHtmlImages(snippetWindow, baseUrl, { allowBrandFallback: false });
-        const nearPMatch = snippetWindow.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
-        const summaryText = SafeXmlParser.htmlToPlainText(nearPMatch?.[1] || rawHeadline).trim();
+        const innerPMatch = anchorInner.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+        const summaryText = SafeXmlParser.htmlToPlainText(innerPMatch?.[1] || rawHeadline).trim();
 
         addArticleCandidate({
           title: rawHeadline,
           subheadline: summaryText.slice(0, 160),
           summary: summaryText.slice(0, 240),
           content: summaryText,
-          imageUrl: nearImgs[0] || '',
-          mediaUrls: nearImgs.slice(0, 4),
+          imageUrl: cardImgs[0] || '',
+          mediaUrls: cardImgs.slice(0, 4),
           sourceUrl: itemUrl,
           publisher,
-          district: sanitizePlaceLabel(defaults.district) || 'भोपाल',
-          category: defaults.category || 'मध्य प्रदेश',
+          district: sanitizePlaceLabel(defaults.district) || '',
+          category: defaults.category || 'टॉप न्यूज़',
         });
       }
     }
@@ -503,7 +497,7 @@ export class RssManager {
     const enriched = await Promise.all(
       targets.map(async (art) => {
         if (!art?.sourceUrl || !art.sourceUrl.startsWith('http')) return art;
-        const needsDetail = (art.content || '').length < 260 || !art.imageUrl;
+        const needsDetail = true; // Always fetch own article page for accurate og:image, date & body (zero bleed!)
         if (!needsDetail) {
           return options.skipRewrite
             ? art
@@ -527,21 +521,42 @@ export class RssManager {
           const detailHtml = await res.text();
           if (!detailHtml || detailHtml.length < 200) return art;
 
-          // 1. Article-scoped images ONLY (never navbar logos, ads, or sidebar thumbnails)
-          const detailImages = this.extractHtmlImages(detailHtml, res.url || art.sourceUrl, {
-            allowBrandFallback: false,
-            scopeToArticle: true,
-          });
-          // 2. Clean JSON-LD articleBody if available
+          // 1. STRICTLY extract THIS article's own meta og:image / twitter:image FIRST (zero sidebar/related bleed!)
+          const ownMetaImgs = [];
+          const ogMetaRe = /<meta[^>]+(?:property|name)=["'](?:og:image|og:image:url|og:image:secure_url|twitter:image|twitter:image:src)["'][^>]+content=["']([^"']+)["'][^>]*>/gi;
+          let om;
+          while ((om = ogMetaRe.exec(detailHtml)) !== null) {
+            try {
+              const abs = new URL(om[1].trim(), res.url || art.sourceUrl).href;
+              if (!this.isLikelyBrandOrIconImage(abs)) ownMetaImgs.push(abs);
+            } catch {}
+          }
+          const ogMetaRevRe = /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|og:image:url|twitter:image)["'][^>]*>/gi;
+          while ((om = ogMetaRevRe.exec(detailHtml)) !== null) {
+            try {
+              const abs = new URL(om[1].trim(), res.url || art.sourceUrl).href;
+              if (!this.isLikelyBrandOrIconImage(abs)) ownMetaImgs.push(abs);
+            } catch {}
+          }
+
+          // 2. Clean JSON-LD NewsArticle strictly matching THIS page (NEVER ItemList / related articles!)
           const ldDocs = this.extractJsonLdArticles(detailHtml, res.url || art.sourceUrl, art.publisher || '');
           const ldPrimary = ldDocs.find((d) => (d.content || '').length > 150) || ldDocs[0];
+          const detailImages = ownMetaImgs.length > 0
+            ? ownMetaImgs
+            : this.extractHtmlImages(detailHtml, res.url || art.sourceUrl, {
+                allowBrandFallback: false,
+                scopeToArticle: true,
+              });
           // 3. Clean HTML article paragraphs (zero CSS/scripts/nav/cookies)
           const cleanHtmlBody = SafeXmlParser.extractCleanArticleBodyFromHtml(detailHtml);
           const ogDesc = detailHtml.match(/<meta\s+(?:property|name)=["'](?:og:description|description)["']\s+content=["']([^"']+)["']/i);
           const h1Match = detailHtml.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
           const bestTitle = SafeXmlParser.htmlToPlainText(h1Match?.[1] || ldPrimary?.title || art.title).trim();
 
-          const mergedImgs = [...new Set([...(ldPrimary?.mediaUrls || []), ...(detailImages || []), ...(art.mediaUrls || [])])].slice(0, 6);
+          // Prioritize THIS page's own og:image / NewsArticle image; NEVER merge unrelated listing photos!
+          const strictOwnImgs = [...new Set([...ownMetaImgs, ...(ldPrimary?.mediaUrls || [])])].slice(0, 4);
+          const mergedImgs = (strictOwnImgs.length > 0 ? strictOwnImgs : [...new Set(detailImages || [])]).slice(0, 4);
           const extractedPubDate = extractPublishedDateFromHtml(detailHtml) || ldPrimary?.publishedAt || art.publishedAt || '';
           const summary = SafeXmlParser.htmlToPlainText(ogDesc?.[1] || ldPrimary?.summary || cleanHtmlBody.split('\n\n')[0] || art.summary || bestTitle).trim();
           const bestContent =
@@ -556,7 +571,7 @@ export class RssManager {
             summary: stripRepeatedDeskDatelines(summary).slice(0, 240),
             content: stripRepeatedDeskDatelines(bestContent || art.content || summary),
             publishedAt: extractedPubDate || art.publishedAt || '',
-            imageUrl: mergedImgs[0] || art.imageUrl || '',
+            imageUrl: mergedImgs[0] || '',
             mediaUrls: mergedImgs,
           };
           return options.skipRewrite
@@ -1064,7 +1079,17 @@ export class RssManager {
                 if (pagePubDate) {
                   resolvedPublishedAt = pagePubDate;
                 }
-                enrichedMedia = [...new Set([...(ldPrimary?.mediaUrls || []), ...detailImgs, ...enrichedMedia])].slice(0, 6);
+                const ownMetaImgs = [];
+                const ogRe = /<meta[^>]+(?:property|name)=["'](?:og:image|og:image:url|og:image:secure_url|twitter:image|twitter:image:src)["'][^>]+content=["']([^"']+)["'][^>]*>/gi;
+                let om;
+                while ((om = ogRe.exec(detailHtml)) !== null) {
+                  try {
+                    const abs = new URL(om[1].trim(), detailRes.url || rawItem.link).href;
+                    if (!RssManager.isLikelyBrandOrIconImage(abs)) ownMetaImgs.push(abs);
+                  } catch {}
+                }
+                const strictOwn = [...new Set([...ownMetaImgs, ...(ldPrimary?.mediaUrls || [])])];
+                enrichedMedia = (strictOwn.length > 0 ? strictOwn : [...new Set([...detailImgs, ...enrichedMedia])]).slice(0, 4);
               }
             }
           }

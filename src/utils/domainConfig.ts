@@ -29,7 +29,9 @@ export function isKhabaridasDomain(): boolean {
     host === 'khabaridas.com' ||
     host.endsWith('.khabaridas.com') ||
     host === 'khabridas.com' ||
-    host.endsWith('.khabridas.com')
+    host.endsWith('.khabridas.com') ||
+    host === 'khabareedas.com' ||
+    host.endsWith('.khabareedas.com')
   );
 }
 

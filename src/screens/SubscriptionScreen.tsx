@@ -72,13 +72,13 @@ const PRESET_PLANS: DonationPlan[] = [
     amount: 101,
     title: 'लोकतंत्र समर्थक',
     badge: 'लोकप्रिय शुरुआत',
-    subtitle: 'दैनिक स्वतंत्र समाचार व स्थानीय रिपोर्टिंग को संबल',
+    subtitle: 'निष्पक्ष व स्वतंत्र पत्रकारिता को आपका पहला संबल',
     accent: 'text-amber-300',
     border: 'border-amber-400/50 hover:border-amber-300',
     button: 'bg-amber-400 hover:bg-amber-300 text-slate-950',
     features: [
       'स्वतंत्र, निष्पक्ष व विज्ञापन-दबाव मुक्त पत्रकारिता में योगदान',
-      'मध्य प्रदेश के 55 जिलों की ज़मीनी खबरों का समर्थन',
+      'देशव्यापी ताज़ा खबरों व ग्राउंड रिपोर्टिंग का समर्थन',
       'डिजिटल ई-पेपर व ताज़ा अपडेट का निरंतर सहयोग',
       'व्हाट्सएप न्यूज़ अलर्ट सेवा का प्रोत्साहन',
     ],
@@ -88,14 +88,14 @@ const PRESET_PLANS: DonationPlan[] = [
     amount: 501,
     title: 'जागरूक पाठक सहयोगी',
     badge: 'सर्वश्रेष्ठ विकल्प',
-    subtitle: 'जमीनी रिपोर्टरों व 10-बिंदु तथ्य-जांच अभियान हेतु संबल',
+    subtitle: 'मैदानी पत्रकारों व खोजी खबरों हेतु सशक्त संबल',
     accent: 'text-sky-300',
     border: 'border-sky-400/70 hover:border-sky-300 ring-2 ring-sky-400/20',
     button: 'bg-[#344FD6] hover:bg-blue-600 text-white',
     features: [
       'लोकतंत्र समर्थक की सभी भूमिकाएं शामिल',
-      'ज़िला व ग्रामीण संवाददाताओं की फ़ील्ड रिपोर्टिंग में सीधी मदद',
-      'भ्रामक सूचनाओं के खिलाफ 10-बिंदु तथ्य-जांच का विस्तार',
+      'देशभर के फील्ड संवाददाताओं की ग्राउंड रिपोर्टिंग में सीधी मदद',
+      'खोजी एवं जनहित पत्रकारिता अभियानों का विस्तार',
       'खबरीदास की कलम (साप्ताहिक समाचार) को विशेष संबल',
     ],
   },
@@ -104,14 +104,14 @@ const PRESET_PLANS: DonationPlan[] = [
     amount: 1001,
     title: 'स्वतंत्र पत्रकारिता प्रहरी',
     badge: 'सर्वोच्च सम्मान',
-    subtitle: 'खोजी पत्रकारिता, वीडियो कवरेज व जनहित अभियानों की शक्ति',
+    subtitle: 'गहन खोजी रिपोर्ट, वीडियो कवरेज व जनहित अभियान की शक्ति',
     accent: 'text-rose-300',
     border: 'border-rose-400/60 hover:border-rose-300',
-    button: 'bg-[#ED1727] hover:bg-red-600 text-white',
+    button: 'bg-[#ED1727] hover:bg-red-700 text-white',
     features: [
       'जागरूक पाठक सहयोगी की सभी भूमिकाएं शामिल',
-      'गहन खोजी व जनहित पत्रकारिता श्रृंखलाओं को सीधा संबल',
-      'ई-पेपर व डिजिटल स्टूडियो की तकनीकी आत्मनिर्भरता में योगदान',
+      'विशेष खोजी व वीडियो ग्राउंड रिपोर्ट श्रृंखलाओं को सीधा संबल',
+      'ब्रेकिंग न्यूज़ वाला व खबरीदास की कलम की तकनीकी आत्मनिर्भरता में योगदान',
       'संपादकीय टीम की ओर से आभार व डिजिटल सहयोग प्रशस्ति संदेश',
     ],
   },
@@ -312,27 +312,45 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
           </div>
         )}
 
-        <div className="inline-flex items-center gap-2 bg-red-600/20 border border-red-400/40 text-red-200 px-3.5 py-1 rounded-full text-xs font-bold">
-          <Heart className="w-3.5 h-3.5 text-[#ED1727] fill-[#ED1727]" />
-          <span>स्वतंत्र पत्रकारिता सहयोग अभियान</span>
+        {/* Dual Brand Highlight Logos (BREAKING NEWS WALA & खबरीदास की कलम) */}
+        <div className="inline-flex items-center justify-center gap-4 sm:gap-6 bg-white/95 backdrop-blur-xs px-5 py-2.5 rounded-2xl shadow-xl border border-amber-300/60 mx-auto">
+          <img
+            src="/brand/bnw-logo-transparent.png"
+            alt="ब्रेकिंग न्यूज़ वाला"
+            className="h-10 sm:h-12 w-auto object-contain"
+          />
+          <span className="h-8 w-px bg-slate-300 shrink-0" aria-hidden="true" />
+          <img
+            src="/brand/khabridas-logo.png"
+            alt="खबरीदास की कलम (साप्ताहिक समाचार)"
+            className="h-11 sm:h-14 w-auto object-contain"
+          />
         </div>
 
-        <h1 className="font-news-hero text-2xl sm:text-4xl lg:text-5xl text-white leading-tight max-w-4xl mx-auto">
-          स्वतंत्र पत्रकारिता को जीवित रखने के लिए{' '}
-          <span className="text-[#FDE900]">हमारा साथ दें</span>
+        <div className="block">
+          <span className="inline-flex items-center gap-2 bg-red-600/20 border border-red-400/40 text-red-200 px-3.5 py-1 rounded-full text-xs font-bold">
+            <Heart className="w-3.5 h-3.5 text-[#ED1727] fill-[#ED1727]" />
+            <span>स्वतंत्र पत्रकारिता सहयोग अभियान</span>
+          </span>
+        </div>
+
+        {/* Evenly Balanced Headline */}
+        <h1 className="font-news-hero text-2xl sm:text-4xl lg:text-[42px] text-white leading-[1.28] max-w-3xl mx-auto">
+          स्वतंत्र पत्रकारिता को जीवित रखने के लिए
+          <span className="block text-[#FDE900] mt-1">आज हमारा साथ दें</span>
         </h1>
 
         <p className="text-sm sm:text-base text-slate-300 max-w-3xl mx-auto leading-relaxed">
-          <strong className="text-white">आपकी मदद के बिना स्वतंत्र पत्रकारिता नहीं हो सकती।</strong>{' '}
-          हम किसी कॉरपोरेट या विज्ञापन दबाव के बजाय अपने पाठकों की ताक़त पर भरोसा करते हैं।
-          आपका हर छोटा-बड़ा सहयोग हमें मध्य प्रदेश और देश की सच्ची, निष्पक्ष व ज़मीनी खबरें
+          <strong className="text-white">आपकी मदद के बिना स्वतंत्र पत्रकारिता संभव नहीं है।</strong>{' '}
+          हम किसी कॉरपोरेट या विज्ञापन दबाव के बजाय अपने पाठकों के भरोसे पर चलते हैं।
+          आपका प्रत्येक सहयोग हमें पूरे देश की सच्ची, निष्पक्ष और निर्भीक खबरें
           आप तक पहुँचाने का साहस देता है।
         </p>
 
-        <div className="flex flex-wrap items-center justify-center gap-4 pt-2 text-xs text-slate-300">
+        <div className="flex flex-wrap items-center justify-center gap-4 pt-2 text-xs text-slate-200 font-semibold">
           <span className="flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            10-बिंदु तथ्य-जांच पत्रकारिता
+            निष्पक्ष, निर्भीक पत्रकारिता
           </span>
           <span className="flex items-center gap-1.5">
             <Newspaper className="w-4 h-4 text-amber-300" />
@@ -340,7 +358,7 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
           </span>
           <span className="flex items-center gap-1.5">
             <Users className="w-4 h-4 text-sky-300" />
-            55 जिलों की ज़मीनी आवाज़
+            देशव्यापी स्वतंत्र कवरेज
           </span>
         </div>
       </section>
@@ -544,16 +562,14 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
               <span>
                 {isProcessingPayment
                   ? 'भुगतान पेज खुल रहा है...'
-                  : donationConfig.cashfreeConfigured
-                  ? `Cashfree से ₹${effectiveAmount.toLocaleString('hi-IN')} का भुगतान करें`
-                  : 'Cashfree से ऑनलाइन भुगतान करें'}
+                  : `₹${effectiveAmount > 0 ? effectiveAmount.toLocaleString('hi-IN') : '0'} का भुगतान करें`}
               </span>
             </button>
           </div>
           <p className="text-[11px] text-slate-400 text-center">
             {donationConfig.cashfreeConfigured
-              ? 'सुरक्षित Cashfree पेमेंट गेटवे सक्रिय है (UPI, डेबिट/क्रेडिट कार्ड, नेटबैंकिंग उपलब्ध)।'
-              : 'सुरक्षित Cashfree पेमेंट गेटवे सर्वर सीक्रेट कुंजियाँ सक्रिय होते ही तुरंत ऑनलाइन भुगतान के लिए चालू हो जाएगा।'}
+              ? 'सुरक्षित ऑनलाइन भुगतान सक्रिय है (UPI, डेबिट/क्रेडिट कार्ड, नेटबैंकिंग उपलब्ध)।'
+              : 'सुरक्षित ऑनलाइन भुगतान सेवा शीघ्र ही यहाँ सक्रिय हो जाएगी।'}
           </p>
         </div>
       </section>
@@ -637,6 +653,25 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
               )}
             </div>
           </div>
+        </div>
+      </section>
+      {/* Our Work & Special Exclusive Stories Showcase (Future Ready) */}
+      <section className="max-w-4xl mx-auto px-4 pb-10">
+        <div className="rounded-2xl bg-slate-900/90 border border-slate-700/80 p-5 sm:p-6 space-y-3 text-center sm:text-left">
+          <div className="inline-flex items-center gap-1.5 bg-red-600/20 border border-red-400/40 text-red-200 px-3 py-1 rounded-full text-[11px] font-bold">
+            <Sparkles className="w-3.5 h-3.5 text-[#FDE900]" />
+            <span>हमारी कार्यशैली एवं विशेष खोजी रिपोर्ट्स</span>
+          </div>
+          <h2 className="text-lg sm:text-xl font-black text-white">
+            हर सच के पीछे होती है मेहनत, समय और निष्पक्ष पड़ताल
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <strong className="text-white">ब्रेकिंग न्यूज़ वाला</strong> एवं{' '}
+            <strong className="text-amber-300">खबरीदास की कलम</strong> की टीमें बिना किसी डर या पक्षपात के
+            आप तक ज़मीनी हक़ीक़त पहुँचाने के लिए निरंतर काम करती हैं। शीघ्र ही यहाँ हमारी
+            प्रमुख <strong className="text-white">एक्सक्लूसिव एवं विशेष खोजी रिपोर्ट्स</strong> की श्रृंखला भी प्रदर्शित की जाएगी,
+            ताकि हमारे हर समर्थक को यह स्पष्ट दिखे कि उनका सहयोग समाज में किस तरह बदलाव ला रहा है।
+          </p>
         </div>
       </section>
     </div>
