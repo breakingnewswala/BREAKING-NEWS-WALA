@@ -110,16 +110,24 @@ export const DISTRICTS: DistrictItem[] = [
 
 export const CATEGORIES: CategoryItem[] = [
   { id: 'cat-top', slug: 'top-news', nameEn: 'Top News', nameHi: 'टॉप न्यूज़', sortOrder: 1 },
-  { id: 'cat-mp', slug: 'madhya-pradesh', nameEn: 'Madhya Pradesh', nameHi: 'मध्य प्रदेश', sortOrder: 2 },
-  { id: 'cat-politics', slug: 'politics', nameEn: 'Politics', nameHi: 'राजनीति', sortOrder: 3 },
+  { id: 'cat-politics', slug: 'politics', nameEn: 'Politics', nameHi: 'राजनीति', sortOrder: 2 },
+  { id: 'cat-governance', slug: 'governance', nameEn: 'Governance & Admin', nameHi: 'शासन-प्रशासन', sortOrder: 3 },
   { id: 'cat-crime', slug: 'crime', nameEn: 'Crime & Law', nameHi: 'क्राइम एवं कानून', sortOrder: 4 },
-  { id: 'cat-agri', slug: 'agriculture', nameEn: 'Agriculture & Mandi', nameHi: 'कृषि एवं मंडी भाव', sortOrder: 5 },
-  { id: 'cat-weather', slug: 'weather', nameEn: 'Weather', nameHi: 'मौसम एवं पर्यावरण', sortOrder: 6 },
-  { id: 'cat-business', slug: 'business', nameEn: 'Business & Jobs', nameHi: 'व्यापार एवं रोजगार', sortOrder: 7 },
-  { id: 'cat-viral', slug: 'viral', nameEn: 'Viral & Social', nameHi: 'वायरल खबरें', sortOrder: 8 },
-  { id: 'cat-nat', slug: 'national', nameEn: 'National', nameHi: 'देश', sortOrder: 9 },
-  { id: 'cat-world', slug: 'international', nameEn: 'International', nameHi: 'विदेश', sortOrder: 10 },
-  { id: 'cat-sports', slug: 'sports', nameEn: 'Sports', nameHi: 'खेल', sortOrder: 11 }
+  { id: 'cat-education', slug: 'education-jobs', nameEn: 'Education & Jobs', nameHi: 'शिक्षा एवं रोजगार', sortOrder: 5 },
+  { id: 'cat-health', slug: 'health', nameEn: 'Health', nameHi: 'स्वास्थ्य', sortOrder: 6 },
+  { id: 'cat-agri', slug: 'agriculture', nameEn: 'Agriculture & Mandi', nameHi: 'कृषि एवं मंडी भाव', sortOrder: 7 },
+  { id: 'cat-business', slug: 'business', nameEn: 'Business & Economy', nameHi: 'व्यापार एवं अर्थव्यवस्था', sortOrder: 8 },
+  { id: 'cat-dev', slug: 'development', nameEn: 'Development & Infra', nameHi: 'विकास व इंफ्रा', sortOrder: 9 },
+  { id: 'cat-weather', slug: 'weather', nameEn: 'Weather & Environment', nameHi: 'मौसम एवं पर्यावरण', sortOrder: 10 },
+  { id: 'cat-dharma', slug: 'religion-culture', nameEn: 'Religion & Culture', nameHi: 'धर्म एवं संस्कृति', sortOrder: 11 },
+  { id: 'cat-ent', slug: 'entertainment', nameEn: 'Entertainment', nameHi: 'मनोरंजन व सिनेमा', sortOrder: 12 },
+  { id: 'cat-sports', slug: 'sports', nameEn: 'Sports', nameHi: 'खेल जगत', sortOrder: 13 },
+  { id: 'cat-tech', slug: 'tech-auto', nameEn: 'Tech & Auto', nameHi: 'तकनीक व ऑटो', sortOrder: 14 },
+  { id: 'cat-viral', slug: 'viral', nameEn: 'Viral & Social', nameHi: 'वायरल खबरें', sortOrder: 15 },
+  { id: 'cat-public', slug: 'public-issues', nameEn: 'Public Issues', nameHi: 'जनसमस्या', sortOrder: 16 },
+  { id: 'cat-editorial', slug: 'editorial', nameEn: 'Editorial & Opinion', nameHi: 'संपादकीय व विचार', sortOrder: 17 },
+  { id: 'cat-nat', slug: 'national', nameEn: 'National', nameHi: 'देश', sortOrder: 18 },
+  { id: 'cat-world', slug: 'international', nameEn: 'International', nameHi: 'विदेश', sortOrder: 19 },
 ];
 
 const BASE_INITIAL_ARTICLES: ArticleDetail[] = [

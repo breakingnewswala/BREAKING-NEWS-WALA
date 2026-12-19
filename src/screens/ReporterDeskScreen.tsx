@@ -553,6 +553,11 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [aiDraftResult, setAiDraftResult] = useState<ReporterAiDraft | null>(null);
 
+  // Heavy video delivery state (Google Drive / Telegram / WhatsApp)
+  const [heavyVideoUrl, setHeavyVideoUrl] = useState('');
+  const [heavyVideoMethod, setHeavyVideoMethod] = useState<'NONE' | 'GOOGLE_DRIVE' | 'TELEGRAM' | 'WHATSAPP'>('NONE');
+  const [heavyVideoNotice, setHeavyVideoNotice] = useState<string | null>(null);
+
   // Live Media / Video upload state
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
   const [mediaUploadStatus, setMediaUploadStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -884,9 +889,30 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
       return;
     }
 
+    const cleanHeavyUrl = heavyVideoUrl.trim();
+    const galleryImages = uploadedMediaList
+      .filter((m) => m.type === 'image' && m.url && m.url !== imageUrl)
+      .map((m, idx) => ({
+        id: m.id || `rep-gal-${Date.now()}-${idx}`,
+        url: m.url,
+        caption: m.caption || undefined,
+        credit: imageAttribution || activeReporter.name,
+        placement: (idx === 0 ? 'MID_BODY' : 'END_GALLERY') as any,
+      }));
+    const videoDeliveryNote =
+      cleanHeavyUrl || heavyVideoMethod === 'TELEGRAM' || heavyVideoMethod === 'WHATSAPP'
+        ? `\n\n---\n📹 भारी वीडियो माध्यम: ${
+            cleanHeavyUrl
+              ? `Google Drive / क्लाउड लिंक — ${cleanHeavyUrl}`
+              : heavyVideoMethod === 'TELEGRAM'
+              ? 'Telegram न्यूज़रूम डेस्क पर भेजा गया'
+              : 'WhatsApp न्यूज़रूम डेस्क पर भेजा गया'
+          }`
+        : '';
+
     const draftReq: CreateDraftRequest = {
       title: headline,
-      content: bodyContent,
+      content: `${bodyContent}${videoDeliveryNote}`,
       summary: bodyContent.slice(0, 160),
       categoryId: selectedCategoryId,
       districtId: selectedDistrictId,
@@ -896,13 +922,18 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
         `जिला ${districts.find((d) => d.id === selectedDistrictId)?.nameHi || ''} से फील्ड कवरेज`,
       imageAttribution: imageAttribution || activeReporter.name,
       isBreaking: isBreaking,
-    };
+      ...(galleryImages.length > 0 ? { galleryImages } : {}),
+    } as CreateDraftRequest;
 
     onSubmitDraft(draftReq, activeReporter);
     setSubmittedSuccess(true);
     setHeadline('');
     setBodyContent('');
     setRawNotes('');
+    setUploadedMediaList([]);
+    setHeavyVideoUrl('');
+    setHeavyVideoMethod('NONE');
+    setHeavyVideoNotice(null);
     setTimeout(() => {
       setSubmittedSuccess(false);
       setActiveTab('my_stories');
@@ -1362,7 +1393,7 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
                     <input
                       type="file"
                       multiple
-                      accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
+                      accept="image/*,video/mp4,video/webm,video/quicktime"
                       onChange={handleMediaFileUpload}
                       disabled={isUploadingMedia}
                       className="hidden"
@@ -1474,6 +1505,101 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
                   />
                 </div>
               </div>
+            </div>
+
+            {/* Heavy Video Delivery Options (Google Drive / Telegram / WhatsApp) */}
+            <div className="p-3.5 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-extrabold text-indigo-950 flex items-center gap-1.5">
+                  <ExternalLink className="w-4 h-4 text-indigo-600" />
+                  भारी वीडियो फ़ाइल भेजें (Google Drive / Telegram / WhatsApp)
+                </span>
+                <span className="text-[10px] font-bold bg-white text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-full">
+                  बड़ी फ़ाइल सुरक्षित विकल्प
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                बड़ी वीडियो फ़ाइल सीधे मोबाइल ब्राउज़र से अपलोड करने पर समय लग सकता है। बेहतर गुणवत्ता के लिए{' '}
+                <strong>Google Drive लिंक</strong> पेस्ट करें या नीचे दिए गए बटन से सीधे{' '}
+                <strong>Telegram</strong> अथवा <strong>WhatsApp</strong> न्यूज़रूम डेस्क पर भेजें।
+              </p>
+
+              {/* Google Drive / Cloud Link Input */}
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="url"
+                  value={heavyVideoUrl}
+                  onChange={(e) => {
+                    setHeavyVideoUrl(e.target.value);
+                    if (e.target.value.trim()) setHeavyVideoMethod('GOOGLE_DRIVE');
+                  }}
+                  placeholder="Google Drive / Cloud वीडियो लिंक पेस्ट करें (https://drive.google.com/...)"
+                  className="flex-1 text-xs px-3 py-2 border border-indigo-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                {heavyVideoUrl.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeavyVideoUrl('');
+                      if (heavyVideoMethod === 'GOOGLE_DRIVE') setHeavyVideoMethod('NONE');
+                    }}
+                    className="px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:text-red-600 bg-white border border-slate-300 rounded-lg cursor-pointer shrink-0"
+                  >
+                    हटाएं
+                  </button>
+                )}
+              </div>
+
+              {/* 1-Tap Mobile Share Buttons for Telegram & WhatsApp Desk */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const distName = districts.find((d) => d.id === selectedDistrictId)?.nameHi || 'मध्य प्रदेश';
+                    const msg = `📹 भारी वीडियो सबमिशन (BNW न्यूज़रूम)\nशीर्षक: ${headline || '(शीर्षक)'}\nजिला: ${distName}\nसंवाददाता: ${activeReporter.name} (${activeReporter.badgeNumber || 'BNW-REP'})${heavyVideoUrl ? `\nलिंक: ${heavyVideoUrl}` : ''}`;
+                    setHeavyVideoMethod('TELEGRAM');
+                    setHeavyVideoNotice('Telegram माध्यम चिह्नित किया गया — अपनी वीडियो फ़ाइल Telegram पर अटैच करके भेजें।');
+                    const shareUrl = heavyVideoUrl.trim() || window.location.origin;
+                    window.open(
+                      `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(msg)}`,
+                      '_blank'
+                    );
+                  }}
+                  className="py-2 px-3 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Telegram पर वीडियो भेजें</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const distName = districts.find((d) => d.id === selectedDistrictId)?.nameHi || 'मध्य प्रदेश';
+                    const msg = `*📹 भारी वीडियो सबमिशन (BNW न्यूज़रूम)*\n*शीर्षक:* ${headline || '(शीर्षक)'}\n*जिला:* ${distName}\n*संवाददाता:* ${activeReporter.name} (${activeReporter.badgeNumber || 'BNW-REP'})${heavyVideoUrl ? `\n*Drive लिंक:* ${heavyVideoUrl}` : ''}\n\nकृपया वीडियो फ़ाइल इस संदेश के साथ भेजें।`;
+                    setHeavyVideoMethod('WHATSAPP');
+                    setHeavyVideoNotice('WhatsApp माध्यम चिह्नित किया गया — अपनी वीडियो फ़ाइल WhatsApp चैट में अटैच करके भेजें।');
+                    window.open(
+                      `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`,
+                      '_blank'
+                    );
+                  }}
+                  className="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>WhatsApp पर वीडियो भेजें</span>
+                </button>
+              </div>
+
+              {heavyVideoNotice && (
+                <p className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                  ✓ {heavyVideoNotice}
+                </p>
+              )}
+              {heavyVideoMethod === 'GOOGLE_DRIVE' && heavyVideoUrl.trim() && (
+                <p className="text-[11px] font-bold text-indigo-800 bg-white border border-indigo-200 rounded-lg px-2.5 py-1.5">
+                  ✓ Google Drive वीडियो लिंक इस खबर के साथ न्यूज़रूम को स्वतः भेजा जाएगा।
+                </p>
+              )}
             </div>
 
             {/* Breaking News Checkbox */}

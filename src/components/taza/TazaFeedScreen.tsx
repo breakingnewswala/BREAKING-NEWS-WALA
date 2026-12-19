@@ -330,8 +330,8 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
         </div>
       </div>
 
-      {/* 2. Vertical Snap-Scroll News Cards (Up-to-Down Swipe / Scroll) */}
-      <div className="flex-1 min-h-0 relative max-w-xl md:max-w-2xl w-full mx-auto px-2 sm:px-4 py-2">
+      {/* 2. Vertical Snap-Scroll News Cards (Full-Area Fit — Zero Empty Bottom Void) */}
+      <div className="flex-1 min-h-0 relative max-w-xl md:max-w-3xl lg:max-w-4xl w-full mx-auto px-2 sm:px-4 py-2">
         {filteredArticles.length === 0 ? (
           <div className="h-full bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center justify-center p-6 text-center space-y-2">
             <Flame className="w-10 h-10 text-[#ED1727]" />
@@ -495,11 +495,75 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                       )}
 
                       {details && (
-                        <p className="font-news-body text-[13px] sm:text-[14px] text-slate-700 leading-[1.68]">
+                        <p className="font-news-body text-[13px] sm:text-[14px] md:text-[15px] text-slate-700 leading-[1.72]">
                           {details}
                         </p>
                       )}
                     </div>
+
+                    {/* Related / Next Stories Mini-Strip filling remaining lower space (Photo Left, Headline Right) */}
+                    {filteredArticles.length > 1 && (() => {
+                      const others = filteredArticles.filter((o) => o.id !== art.id);
+                      const curDist = String(art.districtName || '').trim().toLowerCase();
+                      const curCat = String(art.categoryName || '').trim().toLowerCase();
+                      const sortedRelated = [...others].sort((a, b) => {
+                        const aSameDist = curDist && String(a.districtName || '').trim().toLowerCase() === curDist ? 2 : 0;
+                        const bSameDist = curDist && String(b.districtName || '').trim().toLowerCase() === curDist ? 2 : 0;
+                        const aSameCat = curCat && String(a.categoryName || '').trim().toLowerCase() === curCat ? 1 : 0;
+                        const bSameCat = curCat && String(b.categoryName || '').trim().toLowerCase() === curCat ? 1 : 0;
+                        return bSameDist + bSameCat - (aSameDist + aSameCat);
+                      });
+                      const previewItems = sortedRelated.slice(0, 2);
+                      if (previewItems.length === 0) return null;
+                      return (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-2.5 pt-2.5 border-t border-slate-100 shrink-0 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between text-[10px] font-black text-slate-500">
+                            <span>संबंधित व अन्य ताज़ा खबरें</span>
+                            <span className="text-slate-400">टच कर तुरंत पढ़ें</span>
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                            {previewItems.map((rel) => {
+                              const relThumb = rel.featuredImage || rel.imageUrl || (rel as any).thumbnailUrl;
+                              return (
+                                <button
+                                  key={`taza-rel-${art.id}-${rel.id}`}
+                                  type="button"
+                                  onClick={() => {
+                                    const targetIdx = filteredArticles.findIndex((x) => x.id === rel.id);
+                                    if (targetIdx !== -1) scrollToCard(targetIdx);
+                                    else handleOpenArticle(rel.id);
+                                  }}
+                                  className="w-full flex items-center gap-2.5 p-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/90 text-left cursor-pointer transition-colors group"
+                                >
+                                  {relThumb ? (
+                                    <img
+                                      src={relThumb}
+                                      alt={rel.title}
+                                      className="w-16 h-12 sm:w-20 sm:h-14 rounded-lg object-cover shrink-0 bg-slate-200"
+                                    />
+                                  ) : (
+                                    <div className="w-16 h-12 sm:w-20 sm:h-14 rounded-lg bg-slate-200 shrink-0 flex items-center justify-center text-[9px] font-bold text-slate-500">
+                                      BNW
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <span className="text-[9px] font-bold text-[#344FD6] block truncate">
+                                      {formatLocationBadge(rel.districtName, (rel as any).stateName)}
+                                    </span>
+                                    <p className="text-[11px] font-extrabold text-slate-800 group-hover:text-[#ED1727] line-clamp-2 leading-snug">
+                                      {rel.title}
+                                    </p>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Action Row: Read Full Story + Clear Up/Down Cue (kept clear of floating + FAB!) */}
                     <div className={`pt-2.5 mt-2 border-t border-slate-100 flex items-center justify-between gap-2 shrink-0 ${canCreateNews ? 'pr-12 sm:pr-0' : ''}`}>

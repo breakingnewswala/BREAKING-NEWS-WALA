@@ -89,6 +89,7 @@ export const App: React.FC = () => {
   // E-Paper & Master Admin Deep Linking Signals
   const [adminInitialTab, setAdminInitialTab] = useState<any>(undefined);
   const [adminEpaperAction, setAdminEpaperAction] = useState<any>(undefined);
+  const [adminFocusReviewArticleId, setAdminFocusReviewArticleId] = useState<string | null>(null);
   const [showPendingAlertModal, setShowPendingAlertModal] = useState(false);
   const [inAppNotifications, setInAppNotifications] = useState<any[]>([]);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
@@ -1968,6 +1969,8 @@ export const App: React.FC = () => {
                 authEmail={authUser?.email || auth.currentUser?.email || undefined}
                 initialTab={adminInitialTab}
                 initialEpaperAction={adminEpaperAction}
+                initialReviewArticleId={adminFocusReviewArticleId}
+                onClearReviewArticleFocus={() => setAdminFocusReviewArticleId(null)}
                 onSwitchPersona={handleSwitchPersona}
                 onNavigateTab={navigateToTab}
                 onApproveArticle={handleApproveAndPublish}
@@ -2292,12 +2295,17 @@ export const App: React.FC = () => {
                   {pendingStories.map((story) => (
                     <div
                       key={story.id}
-                      className="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-red-50/40 hover:border-red-200 transition-all flex items-start justify-between gap-3"
+                      onClick={() => {
+                        setShowPendingAlertModal(false);
+                        setAdminFocusReviewArticleId(story.id);
+                        handleNavigateToAdminWithEpaperAction('review_queue');
+                      }}
+                      className="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50/50 hover:border-indigo-300 transition-all flex items-start justify-between gap-3 cursor-pointer"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700">
-                            {story.districtName || 'मध्य प्रदेश'}
+                            {story.districtName || story.stateName || 'मध्य प्रदेश'}
                           </span>
                           <span className="text-[10px] text-slate-500">
                             स्रोत: {story.authorName || 'संवाददाता / RSS'}
@@ -2308,13 +2316,17 @@ export const App: React.FC = () => {
                         </h4>
                       </div>
                       <button
-                        onClick={() => {
-                          handleApproveAndPublish(story.id);
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowPendingAlertModal(false);
+                          setAdminFocusReviewArticleId(story.id);
+                          handleNavigateToAdminWithEpaperAction('review_queue');
                         }}
-                        className="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
-                        title="त्वरित स्वीकृत करें"
+                        className="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors cursor-pointer whitespace-nowrap"
+                        title="समीक्षा कतार में संपादन मोड खोलें"
                       >
-                        स्वीकृत
+                        समीक्षा कतार
                       </button>
                     </div>
                   ))}
@@ -2342,23 +2354,12 @@ export const App: React.FC = () => {
               )}
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={() => setShowPendingAlertModal(false)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-medium hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors shadow-xs cursor-pointer"
                 >
                   बंद करें
                 </button>
-                {isAdminForQueue && (
-                  <button
-                    onClick={() => {
-                      setShowPendingAlertModal(false);
-                      handleNavigateToAdminWithEpaperAction('review_queue');
-                    }}
-                    className="px-4 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
-                  >
-                    समीक्षा कतार खोलें
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
               </div>
             </div>
           </div>

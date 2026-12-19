@@ -35,6 +35,7 @@ import { parseMasterNewsScript } from '../../utils/masterInputParser';
 import { apiClient } from '../../services/apiClient';
 import { DistrictSelect } from '../common/DistrictSelect';
 import { sortDistrictsForDisplay } from '../../utils/locationUtils';
+import { INDIAN_STATES_LIST, getDistrictsForState } from '../../data/indiaStatesDistricts';
 
 interface QuickGalleryPhoto {
   id: string;
@@ -55,7 +56,7 @@ interface QuickNewsModalProps {
   onSaveToReview: (article: Partial<ArticleDetail>) => Promise<void> | void;
 }
 
-const STATES_LIST = ['मध्य प्रदेश', 'छत्तीसगढ़', 'उत्तर प्रदेश', 'राजस्थान', 'राष्ट्रीय'];
+const STATES_LIST = INDIAN_STATES_LIST;
 
 export const QuickNewsModal: React.FC<QuickNewsModalProps> = ({
   isOpen,
@@ -108,7 +109,10 @@ export const QuickNewsModal: React.FC<QuickNewsModalProps> = ({
 
   const selectedDistrict = districts.find((d) => d.id === districtId);
   const selectedCategory = categories.find((c) => c.id === categoryId);
-  const sortedDistrictNames = sortDistrictsForDisplay(districts.map((d) => d.nameHi));
+  const sortedDistrictNames = getDistrictsForState(
+    stateName,
+    sortDistrictsForDisplay(districts.map((d) => d.nameHi))
+  );
 
   const resetForm = () => {
     setTitle('');
@@ -903,7 +907,10 @@ export const QuickNewsModal: React.FC<QuickNewsModalProps> = ({
               <label className={`block text-xs font-bold mb-1 ${isTaza ? 'text-slate-200' : 'text-slate-700'}`}>राज्य</label>
               <select
                 value={stateName}
-                onChange={(e) => setStateName(e.target.value)}
+                onChange={(e) => {
+                  setStateName(e.target.value);
+                  setDistrictId('NONE');
+                }}
                 className={`w-full text-xs font-bold px-2.5 py-2.5 border rounded-xl ${
                   isTaza ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
                 }`}

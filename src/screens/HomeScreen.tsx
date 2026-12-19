@@ -11,6 +11,7 @@ import {
   Eye,
   Share2,
   Newspaper,
+  ChevronLeft,
   ChevronRight,
   Wheat,
   Search,
@@ -146,13 +147,36 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     });
   }, [publishedArticles, selectedCategoryId, selectedDistrictId, showOnlyBookmarks, bookmarkedIds, categories, districts]);
 
-  // Editorial distribution (ABP + NaiDunia + India TV mix)
+  // Editorial distribution — NEVER leave center column blank when fewer than 10 stories are live!
   const leadStory = filteredArticles[0];
   const heroBullets = filteredArticles.slice(1, 6);
   const stripFourStories = filteredArticles.slice(6, 10);
-  const centerGridStories = filteredArticles.slice(10, 14);
-  const fatafatStories = filteredArticles.slice(14, 22);
+  const centerCollageStories = useMemo(() => {
+    const base = filteredArticles.length > 6 ? filteredArticles.slice(6, 10) : filteredArticles;
+    return base.slice(0, 4);
+  }, [filteredArticles]);
+  const centerScrollStripOne = useMemo(() => {
+    const base = filteredArticles.length > 10 ? filteredArticles.slice(10, 18) : filteredArticles;
+    return base.slice(0, 8);
+  }, [filteredArticles]);
+  const centerScrollStripTwo = useMemo(() => {
+    if (filteredArticles.length > 18) return filteredArticles.slice(18, 26);
+    // Rotate order so Strip 2 showcases a fresh visual perspective
+    return filteredArticles.length > 1
+      ? [...filteredArticles.slice(1), filteredArticles[0]].slice(0, 8)
+      : filteredArticles;
+  }, [filteredArticles]);
+  const centerDigestStories = useMemo(() => {
+    return filteredArticles.length > 10 ? filteredArticles.slice(10, 16) : filteredArticles.slice(0, 6);
+  }, [filteredArticles]);
   const remainingStories = filteredArticles.slice(22);
+
+  const scrollStripOneRef = React.useRef<HTMLDivElement | null>(null);
+  const scrollStripTwoRef = React.useRef<HTMLDivElement | null>(null);
+  const scrollHorizontalStrip = (ref: React.RefObject<HTMLDivElement | null>, dir: -1 | 1) => {
+    if (!ref.current) return;
+    ref.current.scrollBy({ left: dir * 320, behavior: 'smooth' });
+  };
 
   // Trending / Most read stories
   const trendingStories = useMemo(() => {
@@ -761,22 +785,174 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </div>
               </aside>
 
-              {/* CENTER COLUMN (6-7 cols): 2-Column Featured Stories + NaiDunia Fatafat Compact Feed */}
-              <div className="lg:col-span-6 xl:col-span-7 space-y-5">
-                {centerGridStories.length > 0 && (
-                  <section className="space-y-3">
+              {/* CENTER COLUMN (6-7 cols): Rich Multi-Layout Showcase (Collage + 2 Horizontal Scrolls + Compact Digest) */}
+              <div className="lg:col-span-6 xl:col-span-7 space-y-5 min-w-0">
+                {/* 1. Collage Grid Layout */}
+                {centerCollageStories.length > 0 && (
+                  <section className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-3.5 sm:p-4 space-y-3">
                     <div className="flex items-center justify-between border-b-2 border-[#ED1727] pb-1.5">
                       <h3 className="font-news-editorial font-bold text-base text-slate-900 flex items-center gap-1.5">
                         <Flame className="w-4 h-4 text-[#ED1727]" />
-                        <span>प्रमुख खबरें (Top Stories)</span>
+                        <span>फ़ोटो कोलाज एवं प्रमुख खबरें</span>
                       </h3>
+                      <span className="text-[10px] font-black bg-red-50 text-[#ED1727] border border-red-200 px-2 py-0.5 rounded-full">
+                        कोलाज व्यू
+                      </span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {centerGridStories.map((story) => (
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                      {/* Collage Primary Large Tile */}
+                      {centerCollageStories[0] && (
+                        <article
+                          onClick={() => onArticleClick(centerCollageStories[0].id)}
+                          className="sm:col-span-7 relative rounded-xl overflow-hidden bg-slate-900 min-h-[210px] cursor-pointer group border border-slate-200"
+                        >
+                          <img
+                            src={
+                              centerCollageStories[0].featuredImage ||
+                              centerCollageStories[0].imageUrl ||
+                              'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=900&auto=format&fit=crop&q=80'
+                            }
+                            alt={centerCollageStories[0].title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
+                          <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 flex-wrap">
+                            <span className="bg-[#ED1727] text-white text-[10px] font-black px-2 py-0.5 rounded">
+                              {formatLocationBadge(centerCollageStories[0].districtName, centerCollageStories[0].stateName)}
+                            </span>
+                          </div>
+                          <div className="absolute bottom-3 left-3 right-3 text-white space-y-1">
+                            <h4 className="font-news-hero text-sm sm:text-base leading-snug line-clamp-3 group-hover:text-[#FDE900]">
+                              {centerCollageStories[0].title}
+                            </h4>
+                            <span className="text-[10px] text-slate-200 flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {formatNewsTimestamp(centerCollageStories[0].publishedAt || centerCollageStories[0].createdAt)}
+                            </span>
+                          </div>
+                        </article>
+                      )}
+
+                      {/* Collage Stacked Side Tiles */}
+                      <div className="sm:col-span-5 flex flex-col gap-2.5">
+                        {centerCollageStories.slice(1, 4).map((story) => (
+                          <article
+                            key={`col-${story.id}`}
+                            onClick={() => onArticleClick(story.id)}
+                            className="flex items-start gap-2.5 p-2 rounded-xl bg-slate-50 hover:bg-red-50/50 border border-slate-200 hover:border-red-300 cursor-pointer transition-all group flex-1"
+                          >
+                            <div className="w-20 h-16 rounded-lg overflow-hidden bg-slate-200 shrink-0">
+                              <img
+                                src={
+                                  story.featuredImage ||
+                                  story.imageUrl ||
+                                  'https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=400&auto=format&fit=crop&q=80'
+                                }
+                                alt={story.title}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <span className="text-[10px] font-bold text-[#344FD6] block truncate">
+                                {formatLocationBadge(story.districtName, story.stateName)}
+                              </span>
+                              <h4 className="text-xs font-bold text-slate-900 group-hover:text-[#ED1727] line-clamp-2 leading-snug mt-0.5">
+                                {story.title}
+                              </h4>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {/* 2. Horizontal Left-to-Right Scroll Strip #1: ताज़ा फ़टाफ़ट बुलेटिन */}
+                {centerScrollStripOne.length > 0 && (
+                  <section className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3 border border-slate-700">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-news-editorial font-bold text-sm sm:text-base flex items-center gap-1.5">
+                        <Zap className="w-4 h-4 text-[#FDE900]" />
+                        <span>ताज़ा फ़टाफ़ट — स्क्रॉल कर देखें</span>
+                      </h3>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => scrollHorizontalStrip(scrollStripOneRef, -1)}
+                          aria-label="पीछे स्क्रॉल करें"
+                          className="p-1.5 rounded-lg bg-white/10 hover:bg-white/25 cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => scrollHorizontalStrip(scrollStripOneRef, 1)}
+                          aria-label="आगे स्क्रॉल करें"
+                          className="p-1.5 rounded-lg bg-white/10 hover:bg-white/25 cursor-pointer"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      ref={scrollStripOneRef}
+                      className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1"
+                    >
+                      {centerScrollStripOne.map((story) => (
+                        <article
+                          key={`scr1-${story.id}`}
+                          onClick={() => onArticleClick(story.id)}
+                          className="snap-start shrink-0 w-56 sm:w-60 bg-white text-slate-900 rounded-xl overflow-hidden border border-white/20 shadow hover:shadow-lg cursor-pointer group flex flex-col"
+                        >
+                          <div className="h-32 bg-slate-200 overflow-hidden relative">
+                            <img
+                              src={
+                                story.featuredImage ||
+                                story.imageUrl ||
+                                'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=500&auto=format&fit=crop&q=80'
+                              }
+                              alt={story.title}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                            <span className="absolute bottom-1.5 left-1.5 bg-slate-950/80 text-[#FDE900] text-[10px] font-bold px-2 py-0.5 rounded">
+                              {formatLocationBadge(story.districtName, story.stateName)}
+                            </span>
+                          </div>
+                          <div className="p-2.5 flex-1 flex flex-col justify-between gap-1.5">
+                            <h4 className="text-xs font-extrabold text-slate-900 group-hover:text-[#ED1727] line-clamp-2 leading-snug">
+                              {story.title}
+                            </h4>
+                            <span className="text-[10px] text-slate-500 flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {formatNewsTimestamp(story.publishedAt || story.createdAt)}
+                            </span>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* 3. Compact 2-Column Editorial Digest Cards */}
+                {centerDigestStories.length > 0 && (
+                  <section className="space-y-3">
+                    <div className="flex items-center justify-between border-b-2 border-[#344FD6] pb-1.5">
+                      <h3 className="font-news-editorial font-bold text-base text-slate-900 flex items-center gap-1.5">
+                        <Layers className="w-4 h-4 text-[#344FD6]" />
+                        <span>प्रमुख रिपोर्ट्स एवं संपादकीय झलक</span>
+                      </h3>
+                      <span className="text-[11px] font-bold text-slate-500">
+                        {centerDigestStories.length} खबरें
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {centerDigestStories.map((story) => (
                         <NewsCard
-                          key={story.id}
+                          key={`dig-${story.id}`}
                           article={story}
-                          featured={true}
+                          compact={true}
                           isBookmarked={bookmarkedIds.includes(story.id)}
                           onArticleClick={onArticleClick}
                           onBookmarkToggle={onBookmarkToggle}
@@ -787,26 +963,68 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </section>
                 )}
 
-                {fatafatStories.length > 0 && (
-                  <section className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-300 pb-1.5">
-                      <h3 className="font-news-editorial font-bold text-base text-slate-900 flex items-center gap-1.5">
-                        <Zap className="w-4 h-4 text-amber-500" />
-                        <span>फटाफट खबरें व क्षेत्रीय अपडेट</span>
+                {/* 4. Horizontal Left-to-Right Scroll Strip #2: ज़िला व राज्य विशेष */}
+                {centerScrollStripTwo.length > 0 && (
+                  <section className="bg-gradient-to-r from-amber-50 via-white to-red-50 rounded-2xl p-3.5 sm:p-4 border border-amber-200 shadow-2xs space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-news-editorial font-bold text-sm sm:text-base text-slate-900 flex items-center gap-1.5">
+                        <MapPin className="w-4 h-4 text-[#ED1727]" />
+                        <span>ज़िला एवं राज्य विशेष कवरेज</span>
                       </h3>
-                      <span className="text-[11px] font-bold text-slate-500">{fatafatStories.length} रिपोर्ट्स</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => scrollHorizontalStrip(scrollStripTwoRef, -1)}
+                          aria-label="पीछे स्क्रॉल करें"
+                          className="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => scrollHorizontalStrip(scrollStripTwoRef, 1)}
+                          aria-label="आगे स्क्रॉल करें"
+                          className="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 cursor-pointer"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {fatafatStories.map((story) => (
-                        <NewsCard
-                          key={story.id}
-                          article={story}
-                          compact={true}
-                          isBookmarked={bookmarkedIds.includes(story.id)}
-                          onArticleClick={onArticleClick}
-                          onBookmarkToggle={onBookmarkToggle}
-                          onShareClick={onShareArticle}
-                        />
+
+                    <div
+                      ref={scrollStripTwoRef}
+                      className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1"
+                    >
+                      {centerScrollStripTwo.map((story, sIdx) => (
+                        <article
+                          key={`scr2-${story.id}`}
+                          onClick={() => onArticleClick(story.id)}
+                          className={`snap-start shrink-0 w-60 bg-white rounded-xl p-2.5 flex items-center gap-2.5 border-l-4 shadow-2xs hover:shadow cursor-pointer group ${
+                            sIdx % 3 === 0
+                              ? 'border-[#ED1727]'
+                              : sIdx % 3 === 1
+                              ? 'border-[#344FD6]'
+                              : 'border-emerald-600'
+                          }`}
+                        >
+                          <img
+                            src={
+                              story.featuredImage ||
+                              story.imageUrl ||
+                              'https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=300&auto=format&fit=crop&q=80'
+                            }
+                            alt={story.title}
+                            className="w-16 h-16 rounded-lg object-cover shrink-0 bg-slate-100"
+                          />
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <span className="text-[10px] font-bold text-[#344FD6] block truncate">
+                              {formatLocationBadge(story.districtName, story.stateName)}
+                            </span>
+                            <h4 className="text-[11px] font-extrabold text-slate-900 group-hover:text-[#ED1727] line-clamp-2 leading-snug">
+                              {story.title}
+                            </h4>
+                          </div>
+                        </article>
                       ))}
                     </div>
                   </section>

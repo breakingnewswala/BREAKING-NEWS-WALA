@@ -164,6 +164,8 @@ interface AdminControlScreenProps {
   onBroadcastAlert: (title: string, district: string) => void;
   initialTab?: AdminTab;
   initialEpaperAction?: 'create' | 'drafts' | 'published' | 'templates' | 'header_templates' | 'archive';
+  initialReviewArticleId?: string | null;
+  onClearReviewArticleFocus?: () => void;
   onSignOut?: () => void;
   bookmarkedArticles?: ArticleDetail[];
   reporterDrafts?: ArticleDetail[];
@@ -218,6 +220,8 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
   onBroadcastAlert,
   initialTab,
   initialEpaperAction,
+  initialReviewArticleId = null,
+  onClearReviewArticleFocus,
   onSignOut,
   bookmarkedArticles = [],
   reporterDrafts = [],
@@ -1711,6 +1715,9 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
               queueTabSignal={reviewQueueSignal}
               initialOpenCreateNew={autoCreateManualNews}
               onClearInitialOpenCreateNew={() => setAutoCreateManualNews(false)}
+              initialArticleId={initialReviewArticleId}
+              initialOpenEdit={Boolean(initialReviewArticleId)}
+              onClearInitialArticleId={onClearReviewArticleFocus}
               unifiedReviewMode={true}
               onApproveAndPublish={onApproveArticle}
               onUpdatePublishedArticle={onUpdatePublishedArticle}

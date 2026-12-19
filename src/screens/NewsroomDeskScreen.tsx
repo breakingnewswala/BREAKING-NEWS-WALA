@@ -53,6 +53,7 @@ import { apiClient } from '../services/apiClient';
 import { parseMasterNewsScript, buildChatGptPromptForArticle } from '../utils/masterInputParser';
 import { DistrictSelect } from '../components/common/DistrictSelect';
 import { formatLocationBadge, sortDistrictsForDisplay } from '../utils/locationUtils';
+import { INDIAN_STATES_LIST, getDistrictsForState } from '../data/indiaStatesDistricts';
 
 const PHOTO_PLACEMENT_OPTIONS: Array<{ value: PhotoPlacement; label: string }> = [
   { value: 'AFTER_HEADLINE', label: 'मुख्य शीर्षक के ठीक नीचे (Default)' },
@@ -97,6 +98,9 @@ export interface NewsroomDeskScreenProps {
   queueTabSignal?: number;
   initialOpenCreateNew?: boolean;
   onClearInitialOpenCreateNew?: () => void;
+  initialArticleId?: string | null;
+  initialOpenEdit?: boolean;
+  onClearInitialArticleId?: () => void;
   unifiedReviewMode?: boolean;
   onApproveAndPublish: (
     articleId: string,
@@ -164,13 +168,16 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   pendingArticles = [],
   allArticles = [],
   reporters = [],
-  categories = ['मध्य प्रदेश', 'राजनीति', 'प्रशासन', 'अपराध', 'किसान व कृषि', 'शिक्षा व रोजगार', 'विकास', 'जनसमस्या'],
+  categories = ['टॉप न्यूज़', 'राजनीति', 'शासन-प्रशासन', 'क्राइम एवं कानून', 'शिक्षा एवं रोजगार', 'स्वास्थ्य', 'कृषि एवं मंडी भाव', 'व्यापार एवं अर्थव्यवस्था', 'विकास व इंफ्रा', 'मौसम एवं पर्यावरण', 'धर्म एवं संस्कृति', 'मनोरंजन व सिनेमा', 'खेल जगत', 'तकनीक व ऑटो', 'वायरल खबरें', 'जनसमस्या', 'संपादकीय व विचार', 'देश', 'विदेश'],
   districts = ['भोपाल', 'इंदौर', 'ग्वालियर', 'जबलपुर', 'उज्जैन', 'सागर', 'रीवा', 'सतना', 'छिंदवाड़ा', 'विदिशा', 'सीहोर', 'धार'],
   currentUser = { id: 'usr-desk-chief', name: 'मुख्य संपादक', role: 'CHIEF_EDITOR' },
   initialQueueTab = 'ALL',
   queueTabSignal = 0,
   initialOpenCreateNew = false,
   onClearInitialOpenCreateNew,
+  initialArticleId = null,
+  initialOpenEdit = false,
+  onClearInitialArticleId,
   unifiedReviewMode = false,
   onApproveAndPublish,
   onUpdatePublishedArticle,
@@ -190,9 +197,14 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   onPublishArticle,
   onAddPendingArticle,
 }) => {
-  // Normalize string lists
+  // Normalize string lists — exclude state names like "मध्य प्रदेश" from Category dropdown
   const normalizedCategories = useMemo(() => {
-    return (categories || []).map((c) => (typeof c === 'string' ? c : c.nameHi || c.nameEn || c.slug || ''));
+    const raw = (categories || [])
+      .map((c) => (typeof c === 'string' ? c : c.nameHi || c.nameEn || c.slug || ''))
+      .map((c) => c.trim())
+      .filter((c) => c && c !== 'मध्य प्रदेश');
+    if (!raw.includes('टॉप न्यूज़')) raw.unshift('टॉप न्यूज़');
+    return Array.from(new Set(raw));
   }, [categories]);
 
   const normalizedDistricts = useMemo(() => {
@@ -274,6 +286,10 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   const [editedSeoDesc, setEditedSeoDesc] = useState('');
   const [editedPriority, setEditedPriority] = useState<ArticlePriority>('NORMAL');
   const [isBreakingTag, setIsBreakingTag] = useState<boolean>(false);
+
+  const editorStateDistricts = useMemo(() => {
+    return getDistrictsForState(editedStateName, normalizedDistricts);
+  }, [editedStateName, normalizedDistricts]);
 
   // AI Fact check, AI Rewriter, Master Input & Quick Web Link Auto-Fill
   const [isAiAuditing, setIsAiAuditing] = useState(false);
@@ -448,7 +464,11 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
           ? 'NONE'
           : detail.districtName
       );
-      setEditedCategory(detail.categoryName || normalizedCategories[0] || 'मध्य प्रदेश');
+      setEditedCategory(
+        detail.categoryName && detail.categoryName !== 'मध्य प्रदेश'
+          ? detail.categoryName
+          : 'टॉप न्यूज़'
+      );
       setEditedSeoTitle(stripNone(detail.seoTitle) || cleanTitle);
       setEditedSeoDesc(stripNone(detail.seoDescription || detail.summary));
       setEditedPriority(detail.priority || 'NORMAL');
@@ -489,6 +509,18 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     }
   }, [selectedArticle?.id, normalizedDistricts, normalizedCategories]);
 
+  // Focus specific article in Edit Mode when opened from Notification Alert popup
+  useEffect(() => {
+    if (!initialArticleId) return;
+    setActiveQueueTab('ALL');
+    setIsCreatingNew(false);
+    setSelectedArticleId(initialArticleId);
+    if (initialOpenEdit) {
+      setIsEditing(true);
+    }
+    onClearInitialArticleId?.();
+  }, [initialArticleId, initialOpenEdit, onClearInitialArticleId]);
+
   // Handlers
   const handleStartNewArticle = () => {
     setIsCreatingNew(true);
@@ -498,7 +530,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     setEditedContent('');
     setEditedStateName('मध्य प्रदेश');
     setEditedDistrict('NONE');
-    setEditedCategory(normalizedCategories[0] || 'मध्य प्रदेश');
+    setEditedCategory('टॉप न्यूज़');
     setEditedSeoTitle('');
     setEditedSeoDesc('');
     setEditedPriority('NORMAL');
@@ -2092,10 +2124,13 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           <label className="block text-xs font-bold text-slate-700 mb-1">प्रमुख राज्य:</label>
                           <select
                             value={editedStateName}
-                            onChange={(e) => setEditedStateName(e.target.value)}
+                            onChange={(e) => {
+                              setEditedStateName(e.target.value);
+                              setEditedDistrict('NONE');
+                            }}
                             className="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white"
                           >
-                            {['मध्य प्रदेश', 'छत्तीसगढ़', 'उत्तर प्रदेश', 'राजस्थान', 'राष्ट्रीय'].map((st) => (
+                            {INDIAN_STATES_LIST.map((st) => (
                               <option key={st} value={st}>
                                 {st}
                               </option>
@@ -2108,11 +2143,11 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           <DistrictSelect
                             value={editedDistrict}
                             onChange={setEditedDistrict}
-                            districts={normalizedDistricts}
+                            districts={editorStateDistricts}
                             includeStateOnlyOption={true}
                             stateOnlyLabel="कोई नहीं — केवल राज्य स्तर"
                             stateOnlyValue="NONE"
-                            placeholder="J=जबलपुर, A=अशोकनगर या हिंदी में खोजें..."
+                            placeholder="अक्षर दबाएं या हिंदी में खोजें..."
                           />
                         </div>
 
