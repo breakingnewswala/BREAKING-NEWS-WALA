@@ -342,11 +342,46 @@ export function getCategorySlug(categoryName?: string | null, categoryId?: strin
 }
 
 /**
- * Builds canonical SEO URL path for an article:
- * - District news:      /{stateSlug}/{districtSlug}/{categorySlug}/{subcategorySlug?}/{uniqueSlug}
- *   e.g. /mp/jabalpur/education-jobs/url-art-1797664601807-4
- * - State-only news:    /{stateSlug}/{categorySlug}/{subcategorySlug?}/{uniqueSlug}
- *   e.g. /mp/politics/url-art-1797664601807-4
+ * Generates a deterministic, URL-safe, 100% English alphanumeric unique code
+ * for any article (never contains Hindi/Devanagari characters).
+ * Example: "bnw-k8m2p94x"
+ */
+export function generateEnglishArticleCode(
+  article: { id?: string; slug?: string; title?: string }
+): string {
+  const seed = String(article.id || article.slug || article.title || 'news').trim();
+  // FNV-1a 32-bit hash encoded in base36 for compact, deterministic alphanumeric code
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const hashPart = (hash >>> 0).toString(36);
+  const trailingDigits = (seed.match(/\d{4,}/g) || []).pop()?.slice(-4) || '';
+  return trailingDigits ? `bnw-${hashPart}${trailingDigits}` : `bnw-${hashPart}`;
+}
+
+/**
+ * Returns true if the given slug matches an article by id, raw slug, or English alphanumeric code.
+ */
+export function matchesArticleRouteKey(
+  article: { id?: string; slug?: string; title?: string },
+  routeKey: string
+): boolean {
+  const key = String(routeKey || '').trim().toLowerCase();
+  if (!key) return false;
+  if (String(article.id || '').toLowerCase() === key) return true;
+  if (String(article.slug || '').toLowerCase() === key) return true;
+  if (generateEnglishArticleCode(article).toLowerCase() === key) return true;
+  return false;
+}
+
+/**
+ * Builds canonical 100% English SEO URL path for an article (ZERO Hindi characters):
+ * - District news:      /{stateSlug}/{districtSlug}/{categorySlug}/{subcategorySlug?}/{englishCode}
+ *   e.g. /mp/agar-malwa/top-news/bnw-8k3p92x1
+ * - State-only news:    /{stateSlug}/{categorySlug}/{subcategorySlug?}/{englishCode}
+ *   e.g. /mp/politics/bnw-7f2a109c
  */
 export function buildArticleSeoPath(
   article: Partial<ArticleItem> & {
@@ -363,9 +398,12 @@ export function buildArticleSeoPath(
     subcategorySlug?: string;
   }
 ): string {
-  const uniqueSlug = encodeURIComponent(
-    String(article.slug || article.id || 'news').trim().replace(/^\/+|\/+$/g, '')
-  );
+  const rawSlug = String(article.slug || '').trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+  const isPureEnglishSlug = /^[a-z0-9][a-z0-9-]{3,60}$/.test(rawSlug);
+  const uniqueCode = isPureEnglishSlug
+    ? rawSlug
+    : generateEnglishArticleCode(article);
+
   const stateSlug = getStateSlug(article.stateName);
   const districtSlug = getDistrictSlug(article.districtName, article.districtId);
   const categorySlug = getCategorySlug(
@@ -385,7 +423,7 @@ export function buildArticleSeoPath(
   if (subSlug && subSlug !== categorySlug) {
     segments.push(subSlug);
   }
-  segments.push(uniqueSlug);
+  segments.push(uniqueCode);
   return `/${segments.filter(Boolean).join('/')}`;
 }
 

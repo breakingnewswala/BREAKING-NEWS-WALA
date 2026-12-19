@@ -301,7 +301,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
     <div className="w-full h-[calc(100dvh-112px)] md:h-[calc(100dvh-56px)] bg-slate-100 text-slate-900 flex flex-col overflow-hidden">
       {/* 1. Top Category Selector Strip */}
       <div className="bg-white border-b border-slate-200 px-3 py-2 shrink-0 shadow-2xs z-20">
-        <div className="max-w-3xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
+        <div className="max-w-7xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
           <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#ED1727] text-white rounded-full text-[11px] font-black shrink-0">
             <Flame className="w-3.5 h-3.5 text-yellow-300" />
             ताज़ा
@@ -330,8 +330,8 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
         </div>
       </div>
 
-      {/* 2. Vertical Snap-Scroll News Cards (Full-Area Fit — Zero Empty Bottom Void) */}
-      <div className="flex-1 min-h-0 relative max-w-xl md:max-w-3xl lg:max-w-4xl w-full mx-auto px-2 sm:px-4 py-2">
+      {/* 2. Web 2-Column Layout (Left: Compact Story List | Right: Main Full-Story Card) & Mobile Vertical Snap Feed */}
+      <div className="flex-1 min-h-0 relative max-w-7xl w-full mx-auto px-2 sm:px-4 py-2 sm:py-3">
         {filteredArticles.length === 0 ? (
           <div className="h-full bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center justify-center p-6 text-center space-y-2">
             <Flame className="w-10 h-10 text-[#ED1727]" />
@@ -352,11 +352,67 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
             )}
           </div>
         ) : (
-          <div
-            ref={feedContainerRef}
-            onScroll={handleScroll}
-            className="h-full w-full overflow-y-scroll snap-y snap-mandatory no-scrollbar space-y-3"
-          >
+          <div className="h-full w-full flex flex-col lg:grid lg:grid-cols-[360px_1fr] xl:grid-cols-[390px_1fr] lg:gap-4 min-h-0">
+            {/* LEFT SIDEBAR (Desktop Web Only): Full Scrollable List of Compact News Boxes */}
+            <aside className="hidden lg:flex flex-col h-full min-h-0 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="px-3.5 py-2.5 bg-slate-950 text-white flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-1.5 text-xs font-black">
+                  <Flame className="w-4 h-4 text-[#FDE900]" />
+                  <span>सभी ताज़ा खबरें ({filteredArticles.length})</span>
+                </div>
+                <span className="text-[10px] font-semibold text-slate-300">टैप कर देखें</span>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 p-2 space-y-1.5">
+                {filteredArticles.map((sideArt, sIdx) => {
+                  const isActive = sIdx === activeIndex;
+                  const sThumb = sideArt.featuredImage || sideArt.imageUrl || (sideArt as any).thumbnailUrl;
+                  return (
+                    <button
+                      key={`taza-side-${sideArt.id}`}
+                      type="button"
+                      onClick={() => scrollToCard(sIdx)}
+                      className={`w-full flex items-start gap-2.5 p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-red-50/80 border-[#ED1727] shadow-xs ring-1 ring-red-400/30'
+                          : 'bg-slate-50/70 border-slate-200/80 hover:bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      {sThumb ? (
+                        <img
+                          src={sThumb}
+                          alt={sideArt.title}
+                          className="w-20 h-16 rounded-lg object-cover shrink-0 bg-slate-200"
+                        />
+                      ) : (
+                        <div className="w-20 h-16 rounded-lg bg-slate-900 shrink-0 flex items-center justify-center text-[10px] font-black text-amber-300">
+                          BNW
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center justify-between gap-1 text-[10px]">
+                          <span className={`font-extrabold truncate ${isActive ? 'text-[#ED1727]' : 'text-[#344FD6]'}`}>
+                            {formatLocationBadge(sideArt.districtName, (sideArt as any).stateName)}
+                          </span>
+                          <span className="text-slate-400 font-semibold shrink-0">
+                            {formatDateLabel(sideArt)}
+                          </span>
+                        </div>
+                        <p className={`text-xs font-extrabold leading-snug line-clamp-2 ${isActive ? 'text-slate-950' : 'text-slate-800'}`}>
+                          {sideArt.title}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+
+            {/* RIGHT MAIN AREA (Desktop) / FULL SCREEN VERTICAL SNAP FEED (Mobile) */}
+            <div
+              ref={feedContainerRef}
+              onScroll={handleScroll}
+              className="h-full w-full min-w-0 overflow-y-scroll snap-y snap-mandatory no-scrollbar space-y-3"
+            >
             {filteredArticles.map((art, idx) => {
               const thumbUrl = art.featuredImage || art.imageUrl || (art as any).thumbnailUrl;
               const isBookmarked = bookmarkedIds.includes(art.id);
@@ -593,6 +649,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                 </article>
               );
             })}
+            </div>
           </div>
         )}
       </div>

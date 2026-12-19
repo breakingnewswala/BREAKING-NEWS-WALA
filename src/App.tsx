@@ -25,7 +25,8 @@ import { Footer } from './components/Footer';
 import { StagingBanner } from './components/common/StagingBanner';
 import { PolicySectionKey } from './types';
 import { getArticleShareUrl, isKhabaridasDomain } from './utils/domainConfig';
-import { buildArticleSeoPath, parseArticleSlugFromLocation } from './utils/locationUtils';
+import { buildArticleSeoPath, matchesArticleRouteKey, parseArticleSlugFromLocation } from './utils/locationUtils';
+import { EditorialAlertModal } from './components/admin/EditorialAlertModal';
 import { PwaInstallPopup } from './components/PwaInstallPrompt';
 import { OnboardingModal } from './components/OnboardingModal';
 import { playNotificationChime } from './utils/notificationSound';
@@ -381,12 +382,12 @@ export const App: React.FC = () => {
       const articleSlugOrId = parseArticleSlugFromLocation(rawPath, window.location.hash);
 
       if (articleSlugOrId) {
-        const matched = articles.find(
-          (a) => a.id === articleSlugOrId || a.slug === articleSlugOrId
-        );
-        if (matched && rawCleanPath.toLowerCase().startsWith('article/')) {
+        const matched = articles.find((a) => matchesArticleRouteKey(a, articleSlugOrId));
+        if (matched) {
           const canonicalPath = buildArticleSeoPath(matched);
-          window.history.replaceState({}, '', canonicalPath);
+          if (rawPath !== canonicalPath.toLowerCase()) {
+            window.history.replaceState({}, '', canonicalPath);
+          }
         }
         setSelectedArticleId(matched ? matched.id : articleSlugOrId);
         return;
@@ -2344,154 +2345,20 @@ export const App: React.FC = () => {
         onSaveToReview={handleAddPendingArticle}
       />
 
-      {/* 8. Notification & Admin Review Queue Alert Modal (Review Queue STRICTLY Admin / Master Admin only) */}
-      {showPendingAlertModal && (() => {
-        const isAdminForQueue = Boolean(authUser) && ['MASTER_ADMIN', 'ADMIN'].includes(currentRole);
-        return (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
-            <div className="bg-gradient-to-r from-red-600 to-red-800 text-white p-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-white/20 rounded-lg">
-                  <Bell className="w-5 h-5 text-white animate-bounce" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-base">
-                    {isAdminForQueue
-                      ? 'संपादकीय अलर्ट व लाइव सूचनाएं'
-                      : 'ताज़ा समाचार सूचनाएं व अलर्ट'}
-                  </h3>
-                  <p className="text-xs text-red-100">
-                    {isAdminForQueue
-                      ? `${pendingStories.length} समीक्षा प्रतीक्षारत • ${inAppNotifications.length} लाइव सूचनाएं`
-                      : `${inAppNotifications.length} ताज़ा अपडेट्स उपलब्ध`}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowPendingAlertModal(false)}
-                className="text-white/80 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
-                aria-label="बंद करें"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-4 max-h-[60vh] overflow-y-auto space-y-3">
-              {/* Live In-App Notifications (Visible to ALL users) */}
-              {inAppNotifications.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
-                    लाइव समाचार व फॉलो-अप सूचनाएं
-                  </p>
-                  {inAppNotifications.slice(0, 12).map((notif) => (
-                    <div
-                      key={notif.id}
-                      onClick={() => {
-                        if (notif.articleId) {
-                          handleArticleClick(notif.articleId);
-                        }
-                        setShowPendingAlertModal(false);
-                      }}
-                      className="p-3 rounded-xl border border-amber-200 bg-amber-50/60 hover:bg-amber-100/60 cursor-pointer space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-[10px]">
-                        <span className="font-black text-[#ED1727]">
-                          {notif.type === 'FOLLOW_UP_TARGET' ? '📌 फॉलो-अप टारगेट' : '🔔 ब्रेकिंग अलर्ट'}
-                          {notif.districtName ? ` • ${notif.districtName}` : ''}
-                        </span>
-                        <span className="text-slate-500">
-                          {notif.createdAt ? new Date(notif.createdAt).toLocaleTimeString('hi-IN', { hour: '2-digit', minute: '2-digit' }) : ''}
-                        </span>
-                      </div>
-                      <h4 className="text-xs font-extrabold text-slate-900">{notif.title}</h4>
-                      {notif.message && notif.message !== notif.title && (
-                        <p className="text-[11px] text-slate-600 line-clamp-2">{notif.message}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {isAdminForQueue && pendingStories.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-slate-100">
-                  <p className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
-                    समीक्षा कतार ({pendingStories.length})
-                  </p>
-                  {pendingStories.map((story) => (
-                    <div
-                      key={story.id}
-                      onClick={() => {
-                        setShowPendingAlertModal(false);
-                        setAdminFocusReviewArticleId(story.id);
-                        handleNavigateToAdminWithEpaperAction('review_queue');
-                      }}
-                      className="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50/50 hover:border-indigo-300 transition-all flex items-start justify-between gap-3 cursor-pointer"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700">
-                            {story.districtName || story.stateName || 'मध्य प्रदेश'}
-                          </span>
-                          <span className="text-[10px] text-slate-500">
-                            स्रोत: {story.authorName || 'संवाददाता / RSS'}
-                          </span>
-                        </div>
-                        <h4 className="text-xs font-bold text-slate-900 line-clamp-2 leading-tight">
-                          {story.title}
-                        </h4>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setShowPendingAlertModal(false);
-                          setAdminFocusReviewArticleId(story.id);
-                          handleNavigateToAdminWithEpaperAction('review_queue');
-                        }}
-                        className="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors cursor-pointer whitespace-nowrap"
-                        title="समीक्षा कतार में संपादन मोड खोलें"
-                      >
-                        समीक्षा कतार
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {inAppNotifications.length === 0 && (!isAdminForQueue || pendingStories.length === 0) && (
-                <div className="py-8 text-center text-slate-500">
-                  <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
-                  <p className="font-medium text-sm">कोई नई सूचना लंबित नहीं है</p>
-                  <p className="text-xs text-slate-400">ताज़ा खबरें व अलर्ट यहाँ तुरंत दिखाई देंगे।</p>
-                </div>
-              )}
-            </div>
-
-            <div className="bg-slate-50 p-3.5 border-t border-slate-200 flex items-center justify-between gap-2">
-              {isAdminForQueue ? (
-                <span className="text-xs font-semibold text-slate-600">
-                  कुल प्रतीक्षारत: <span className="text-red-600 font-bold">{pendingStories.length}</span>
-                </span>
-              ) : (
-                <span className="text-xs font-semibold text-slate-600">
-                  कुल सूचनाएं: <span className="text-red-600 font-bold">{inAppNotifications.length}</span>
-                </span>
-              )}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowPendingAlertModal(false)}
-                  className="px-4 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors shadow-xs cursor-pointer"
-                >
-                  बंद करें
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-        );
-      })()}
+      {/* 8. Notification & Admin Review Queue Alert Modal (State / Category / Channel Filter + 48h Auto-Expiry + Newest First) */}
+      <EditorialAlertModal
+        isOpen={showPendingAlertModal}
+        isAdminForQueue={Boolean(authUser) && ['MASTER_ADMIN', 'ADMIN'].includes(currentRole)}
+        pendingStories={pendingStories}
+        inAppNotifications={inAppNotifications}
+        onClose={() => setShowPendingAlertModal(false)}
+        onOpenArticle={(id) => handleArticleClick(id)}
+        onOpenReviewItem={(id) => {
+          setShowPendingAlertModal(false);
+          setAdminFocusReviewArticleId(id);
+          handleNavigateToAdminWithEpaperAction('review_queue');
+        }}
+      />
 
       {/* Search Pop-up Modal (Triggered cleanly from Masthead Search Icon) */}
       {isSearchModalOpen && (

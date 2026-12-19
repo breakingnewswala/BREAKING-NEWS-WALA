@@ -404,10 +404,23 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     return Array.from(names);
   }, [combinedArticles, reporters]);
 
-  // Filter articles based on tab, source channel, and criteria
+  // Filter articles based on tab, source channel, criteria + 48h auto-expiry for PENDING_REVIEW + newest-first sort
   const filteredByTabAndCriteria = useMemo(() => {
-    return combinedArticles.filter((art) => {
-      // Tab filter
+    const nowMs = Date.now();
+    const MAX_PENDING_AGE_MS = 48 * 60 * 60 * 1000;
+    const getTs = (a: Partial<ArticleDetail>) => {
+      const raw = a.createdAt || a.updatedAt || a.publishedAt || '';
+      const ts = raw ? Date.parse(String(raw)) : NaN;
+      return Number.isFinite(ts) ? ts : nowMs;
+    };
+
+    return combinedArticles
+      .filter((art) => {
+        // Strict 48-hour auto-expiry for pending review queue items
+        if (art.status === 'PENDING_REVIEW' && activeQueueTab === 'PENDING_REVIEW') {
+          if (nowMs - getTs(art) > MAX_PENDING_AGE_MS) return false;
+        }
+        // Tab filter
       if (activeQueueTab === 'PENDING_REVIEW' && art.status !== 'PENDING_REVIEW') return false;
       if (activeQueueTab === 'ASSIGNED' && art.status !== 'ASSIGNED') return false;
       if (
@@ -439,8 +452,9 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
         if (!titleMatch && !contentMatch && !authorMatch && !districtMatch) return false;
       }
 
-      return true;
-    });
+        return true;
+      })
+      .sort((a, b) => getTs(b) - getTs(a));
   }, [combinedArticles, activeQueueTab, filterState, filterDistrict, filterCategory, filterAuthor, filterPriority, searchQuery]);
 
   const channelCounts = useMemo(() => {
