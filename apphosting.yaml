@@ -58,3 +58,13 @@ env:
     value: "v21.0"
     availability:
       - RUNTIME
+  - variable: CASHFREE_ENV
+    value: "PRODUCTION"
+    availability:
+      - RUNTIME
+  # Add CASHFREE_APP_ID and CASHFREE_SECRET_KEY securely as Firebase App Hosting Secrets
+  # (Do NOT commit plaintext production secret keys to GitHub!)
+  # - variable: CASHFREE_APP_ID
+  #   secret: CASHFREE_APP_ID
+  # - variable: CASHFREE_SECRET_KEY
+  #   secret: CASHFREE_SECRET_KEY

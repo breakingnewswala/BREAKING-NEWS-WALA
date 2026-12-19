@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   CreditCard,
@@ -13,7 +13,41 @@ import {
   Newspaper,
   Users,
   Award,
+  Copy,
+  Loader2,
 } from 'lucide-react';
+
+interface DonationConfig {
+  qrImageUrl: string;
+  upiId: string;
+  label: string;
+  enabled: boolean;
+  cashfreeConfigured: boolean;
+  cashfreeEnvironment: string;
+  updatedAt: string | null;
+}
+
+function loadCashfreeSdk(): Promise<any> {
+  return new Promise((resolve, reject) => {
+    if ((window as any).Cashfree) {
+      resolve((window as any).Cashfree);
+      return;
+    }
+    const existing = document.querySelector<HTMLScriptElement>('script[data-bnw-cashfree-sdk]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve((window as any).Cashfree));
+      existing.addEventListener('error', () => reject(new Error('Cashfree SDK लोड नहीं हो सका।')));
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+    script.async = true;
+    script.setAttribute('data-bnw-cashfree-sdk', 'true');
+    script.onload = () => resolve((window as any).Cashfree);
+    script.onerror = () => reject(new Error('Cashfree SDK लोड नहीं हो सका।'));
+    document.head.appendChild(script);
+  });
+}
 
 interface SubscriptionScreenProps {
   onBackClick?: () => void;
@@ -98,7 +132,71 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
   const [donorCity, setDonorCity] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [qrImageError, setQrImageError] = useState(false);
+  const [upiCopied, setUpiCopied] = useState(false);
+  const [donationConfig, setDonationConfig] = useState<DonationConfig>({
+    qrImageUrl: '',
+    upiId: '',
+    label: 'स्वतंत्र पत्रकारिता हेतु प्रत्यक्ष UPI / QR सहयोग',
+    enabled: false,
+    cashfreeConfigured: false,
+    cashfreeEnvironment: 'production',
+    updatedAt: null,
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/v1/public/donation-config', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((json) => {
+        const data = json?.data;
+        if (active && data && typeof data === 'object') {
+          setDonationConfig({
+            qrImageUrl: String(data.qrImageUrl || ''),
+            upiId: String(data.upiId || ''),
+            label: String(data.label || 'स्वतंत्र पत्रकारिता हेतु प्रत्यक्ष UPI / QR सहयोग'),
+            enabled: Boolean(data.enabled && data.qrImageUrl),
+            cashfreeConfigured: Boolean(data.cashfreeConfigured),
+            cashfreeEnvironment: String(data.cashfreeEnvironment || 'production'),
+            updatedAt: data.updatedAt || null,
+          });
+          setQrImageError(false);
+        }
+      })
+      .catch(() => {});
+
+    // Verify Cashfree order status on redirect return (?order_id=...)
+    const params = new URLSearchParams(window.location.search);
+    const returnedOrderId = params.get('order_id');
+    if (returnedOrderId) {
+      fetch(`/api/v1/public/donations/cashfree-order/${encodeURIComponent(returnedOrderId)}`, {
+        cache: 'no-store',
+      })
+        .then((res) => res.json())
+        .then((json) => {
+          if (!active) return;
+          const st = json?.data?.orderStatus;
+          if (st === 'PAID') {
+            setCheckoutNotice(
+              `हार्दिक धन्यवाद! आपका ₹${json.data.amount} का सहयोग सफलतापूर्वक प्राप्त हो गया है (ऑर्डर आईडी: ${json.data.orderId})।`
+            );
+          } else if (st) {
+            setCheckoutError(
+              `ऑर्डर ${returnedOrderId} की वर्तमान स्थिति: ${st}। यदि राशि कट गई हो तो कृपया WhatsApp पर सहायता लें।`
+            );
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isQrVisible = Boolean(donationConfig.enabled && donationConfig.qrImageUrl && !qrImageError);
 
   const effectiveAmount = (() => {
     if (customAmountInput.trim() !== '') {
@@ -113,12 +211,14 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
     setCustomAmountInput('');
     setValidationError(null);
     setCheckoutNotice(null);
+    setCheckoutError(null);
   };
 
   const handleCustomAmountChange = (val: string) => {
     const cleaned = val.replace(/[^0-9]/g, '');
     setCustomAmountInput(cleaned);
     setCheckoutNotice(null);
+    setCheckoutError(null);
     if (cleaned === '') {
       setValidationError(null);
       return;
@@ -131,8 +231,9 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
     }
   };
 
-  const handleProceedCashfree = () => {
+  const handleProceedCashfree = async () => {
     setCheckoutNotice(null);
+    setCheckoutError(null);
     if (effectiveAmount < MIN_DONATION_AMOUNT) {
       setValidationError(
         `न्यूनतम सहयोग राशि ₹${MIN_DONATION_AMOUNT} है — कृपया ₹${MIN_DONATION_AMOUNT} या उससे अधिक राशि चुनें अथवा दर्ज करें।`
@@ -140,9 +241,48 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
       return;
     }
     setValidationError(null);
-    setCheckoutNotice(
-      `आपने ₹${effectiveAmount.toLocaleString('hi-IN')} का सहयोग चुना है। Cashfree पेमेंट गेटवे शीघ्र ही यहाँ लाइव जोड़ा जाएगा — अभी आप नीचे दिए गए QR कोड से सीधे भुगतान कर सकते हैं और रसीद WhatsApp पर भेज सकते हैं।`
-    );
+    setIsProcessingPayment(true);
+    try {
+      const res = await fetch('/api/v1/public/donations/cashfree-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: effectiveAmount,
+          customerName: donorName,
+          customerPhone: donorPhone,
+          customerCity: donorCity,
+          returnUrl: `${window.location.origin}/subscription`,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.data?.paymentSessionId) {
+        setCheckoutError(
+          json?.error?.message ||
+            json?.message ||
+            'कैशफ्री पेमेंट गेटवे अभी सर्वर पर सक्रिय नहीं है। कृपया थोड़े समय बाद पुनः प्रयास करें।'
+        );
+        return;
+      }
+
+      const CashfreeFactory = await loadCashfreeSdk();
+      const mode = json.data.environment === 'sandbox' ? 'sandbox' : 'production';
+      const cashfree = CashfreeFactory({ mode });
+      await cashfree.checkout({
+        paymentSessionId: json.data.paymentSessionId,
+        redirectTarget: '_self',
+      });
+    } catch (err: any) {
+      setCheckoutError(err?.message || 'भुगतान प्रारंभ करने में समस्या आई। कृपया पुनः प्रयास करें।');
+    } finally {
+      setIsProcessingPayment(false);
+    }
+  };
+
+  const handleCopyUpi = () => {
+    if (!donationConfig.upiId) return;
+    navigator.clipboard?.writeText(donationConfig.upiId).catch(() => {});
+    setUpiCopied(true);
+    setTimeout(() => setUpiCopied(false), 2000);
   };
 
   const handleSendQrReceiptWhatsApp = () => {
@@ -369,6 +509,13 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
             </div>
           )}
 
+          {checkoutError && (
+            <div className="p-3.5 rounded-xl bg-amber-950/70 border border-amber-500/60 text-amber-200 text-xs font-semibold leading-relaxed flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
+              <span>{checkoutError}</span>
+            </div>
+          )}
+
           {checkoutNotice && (
             <div className="p-3.5 rounded-xl bg-emerald-950/70 border border-emerald-500/50 text-emerald-200 text-xs font-semibold leading-relaxed">
               {checkoutNotice}
@@ -386,15 +533,27 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
             <button
               type="button"
               onClick={handleProceedCashfree}
-              disabled={effectiveAmount < MIN_DONATION_AMOUNT}
+              disabled={effectiveAmount < MIN_DONATION_AMOUNT || isProcessingPayment}
               className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#344FD6] to-indigo-600 hover:from-blue-600 hover:to-indigo-500 disabled:opacity-40 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg cursor-pointer transition-all"
             >
-              <CreditCard className="w-4 h-4" />
-              <span>Cashfree से ऑनलाइन भुगतान (शीघ्र सक्रिय)</span>
+              {isProcessingPayment ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <CreditCard className="w-4 h-4" />
+              )}
+              <span>
+                {isProcessingPayment
+                  ? 'भुगतान पेज खुल रहा है...'
+                  : donationConfig.cashfreeConfigured
+                  ? `Cashfree से ₹${effectiveAmount.toLocaleString('hi-IN')} का भुगतान करें`
+                  : 'Cashfree से ऑनलाइन भुगतान करें'}
+              </span>
             </button>
           </div>
           <p className="text-[11px] text-slate-400 text-center">
-            Cashfree पेमेंट गेटवे पहले से स्वीकृत है और जल्द ही यहाँ सीधे ऑनलाइन चेकआउट (UPI, कार्ड, नेटबैंकिंग) के रूप में जोड़ा जाएगा।
+            {donationConfig.cashfreeConfigured
+              ? 'सुरक्षित Cashfree पेमेंट गेटवे सक्रिय है (UPI, डेबिट/क्रेडिट कार्ड, नेटबैंकिंग उपलब्ध)।'
+              : 'सुरक्षित Cashfree पेमेंट गेटवे सर्वर सीक्रेट कुंजियाँ सक्रिय होते ही तुरंत ऑनलाइन भुगतान के लिए चालू हो जाएगा।'}
           </p>
         </div>
       </section>
@@ -402,25 +561,30 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
       {/* Direct QR Code Payment Box (Screenshot 2 Style) */}
       <section className="max-w-4xl mx-auto px-4 pb-10">
         <div className="rounded-2xl bg-gradient-to-r from-indigo-950 via-slate-900 to-slate-900 border border-indigo-400/40 p-5 sm:p-7 shadow-2xl grid grid-cols-1 md:grid-cols-[auto_1fr] gap-6 items-center">
-          {/* QR Box */}
-          <div className="mx-auto md:mx-0 bg-white p-3 rounded-2xl shadow-xl border-4 border-amber-300/80 w-48 h-48 sm:w-52 sm:h-52 flex flex-col items-center justify-center text-slate-900 shrink-0">
-            {!qrImageError ? (
+          {/* QR Box (Blurred until Master Admin adds & enables QR code) */}
+          <div className="relative mx-auto md:mx-0 bg-white p-3 rounded-2xl shadow-xl border-4 border-amber-300/80 w-48 h-48 sm:w-52 sm:h-52 flex flex-col items-center justify-center text-slate-900 shrink-0 overflow-hidden">
+            {isQrVisible ? (
               <img
-                src="/brand/donation-qr.png"
-                alt="सीधे भुगतान हेतु QR कोड"
+                src={donationConfig.qrImageUrl}
+                alt="सीधे भुगतान हेतु आधिकारिक QR कोड"
                 onError={() => setQrImageError(true)}
                 className="w-full h-full object-contain rounded-lg"
               />
             ) : (
-              <div className="flex flex-col items-center justify-center text-center p-2 space-y-2">
-                <QrCode className="w-20 h-20 text-slate-900 stroke-[1.5]" />
-                <span className="text-[11px] font-black text-slate-900 leading-tight">
-                  UPI QR कोड शीघ्र जोड़ा जाएगा
-                </span>
-                <span className="text-[9px] text-slate-500">
-                  (`public/brand/donation-qr.png`)
-                </span>
-              </div>
+              <>
+                <div className="flex flex-col items-center justify-center text-center blur-md opacity-60 select-none pointer-events-none">
+                  <QrCode className="w-32 h-32 text-slate-900 stroke-[1.75]" />
+                </div>
+                <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm flex flex-col items-center justify-center text-center p-3 space-y-1.5">
+                  <Lock className="w-6 h-6 text-amber-300" />
+                  <span className="text-xs font-black text-white leading-tight">
+                    QR कोड शीघ्र उपलब्ध होगा
+                  </span>
+                  <span className="text-[10px] font-semibold text-amber-200 leading-snug">
+                    मास्टर एडमिन द्वारा QR कोड अपडेट होते ही यहाँ स्पष्ट दिखाई देगा।
+                  </span>
+                </div>
+              </>
             )}
           </div>
 
@@ -428,17 +592,31 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
           <div className="space-y-3 text-center md:text-left">
             <div className="inline-flex items-center gap-1.5 bg-amber-400/20 text-amber-300 border border-amber-400/40 px-2.5 py-0.5 rounded-full text-[11px] font-bold">
               <Award className="w-3.5 h-3.5" />
-              त्वरित एवं सीधा सहयोग
+              {donationConfig.label}
             </div>
             <h2 className="text-xl sm:text-2xl font-black text-white">
               QR कोड स्कैन कर सीधे सहयोग करें
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              स्वतंत्र पत्रकारिता को सहयोग करना बेहद सरल है। बिना किसी लॉगिन या लंबी प्रक्रिया के,
-              किसी भी UPI ऐप (PhonePe, Google Pay, Paytm, BHIM) से यह QR कोड स्कैन कर सीधे भुगतान कर सकते हैं।
-              भुगतान होने के बाद स्क्रीनशॉट या ट्रांज़ैक्शन नंबर हमें WhatsApp या ईमेल ({SUPPORT_EMAIL}) पर भेज दें —
-              हमारी टीम आपको पुष्टि संदेश एवं डिजिटल आभार रसीद भेज देगी।
+              {isQrVisible
+                ? `बिना किसी लॉगिन या लंबी प्रक्रिया के किसी भी UPI ऐप (PhonePe, Google Pay, Paytm, BHIM) से यह QR कोड स्कैन कर सीधे भुगतान कर सकते हैं। भुगतान के बाद रसीद WhatsApp या ईमेल (${SUPPORT_EMAIL}) पर भेज दें।`
+                : 'आधिकारिक भुगतान QR कोड मास्टर एडमिन द्वारा सत्यापित कर यहाँ शीघ्र लाइव किया जाएगा। सुरक्षा कारणों से तब तक इस स्थान को ब्लर (धुंधला) रखा गया है।'}
             </p>
+            {isQrVisible && donationConfig.upiId && (
+              <div className="inline-flex items-center gap-2 bg-slate-950/80 border border-slate-700 px-3 py-1.5 rounded-xl text-xs">
+                <span className="text-slate-400">UPI आईडी:</span>
+                <span className="font-mono font-bold text-amber-300">{donationConfig.upiId}</span>
+                <button
+                  type="button"
+                  onClick={handleCopyUpi}
+                  className="text-slate-300 hover:text-white cursor-pointer"
+                  title="UPI आईडी कॉपी करें"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+                {upiCopied && <span className="text-[10px] text-emerald-400 font-bold">कॉपी हुआ ✓</span>}
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-1">
               <button
                 type="button"

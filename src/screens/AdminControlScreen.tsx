@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { DonationQrSettingsCard } from '../components/admin/DonationQrSettingsCard';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -2426,6 +2427,9 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
         {/* TAB 6: BUSINESS MANAGEMENT & MONETIZATION (MASTER EXECUTION 025) */}
         {activeTab === 'monetization' && (
           <div className="bg-white p-3.5 sm:p-5 rounded-xl border border-slate-200 shadow-2xs space-y-4 text-xs">
+            {/* Master Admin Donation QR Code & Cashfree Status Control */}
+            <DonationQrSettingsCard />
+
             {/* Header & Sub-Navigation */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div className="flex items-start gap-2.5 min-w-0">

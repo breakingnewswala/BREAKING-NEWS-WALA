@@ -72,6 +72,12 @@ import {
   AD_PLACEMENT_SLOTS,
 } from './monetization/index.js';
 import {
+  getDonationConfig,
+  saveDonationConfig,
+  createCashfreeDonationOrder,
+  verifyCashfreeDonationOrder,
+} from './monetization/donationConfigService.js';
+import {
   PreferenceManager,
   EngagementManager,
   RecommendationEngine,
@@ -9211,6 +9217,62 @@ export async function handleApiRequest(req, res) {
       return sendSuccess(res, evt, 201);
     } catch (err) {
       return sendError(res, err.statusCode || 400, err.code || 'ERR_TELEMETRY_FAILED', err.message);
+    }
+  }
+
+  // Public & Master Admin Donation QR Code + Cashfree Order Endpoints
+  if (pathname === '/api/v1/public/donation-config' && req.method === 'GET') {
+    try {
+      const cfg = await getDonationConfig();
+      return sendSuccess(res, cfg);
+    } catch (err) {
+      return sendError(res, err.statusCode || 500, err.code || 'ERR_DONATION_CONFIG', err.message);
+    }
+  }
+
+  if (pathname === '/api/v1/admin/donation-config' && (req.method === 'PUT' || req.method === 'POST')) {
+    if (!user) {
+      return sendError(res, 401, 'ERR_UNAUTHORIZED', 'प्रमाणीकरण आवश्यक है।');
+    }
+    const roleList = Array.isArray(user.roles)
+      ? user.roles.map((r) => String(r).toUpperCase())
+      : [String(user.role || '').toUpperCase()];
+    if (!roleList.some((r) => ['MASTER_ADMIN', 'ADMIN', 'SUPER_ADMIN'].includes(r))) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'QR कोड बदलने का अधिकार केवल मास्टर एडमिन के पास है।');
+    }
+    try {
+      const body = await parseRequestBody(req);
+      const saved = await saveDonationConfig(body, user);
+      return sendSuccess(res, saved);
+    } catch (err) {
+      return sendError(res, err.statusCode || 400, err.code || 'ERR_DONATION_CONFIG_SAVE', err.message);
+    }
+  }
+
+  if (pathname === '/api/v1/public/donations/cashfree-order' && req.method === 'POST') {
+    try {
+      const body = await parseRequestBody(req);
+      const order = await createCashfreeDonationOrder({
+        amount: body.amount,
+        customerName: body.customerName,
+        customerPhone: body.customerPhone,
+        customerEmail: body.customerEmail,
+        customerCity: body.customerCity,
+        returnUrl: body.returnUrl,
+      });
+      return sendSuccess(res, order, 201);
+    } catch (err) {
+      return sendError(res, err.statusCode || 500, err.code || 'ERR_CASHFREE_ORDER_FAILED', err.message);
+    }
+  }
+
+  const cashfreeVerifyMatch = pathname.match(/^\/api\/v1\/public\/donations\/cashfree-order\/([A-Za-z0-9_-]+)$/);
+  if (cashfreeVerifyMatch && req.method === 'GET') {
+    try {
+      const status = await verifyCashfreeDonationOrder(cashfreeVerifyMatch[1]);
+      return sendSuccess(res, status);
+    } catch (err) {
+      return sendError(res, err.statusCode || 500, err.code || 'ERR_CASHFREE_VERIFY_FAILED', err.message);
     }
   }
 
