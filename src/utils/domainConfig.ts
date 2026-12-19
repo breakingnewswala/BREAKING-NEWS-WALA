@@ -1,3 +1,6 @@
+import { buildArticleSeoPath } from './locationUtils';
+import type { ArticleItem } from '../types';
+
 /**
  * Multi-domain origin & share URL utilities.
  * Supports breakingnewswala.com (digital portal) and khabaridas.com (newspaper portal)
@@ -30,8 +33,13 @@ export function isKhabaridasDomain(): boolean {
   );
 }
 
-export function getArticleShareUrl(slugOrId: string): string {
-  const cleanId = encodeURIComponent(slugOrId);
+export function getArticleShareUrl(
+  slugOrArticle: string | (Partial<ArticleItem> & { id?: string; slug?: string })
+): string {
+  if (typeof slugOrArticle === 'object' && slugOrArticle !== null) {
+    return `${getActiveOrigin()}${buildArticleSeoPath(slugOrArticle)}`;
+  }
+  const cleanId = encodeURIComponent(slugOrArticle);
   return `${getActiveOrigin()}/article/${cleanId}`;
 }
 

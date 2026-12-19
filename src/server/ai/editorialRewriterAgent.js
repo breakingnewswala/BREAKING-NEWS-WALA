@@ -87,26 +87,130 @@ function normalizeHindiSpelling(str = '') {
     .toLowerCase();
 }
 
-export function resolveDistrictObjFromText(text = '') {
-  if (!text) return null;
-  const hay = String(text);
-  const normHay = normalizeHindiSpelling(hay);
-  for (const d of MP_55_DISTRICTS) {
-    if (
-      hay.includes(d.nameHi) ||
-      hay.toLowerCase().includes(d.nameEn.toLowerCase()) ||
-      normHay.includes(normalizeHindiSpelling(d.nameHi))
-    ) {
-      return d;
-    }
-  }
-  return null;
+const DISTRICT_FALSE_POSITIVE_WORDS = [
+  'आधार', 'निर्धारित', 'निर्धारण', 'साधारण', 'अवधारणा', 'धारणा', 'धारा', 'सुधार',
+  'उधार', 'धारक', 'धारी', 'आधारित', 'हथियार', 'मूसलाधार', 'धारदार', 'किरदार',
+  'परिवार', 'रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार',
+  'सागरिक', 'महासागर', 'जनसागर', 'कटनीस', 'सिंधिया', 'सीधी-सादी',
+];
+
+const DISTRICT_TOKEN_ALIASES = {
+  'dist-bhopal': ['भोपाल', 'bhopal'],
+  'dist-indore': ['इंदौर', 'इन्दौर', 'indore'],
+  'dist-gwalior': ['ग्वालियर', 'gwalior'],
+  'dist-jabalpur': ['जबलपुर', 'जबलपूर', 'jabalpur'],
+  'dist-narmadapuram': ['नर्मदापुरम', 'होशंगाबाद', 'narmadapuram', 'hoshangabad'],
+  'dist-khargone': ['खरगोन', 'पश्चिम निमाड़', 'khargone'],
+  'dist-khandwa': ['खंडवा', 'खण्डवा', 'पूर्वी निमाड़', 'khandwa'],
+  'dist-pandhurna': ['पांढुर्णा', 'पांढुर्ना', 'pandhurna'],
+  'dist-badwani': ['बड़वानी', 'बडवानी', 'barwani'],
+  'dist-dindori': ['डिंडोरी', 'डिण्डोरी', 'dindori'],
+  'dist-chhindwara': ['छिंदवाड़ा', 'छिन्दवाड़ा', 'chhindwara'],
+  'dist-bhind': ['भिंड', 'भिण्ड', 'bhind'],
+  'dist-mandla': ['मंडला', 'मण्डला', 'mandla'],
+  'dist-mandsaur': ['मंदसौर', 'मन्दसौर', 'mandsaur'],
+  'dist-dhar': ['धार', 'dhar'],
+};
+
+function escapeRegexChars(str = '') {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export function detectLocationFromText(text = '', fallback = '') {
+function countWholeTokenMatches(text = '', term = '') {
+  if (!text || !term) return 0;
+  const isAscii = /^[a-z0-9\s\-]+$/i.test(term);
+  const esc = escapeRegexChars(term);
+  const pattern = isAscii
+    ? new RegExp(`(?:^|[^a-zA-Z0-9])${esc}(?:$|[^a-zA-Z0-9])`, 'gi')
+    : new RegExp(
+        `(?:^|[\\s,।.:;!?'"()\\[\\]\\-–—/])` +
+          esc +
+          `(?:$|[\\s,।.:;!?'"()\\[\\]\\-–—/]|में|का|की|के|से|को|पर|तक|स्थित|निवासी|जिला|ज़िला|जिले|ज़िले|शहर|ब्यूरो|पुलिस|प्रशासन|कलेक्टर|अस्पताल)`,
+        'gu'
+      );
+  const matches = text.match(pattern);
+  return matches ? matches.length : 0;
+}
+
+function sanitizeFalsePositiveDistrictWords(text = '') {
+  let clean = String(text || '');
+  for (const fp of DISTRICT_FALSE_POSITIVE_WORDS) {
+    clean = clean.split(fp).join(' ');
+  }
+  return clean;
+}
+
+/**
+ * Weighted full-article exact district detector.
+ * Prevents false substring matches (e.g., "धार" inside "निर्धारित" / "आधार")
+ * and prioritizes headline + dateline + summary over incidental body mentions.
+ */
+export function resolveDistrictObjFromText(text = '', extra = {}) {
+  const fullText = String(text || '');
+  const titleText = String(extra?.title || extra?.headline || '').trim();
+  const subText = String(extra?.subheadline || extra?.summary || '').trim();
+  const bodyText = String(extra?.body || extra?.content || fullText).trim();
+  if (!fullText && !titleText && !subText && !bodyText) return null;
+
+  // Mask well-known words that accidentally contain short district names like "धार"
+  const safeTitle = sanitizeFalsePositiveDistrictWords(titleText);
+  const safeSub = sanitizeFalsePositiveDistrictWords(subText);
+  const safeBody = sanitizeFalsePositiveDistrictWords(bodyText);
+
+  // Extract explicit dateline segment from start of body (e.g. "जबलपुर (बीएनडब्ल्यू न्यूज़ डेस्क)।", "इंदौर, नईदुनिया।")
+  const leadWindow = safeBody.slice(0, 140);
+  const datelineMatch = leadWindow.match(
+    /^\s*(?:\*\*)?([\u0900-\u097FA-Za-z\s]{2,32}?)(?:\s*\([^)]{1,40}\)|\s*,\s*[\u0900-\u097FA-Za-z\s]{1,35})?\s*[।:.\-–—]/u
+  );
+  const datelineText = datelineMatch ? datelineMatch[1].trim() : leadWindow.slice(0, 60);
+
+  let bestDistrict = null;
+  let bestScore = 0;
+
+  for (const d of MP_55_DISTRICTS) {
+    const baseHi = d.nameHi.replace(/\s*\([^)]*\)\s*/g, '').trim();
+    const aliases = new Set([
+      baseHi,
+      d.nameHi,
+      d.nameEn,
+      ...(DISTRICT_TOKEN_ALIASES[d.id] || []),
+    ]);
+
+    let score = 0;
+    for (const term of aliases) {
+      if (!term || term.length < 2) continue;
+      if (safeTitle) {
+        const titleHits = countWholeTokenMatches(safeTitle, term);
+        if (titleHits > 0) score += 15 + Math.min(titleHits - 1, 2) * 5;
+      }
+      if (datelineText) {
+        const dateHits = countWholeTokenMatches(datelineText, term);
+        if (dateHits > 0) score += 14;
+      }
+      if (safeSub) {
+        const subHits = countWholeTokenMatches(safeSub, term);
+        if (subHits > 0) score += 7;
+      }
+      if (safeBody) {
+        const bodyHits = countWholeTokenMatches(safeBody, term);
+        if (bodyHits > 0) score += Math.min(bodyHits, 6) * 2;
+      }
+    }
+
+    // Prefer exact headline/dateline hit strongly; break ties with longer specific names
+    if (score > bestScore || (score > 0 && score === bestScore && baseHi.length > (bestDistrict?.nameHi || '').length)) {
+      bestScore = score;
+      bestDistrict = d;
+    }
+  }
+
+  return bestScore >= 2 ? bestDistrict : null;
+}
+
+export function detectLocationFromText(text = '', fallback = '', extra = {}) {
   const safeFallback = sanitizePlaceLabel(fallback);
-  if (!text) return safeFallback;
-  const found = resolveDistrictObjFromText(text);
+  if (!text && !extra?.title) return safeFallback;
+  const found = resolveDistrictObjFromText(text, extra);
   return found ? found.nameHi : safeFallback;
 }
 
@@ -650,21 +754,35 @@ ${sourceBodyForPrompt}
     (options.districtId === undefined && !safeOptDistrict);
 
   const detectedDistObj = resolveDistrictObjFromText(
-    `${rewrittenTitle} ${rewrittenSubheadline} ${cleanRawBody}`
+    `${rewrittenTitle} ${rewrittenSubheadline} ${cleanRawBody}`,
+    {
+      title: rewrittenTitle || cleanRawTitle,
+      subheadline: rewrittenSubheadline || cleanRawSummary,
+      body: rewrittenBody || cleanRawBody,
+    }
   );
   const resolvedCategory =
     !options.categoryName || options.categoryName === 'AUTO' || options.categoryName === 'मध्य प्रदेश'
       ? aiCategory || detectCategoryFromText(`${rewrittenTitle} ${cleanRawBody}`, item.category || 'मध्य प्रदेश')
       : aiCategory || item.category || options.categoryName;
 
+  // Check if headline/dateline alone gives an unambiguous high-confidence district (overrides stale wrong pick like "धार")
+  const headlineDistObj = resolveDistrictObjFromText(rewrittenTitle || cleanRawTitle, {
+    title: rewrittenTitle || cleanRawTitle,
+    subheadline: rewrittenSubheadline || cleanRawSummary,
+    body: cleanRawBody.slice(0, 140),
+  });
+
   const normalizedDistrictId = isExplicitStateOnly
     ? null
     : isAutoDetectMode
     ? (detectedDistObj?.id || null)
-    : (options.districtId || detectedDistObj?.id || null);
+    : (headlineDistObj?.id && options.preferHeadlineLocation ? headlineDistObj.id : (options.districtId || detectedDistObj?.id || null));
   const resolvedDistrictName = isExplicitStateOnly
     ? ''
-    : (safeOptDistrict || aiDistrict || detectedDistObj?.nameHi || '');
+    : (options.preferHeadlineLocation && headlineDistObj?.nameHi
+      ? headlineDistObj.nameHi
+      : (safeOptDistrict || aiDistrict || detectedDistObj?.nameHi || ''));
 
   const fallbackSeo = buildFallbackSeoAndHashtags({
     headline: rewrittenTitle,
@@ -788,6 +906,7 @@ export async function rewriteArticleForNewsroom({
       userRole,
       skipInlineImageInjection: true,
       useAi: true,
+      preferHeadlineLocation: true,
     }
   );
 

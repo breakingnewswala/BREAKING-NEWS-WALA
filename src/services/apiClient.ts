@@ -670,7 +670,9 @@ export const apiClient = {
       if (params?.page) query.set('page', String(params.page));
       if (params?.limit) query.set('limit', String(params.limit || 50));
 
-      const res = await request<ArticleDetail[]>(`/articles?${query.toString()}`);
+      const res = await request<ArticleDetail[]>(`/articles?${query.toString()}`, {
+        cache: 'no-store',
+      });
       if (res.success && Array.isArray(res.data)) {
         return {
           items: res.data,
@@ -949,7 +951,9 @@ export const apiClient = {
       if (params?.page) query.set('page', String(params.page));
       if (params?.limit) query.set('limit', String(params.limit || 50));
 
-      const res = await request<ArticleDetail[]>(`/articles?${query.toString()}`);
+      const res = await request<ArticleDetail[]>(`/articles?${query.toString()}`, {
+        cache: 'no-store',
+      });
       if (res.success && Array.isArray(res.data)) {
         return {
           items: res.data,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
   Share2,
@@ -27,6 +27,7 @@ import { getArticleShareUrl } from '../utils/domainConfig';
 import { BnwAiService } from '../services/aiService';
 import { apiClient } from '../services/apiClient';
 import { formatNewsTimestamp } from '../components/NewsCard';
+import { formatLocationBadge } from '../utils/locationUtils';
 
 function renderInlineBold(text: string): React.ReactNode {
   const parts = String(text || '').split(/(\*\*[^*]+\*\*)/g);
@@ -303,8 +304,83 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
     }
   };
 
+  // Keep SEO tags/hashtags in <meta name="keywords"> & JSON-LD NewsArticle schema (hidden from visible footer!)
+  useEffect(() => {
+    const keywordList = Array.from(
+      new Set([...(article.tags || []), ...(article.hashtags || [])].map((t) => String(t).replace(/^#/, '').trim()).filter(Boolean))
+    );
+    if (keywordList.length > 0) {
+      let metaKw = document.querySelector<HTMLMetaElement>('meta[name="keywords"]');
+      if (!metaKw) {
+        metaKw = document.createElement('meta');
+        metaKw.name = 'keywords';
+        document.head.appendChild(metaKw);
+      }
+      metaKw.content = keywordList.join(', ');
+    }
+    const schemaId = 'bnw-article-jsonld';
+    let scriptEl = document.getElementById(schemaId) as HTMLScriptElement | null;
+    if (!scriptEl) {
+      scriptEl = document.createElement('script');
+      scriptEl.id = schemaId;
+      scriptEl.type = 'application/ld+json';
+      document.head.appendChild(scriptEl);
+    }
+    const canonicalUrl = getArticleShareUrl(article);
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'NewsArticle',
+      headline: article.title,
+      description: article.subheadline || article.summary || '',
+      image: article.featuredImage || article.imageUrl ? [article.featuredImage || article.imageUrl] : undefined,
+      datePublished: article.publishedAt || article.createdAt,
+      dateModified: article.updatedAt || article.publishedAt || article.createdAt,
+      keywords: keywordList.join(', '),
+      articleSection: article.categoryName || 'मध्य प्रदेश',
+      author: { '@type': 'Person', name: article.authorName || 'बीएनडब्ल्यू न्यूज़ डेस्क' },
+      mainEntityOfPage: { '@type': 'WebPage', '@id': canonicalUrl },
+    };
+    scriptEl.textContent = JSON.stringify(jsonLd);
+    return () => {
+      const existing = document.getElementById(schemaId);
+      if (existing) existing.remove();
+    };
+  }, [article]);
+
+  // Prioritize related stories:
+  // 1) First 4 from the SAME district
+  // 2) Same state
+  // 3) Suggested / other recent stories
+  const prioritizedRelatedArticles = useMemo(() => {
+    const others = (relatedArticles || []).filter(
+      (r) => r.id !== article.id && (!r.status || r.status === 'PUBLISHED')
+    );
+    const curDist = String(article.districtName || '').trim().toLowerCase();
+    const curDistId = String(article.districtId || '').trim().toLowerCase();
+    const curState = String((article as any).stateName || 'मध्य प्रदेश').trim().toLowerCase();
+
+    const sameDistrict: ArticleItem[] = [];
+    const sameState: ArticleItem[] = [];
+    const otherStories: ArticleItem[] = [];
+
+    for (const item of others) {
+      const iDist = String(item.districtName || '').trim().toLowerCase();
+      const iDistId = String(item.districtId || '').trim().toLowerCase();
+      const iState = String((item as any).stateName || 'मध्य प्रदेश').trim().toLowerCase();
+      if ((curDist && iDist && curDist === iDist) || (curDistId && iDistId && curDistId === iDistId)) {
+        sameDistrict.push(item);
+      } else if (curState && iState && curState === iState) {
+        sameState.push(item);
+      } else {
+        otherStories.push(item);
+      }
+    }
+
+    return [...sameDistrict.slice(0, 4), ...sameDistrict.slice(4), ...sameState, ...otherStories];
+  }, [relatedArticles, article]);
+
   const handleCopyLink = () => {
-    const url = getArticleShareUrl(article.slug || article.id);
+    const url = getArticleShareUrl(article);
     navigator.clipboard.writeText(url);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
@@ -336,7 +412,10 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
             </button>
             <span className="hidden sm:inline text-slate-300">/</span>
             <span className="hidden sm:inline text-xs font-semibold text-slate-500 truncate">
-              {article.categoryName || 'मध्य प्रदेश'} {article.districtName ? `• ${article.districtName}` : ''}
+              {formatLocationBadge(article.districtName, (article as any).stateName)}
+              {article.categoryName && article.categoryName !== ((article as any).stateName || 'मध्य प्रदेश')
+                ? ` • ${article.categoryName}`
+                : ''}
             </span>
           </div>
 
@@ -399,7 +478,7 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* LEFT 8 COLUMNS: Main Editorial Reader Canvas */}
           <article className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 sm:p-6 md:p-7">
-        {/* Category & District Chips */}
+        {/* Category & Single Unified Location Chip */}
         <div className="flex flex-wrap items-center gap-2 mb-2">
           {article.isBreaking && (
             <span className="bg-[#ED1727] text-white text-xs font-news-stylish px-2.5 py-0.5 rounded shadow-xs flex items-center gap-1">
@@ -408,18 +487,17 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
             </span>
           )}
 
-          {article.categoryName && (
-            <span className="bg-blue-50 text-[#344FD6] border border-blue-200 text-xs font-bold px-2.5 py-0.5 rounded">
-              {article.categoryName}
-            </span>
-          )}
+          {article.categoryName &&
+            (!article.districtName || article.categoryName !== ((article as any).stateName || 'मध्य प्रदेश')) && (
+              <span className="bg-blue-50 text-[#344FD6] border border-blue-200 text-xs font-bold px-2.5 py-0.5 rounded">
+                {article.categoryName}
+              </span>
+            )}
 
           {(article.districtName || (article as any).stateName) && (
             <span className="bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold px-2.5 py-0.5 rounded flex items-center gap-1">
               <MapPin className="w-3 h-3 text-red-600" />
-              {article.districtName
-                ? ((article as any).stateName ? `${(article as any).stateName} • ${article.districtName}` : article.districtName)
-                : ((article as any).stateName || 'मध्य प्रदेश')}
+              {formatLocationBadge(article.districtName, (article as any).stateName)}
             </span>
           )}
         </div>
@@ -810,7 +888,39 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
             );
           };
 
-          const endGallery = allBodyImages.filter((im) => !im.placement || im.placement === 'END_GALLERY');
+          // Deduplicate bottom gallery: never repeat cover/above/after-headline/inline photos!
+          const shownUrlSet = new Set<string>();
+          const normUrl = (u?: string) => String(u || '').trim().replace(/^http:\/\//i, 'https://');
+          if (featUrl && ['ABOVE_HEADLINE', 'AFTER_HEADLINE', 'AFTER_SUBHEADING'].includes(featPlacement)) {
+            shownUrlSet.add(normUrl(featUrl));
+          }
+          (article.galleryImages || []).forEach((img) => {
+            if (['ABOVE_HEADLINE', 'AFTER_HEADLINE', 'AFTER_SUBHEADING'].includes(img.placement || '')) {
+              shownUrlSet.add(normUrl(img.url));
+            }
+          });
+          rawParas.forEach((p) => {
+            const tr = p.trim();
+            if (tr.startsWith('[INLINE_IMAGE:')) {
+              const inner = tr.slice('[INLINE_IMAGE:'.length, tr.endsWith(']') ? -1 : undefined);
+              const [inlineUrl] = inner.split('|');
+              if (inlineUrl) shownUrlSet.add(normUrl(inlineUrl));
+            }
+          });
+          allBodyImages.forEach((im) => {
+            if (['AFTER_PARAGRAPH_1', 'AFTER_PARAGRAPH_2', 'MID_BODY'].includes(im.placement || '')) {
+              shownUrlSet.add(normUrl(im.url));
+            }
+          });
+
+          const seenGalleryKeys = new Set<string>();
+          const endGallery = allBodyImages.filter((im) => {
+            if (im.placement && im.placement !== 'END_GALLERY') return false;
+            const nu = normUrl(im.url);
+            if (!nu || shownUrlSet.has(nu) || seenGalleryKeys.has(nu)) return false;
+            seenGalleryKeys.add(nu);
+            return true;
+          });
           let textParaSeen = 0;
 
           return (
@@ -931,30 +1041,8 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
           );
         })()}
 
-        {/* Tags & Hashtags */}
-        {((article.tags && article.tags.length > 0) || (article.hashtags && article.hashtags.length > 0)) && (
-          <div className="mt-6 pt-4 border-t border-slate-200">
-            <p className="text-xs font-bold text-slate-500 mb-2 uppercase">संबंधित विषय, टैग्स व #हैशटैग:</p>
-            <div className="flex flex-wrap gap-1.5">
-              {(article.tags || []).map((tag) => (
-                <span
-                  key={tag}
-                  className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors"
-                >
-                  {tag.startsWith('#') ? tag : `#${tag}`}
-                </span>
-              ))}
-              {(article.hashtags || []).map((hash) => (
-                <span
-                  key={hash}
-                  className="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs px-2.5 py-1 rounded-md font-bold cursor-pointer transition-colors"
-                >
-                  {hash.startsWith('#') ? hash : `#${hash}`}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* Visible tags/hashtags block intentionally removed from footer;
+            tags & hashtags remain active in <meta name="keywords">, JSON-LD NewsArticle schema, and site search */}
 
         {/* Social Share & Copy Buttons */}
         <div className="mt-6 p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-wrap items-center justify-between gap-3">
@@ -962,7 +1050,7 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
           <div className="flex items-center gap-2">
             <a
               href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
-                `*${article.title}*\n\nपूरी खबर पढ़ें 'ब्रेकिंग न्यूज़ वाला' पर:\n${getArticleShareUrl(article.slug || article.id)}`
+                `*${article.title}*\n\nपूरी खबर पढ़ें 'ब्रेकिंग न्यूज़ वाला' पर:\n${getArticleShareUrl(article)}`
               )}`}
               target="_blank"
               rel="noopener noreferrer"
@@ -982,15 +1070,17 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
           </div>
         </div>
 
-        {/* Related Articles Section */}
-        {relatedArticles.length > 0 && (
+        {/* Related Articles Section (Bottom Priority: District -> State -> Suggested) */}
+        {prioritizedRelatedArticles.length > 0 && (
           <div className="mt-8 pt-6 border-t border-slate-200">
             <h3 className="text-base md:text-lg font-news-editorial font-bold text-slate-900 mb-3 flex items-center gap-1.5">
               <span className="w-1.5 h-4 bg-[#ED1727] rounded-full inline-block" />
-              अन्य संबंधित खबरें (मध्य प्रदेश)
+              {article.districtName
+                ? `${article.districtName} व मध्य प्रदेश की अन्य खबरें`
+                : 'अन्य संबंधित खबरें (मध्य प्रदेश)'}
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {relatedArticles.slice(0, 4).map((rel) => (
+              {prioritizedRelatedArticles.slice(0, 4).map((rel) => (
                 <div
                   key={rel.id}
                   onClick={() => onRelatedArticleClick(rel.id)}
@@ -1004,8 +1094,8 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
                     />
                   )}
                   <div className="flex-1 min-w-0">
-                    <span className="text-[10px] font-bold text-[#344FD6] uppercase">
-                      {rel.districtName || rel.categoryName}
+                    <span className="text-[10px] font-bold text-[#344FD6]">
+                      {formatLocationBadge(rel.districtName, (rel as any).stateName)}
                     </span>
                     <p className="text-xs font-bold text-slate-800 line-clamp-2 mt-0.5 leading-snug">
                       {rel.title}
@@ -1098,16 +1188,16 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
         </div>
           </article>
 
-          {/* RIGHT 4 COLUMNS: Sticky Related Stories Sidebar (NaiDunia Style) */}
+          {/* RIGHT 4 COLUMNS: Sticky Related Stories Sidebar (4 Same District -> State -> Suggested) */}
           <aside className="lg:col-span-4 space-y-5 lg:sticky lg:top-[116px]">
-            {relatedArticles.length > 0 && (
+            {prioritizedRelatedArticles.length > 0 && (
               <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 space-y-3">
                 <h3 className="text-sm font-news-editorial font-bold text-slate-900 pb-2 border-b border-slate-200 flex items-center gap-2">
                   <span className="w-1.5 h-4 bg-[#ED1727] rounded-full inline-block" />
                   <span>खबरें और भी (ताज़ा समाचार)</span>
                 </h3>
                 <div className="divide-y divide-slate-100">
-                  {relatedArticles.slice(0, 6).map((rel) => {
+                  {prioritizedRelatedArticles.slice(0, 10).map((rel) => {
                     const relImg = rel.featuredImage || rel.imageUrl;
                     return (
                       <div
@@ -1128,7 +1218,7 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
                         )}
                         <div className="min-w-0 flex-1">
                           <span className="text-[10px] font-bold text-[#344FD6] block">
-                            {rel.districtName || rel.categoryName || 'मध्य प्रदेश'}
+                            {formatLocationBadge(rel.districtName, (rel as any).stateName)}
                           </span>
                           <p className="text-xs font-bold text-slate-800 group-hover:text-[#ED1727] line-clamp-2 leading-snug mt-0.5">
                             {rel.title}

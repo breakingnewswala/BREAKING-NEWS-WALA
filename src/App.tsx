@@ -25,6 +25,7 @@ import { Footer } from './components/Footer';
 import { StagingBanner } from './components/common/StagingBanner';
 import { PolicySectionKey } from './types';
 import { getArticleShareUrl, isKhabaridasDomain } from './utils/domainConfig';
+import { buildArticleSeoPath, parseArticleSlugFromLocation } from './utils/locationUtils';
 import { PwaInstallPopup } from './components/PwaInstallPrompt';
 import { OnboardingModal } from './components/OnboardingModal';
 import { playNotificationChime } from './utils/notificationSound';
@@ -373,20 +374,18 @@ export const App: React.FC = () => {
       const pathname = rawPath.replace('/', '');
       const target = hash || pathname;
 
-      // Deep-link support for shared article URLs (#article-<slugOrId> or /article/<slugOrId>)
-      const rawHash = window.location.hash.replace('#', '');
+      // Deep-link support for shared article URLs (hierarchical SEO URLs like /mp/jabalpur/cat/slug AND legacy /article/slug or #article-slug)
       const rawCleanPath = rawPath.replace(/^\/+/, '');
-      let articleSlugOrId: string | null = null;
-      if (rawHash.toLowerCase().startsWith('article-')) {
-        articleSlugOrId = decodeURIComponent(rawHash.slice('article-'.length));
-      } else if (rawCleanPath.toLowerCase().startsWith('article/')) {
-        articleSlugOrId = decodeURIComponent(rawCleanPath.slice('article/'.length));
-      }
+      const articleSlugOrId = parseArticleSlugFromLocation(rawPath, window.location.hash);
 
       if (articleSlugOrId) {
         const matched = articles.find(
           (a) => a.id === articleSlugOrId || a.slug === articleSlugOrId
         );
+        if (matched && rawCleanPath.toLowerCase().startsWith('article/')) {
+          const canonicalPath = buildArticleSeoPath(matched);
+          window.history.replaceState({}, '', canonicalPath);
+        }
         setSelectedArticleId(matched ? matched.id : articleSlugOrId);
         return;
       }
@@ -510,27 +509,51 @@ export const App: React.FC = () => {
     }
   }, [activeTab, selectedArticleId, articles]);
 
-  // Shared Backend Server Data Synchronizer
+  // Shared Backend Server Data Synchronizer (Mobile-Resilient: Promise.allSettled + Auto-Retry + Visibility Refresh)
   useEffect(() => {
     let isMounted = true;
+
+    async function fetchPublishedWithRetry(attempts = 3): Promise<ArticleDetail[]> {
+      for (let i = 0; i < attempts; i++) {
+        try {
+          const res = await apiClient.publicNews.fetchArticles({ status: 'PUBLISHED', limit: 200 });
+          if (Array.isArray(res?.items) && (res.items.length > 0 || i === attempts - 1)) {
+            return res.items;
+          }
+        } catch (err) {
+          if (i === attempts - 1) throw err;
+        }
+        await new Promise((r) => setTimeout(r, 1200 * (i + 1)));
+      }
+      return [];
+    }
+
     async function syncSharedBackend() {
       try {
-        // 1. Public Feeds for all visitors
-        const [pubArticlesRes, tickersRes, adsRes, mandiRes, videosRes] = await Promise.all([
-          apiClient.publicNews.fetchArticles({ status: 'PUBLISHED', limit: 200 }),
+        // 1. Public Feeds for all visitors (each request isolated so one slow API never blanks Home/Taza!)
+        const [pubArticlesRes, tickersRes, adsRes, mandiRes, videosRes] = await Promise.allSettled([
+          fetchPublishedWithRetry(3),
           apiClient.publicNews.fetchBreakingTickers(),
           apiClient.publicNews.fetchAds(),
-          apiClient.publicNews.fetchMandiRates().catch(() => []),
-          apiClient.videoFeed.list().catch(() => []),
+          apiClient.publicNews.fetchMandiRates(),
+          apiClient.videoFeed.list(),
         ]);
 
         if (!isMounted) return;
-        setArticles(Array.isArray(pubArticlesRes?.items) ? pubArticlesRes.items : []);
-        setTickers(Array.isArray(tickersRes) ? tickersRes : []);
-        setAds(Array.isArray(adsRes) ? adsRes : []);
-        setMandiRates(Array.isArray(mandiRes) ? mandiRes : []);
-        if (Array.isArray(videosRes) && videosRes.length > 0) {
-          setVideoPosts(videosRes);
+        if (pubArticlesRes.status === 'fulfilled' && Array.isArray(pubArticlesRes.value)) {
+          setArticles(pubArticlesRes.value);
+        }
+        if (tickersRes.status === 'fulfilled' && Array.isArray(tickersRes.value)) {
+          setTickers(tickersRes.value);
+        }
+        if (adsRes.status === 'fulfilled' && Array.isArray(adsRes.value)) {
+          setAds(adsRes.value);
+        }
+        if (mandiRes.status === 'fulfilled' && Array.isArray(mandiRes.value)) {
+          setMandiRates(mandiRes.value);
+        }
+        if (videosRes.status === 'fulfilled' && Array.isArray(videosRes.value) && videosRes.value.length > 0) {
+          setVideoPosts(videosRes.value);
         }
 
         // 2. Privileged Feeds only for authenticated Staff / Admins
@@ -564,9 +587,29 @@ export const App: React.FC = () => {
         console.warn('[BNW Shared Backend Sync] Using initial offline state:', err);
       }
     }
+
     syncSharedBackend();
+
+    // Auto re-sync live articles on mobile tab resume or network reconnect
+    const handleVisibilityOrOnline = () => {
+      if (document.visibilityState === 'visible') {
+        apiClient.publicNews
+          .fetchArticles({ status: 'PUBLISHED', limit: 200 })
+          .then((res) => {
+            if (isMounted && Array.isArray(res?.items) && res.items.length > 0) {
+              setArticles(res.items);
+            }
+          })
+          .catch(() => {});
+      }
+    };
+    window.addEventListener('online', handleVisibilityOrOnline);
+    document.addEventListener('visibilitychange', handleVisibilityOrOnline);
+
     return () => {
       isMounted = false;
+      window.removeEventListener('online', handleVisibilityOrOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityOrOnline);
     };
   }, [currentRole]);
 
@@ -749,7 +792,7 @@ export const App: React.FC = () => {
   // Share article helper (iFrame-safe: Web Share API + Clipboard toast, never window.open)
   const handleShareArticle = (article: ArticleItem, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const articleUrl = getArticleShareUrl(article.slug || article.id);
+    const articleUrl = getArticleShareUrl(article);
     const shareText = `${article.title}\n\nपूरी खबर पढ़ें BREAKING NEWS WALA पर:\n${articleUrl}`;
     if (navigator.share) {
       navigator
@@ -822,11 +865,13 @@ export const App: React.FC = () => {
     }
   };
 
-  // Article Click
+  // Article Click — Hierarchical SEO URL (/mp/jabalpur/category/subcategory?/uniqueSlug)
   const handleArticleClick = (articleId: string) => {
     const matched = articles.find((a) => a.id === articleId);
-    const slugOrId = matched?.slug || articleId;
-    window.history.pushState({}, '', `/article/${encodeURIComponent(slugOrId)}`);
+    const seoPath = matched
+      ? buildArticleSeoPath(matched)
+      : `/article/${encodeURIComponent(articleId)}`;
+    window.history.pushState({}, '', seoPath);
     setSelectedArticleId(articleId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1779,7 +1824,8 @@ export const App: React.FC = () => {
               onBackClick={() => {
                 if (
                   window.location.hash.toLowerCase().startsWith('#article-') ||
-                  window.location.pathname.toLowerCase().startsWith('/article/')
+                  window.location.pathname.toLowerCase().startsWith('/article/') ||
+                  parseArticleSlugFromLocation(window.location.pathname, window.location.hash) !== null
                 ) {
                   window.history.pushState({}, '', '/');
                 }

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ArticleItem } from '../../types';
 import { isKhabaridasDomain } from '../../utils/domainConfig';
+import { formatLocationBadge } from '../../utils/locationUtils';
 
 interface TazaFeedScreenProps {
   articles: ArticleItem[];
@@ -243,10 +244,10 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                         <span className="px-2.5 py-0.5 bg-[#ED1727] text-white text-[10px] font-black rounded-full shadow">
                           {art.categoryName || 'ताज़ा खबर'}
                         </span>
-                        {art.districtName && (
+                        {(art.districtName || (art as any).stateName) && (
                           <span className="px-2 py-0.5 bg-black/70 backdrop-blur-xs text-white text-[10px] font-bold rounded-full flex items-center gap-1">
                             <MapPin className="w-3 h-3 text-amber-300" />
-                            {art.districtName}
+                            {formatLocationBadge(art.districtName, (art as any).stateName)}
                           </span>
                         )}
                       </div>

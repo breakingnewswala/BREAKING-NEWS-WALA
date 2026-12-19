@@ -19,16 +19,7 @@ function cleanExtractedTitle(rawTitle) {
     .trim();
 }
 
-// Detect district from text or URL
-function detectDistrict(text, fallback = 'भोपाल') {
-  if (!text) return fallback;
-  for (const d of MP_55_DISTRICTS) {
-    if (text.includes(d.nameHi) || text.toLowerCase().includes(d.nameEn.toLowerCase())) {
-      return d.nameHi;
-    }
-  }
-  return fallback;
-}
+// Exact weighted district detection is delegated to editorialRewriterAgent.resolveDistrictObjFromText
 
 // Detect category from text or URL
 function detectCategory(text, fallback = 'मध्य प्रदेश') {
@@ -143,7 +134,11 @@ export async function extractNewsFromUrl({
         !isExplicitNone &&
         !isAutoDistrict &&
         (d.nameHi === district || d.id === districtId)
-    ) || resolveDistrictObjFromText(combinedText);
+    ) || resolveDistrictObjFromText(combinedText, {
+      title: cleanTitle,
+      subheadline: cleanSummary,
+      body: bestBody,
+    });
   const detectedDist = isExplicitNone
     ? ''
     : (isAutoDistrict ? (detectedDistObj?.nameHi || '') : (district || detectedDistObj?.nameHi || ''));

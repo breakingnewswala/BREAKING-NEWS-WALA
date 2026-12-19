@@ -23,6 +23,11 @@ import { NewsCard, formatNewsTimestamp } from '../components/NewsCard';
 import { BreakingNewsTicker } from '../components/BreakingNewsTicker';
 import { AscAdBanner } from '../components/AscAdBanner';
 import { isKhabaridasDomain } from '../utils/domainConfig';
+import {
+  formatLocationBadge,
+  matchesDistrictQuery,
+  sortDistrictsForDisplay,
+} from '../utils/locationUtils';
 
 interface HomeScreenProps {
   articles: ArticleDetail[];
@@ -156,21 +161,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       .slice(0, 5);
   }, [publishedArticles]);
 
-  // Ordered districts: priority cities first, then remaining MP districts
+  // Ordered districts: भोपाल, इंदौर, ग्वालियर, जबलपुर pinned first, then remaining strictly A–Z
   const orderedDistricts = useMemo(() => {
-    const q = searchDistrictQuery.trim().toLowerCase();
+    const q = searchDistrictQuery.trim();
     const filtered = q
-      ? districts.filter((d) => d.nameHi.includes(q) || d.nameEn.toLowerCase().includes(q))
+      ? districts.filter((d) => matchesDistrictQuery(d, q))
       : districts;
 
-    return [...filtered].sort((a, b) => {
-      const aPri = PRIORITY_DISTRICTS.indexOf(a.nameHi);
-      const bPri = PRIORITY_DISTRICTS.indexOf(b.nameHi);
-      if (aPri !== -1 && bPri !== -1) return aPri - bPri;
-      if (aPri !== -1) return -1;
-      if (bPri !== -1) return 1;
-      return a.nameHi.localeCompare(b.nameHi, 'hi');
-    });
+    return sortDistrictsForDisplay(filtered);
   }, [districts, searchDistrictQuery]);
 
   const activeAds = useMemo(() => (ads || []).filter((a) => a.isActive !== false), [ads]);
@@ -194,16 +192,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div className="pb-24 md:pb-12 bg-slate-50">
-      {/* 1. Breaking News Ticker */}
-      {topBreaking && (
-        <BreakingNewsTicker
-          headline={topBreaking.title}
-          districtName={topBreaking.districtName}
-          onClick={() => onArticleClick(topBreaking.id)}
-        />
-      )}
-
-      {/* 2. Top Leaderboard Banner Ad (compact wrapper) */}
+      {/* 1. Top Leaderboard Banner Ad (compact wrapper) — Duplicate top ticker removed per user request; bottom ticker retained */}
       {leaderboardAd && (
         <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-1.5">
           <AscAdBanner
@@ -541,9 +530,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         बड़ी खबर
                       </span>
                       {(leadStory.districtName || leadStory.stateName) && (
-                        <span className="bg-black/70 backdrop-blur-xs text-[#FDE900] text-xs font-bold px-2.5 py-0.5 rounded flex items-center gap-1">
+                        <span className="bg-black/75 backdrop-blur-xs text-[#FDE900] text-xs font-bold px-2.5 py-0.5 rounded flex items-center gap-1">
                           <MapPin className="w-3.5 h-3.5 text-red-400" />
-                          {leadStory.districtName || leadStory.stateName}
+                          {formatLocationBadge(leadStory.districtName, leadStory.stateName)}
                         </span>
                       )}
                       {leadStory.categoryName && (
@@ -633,7 +622,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                               {item.title}
                             </p>
                             <div className="flex items-center gap-2 text-[10px] text-red-100/80 mt-1">
-                              <span>{item.districtName || item.stateName || 'मध्य प्रदेश'}</span>
+                              <span>{formatLocationBadge(item.districtName, item.stateName)}</span>
                               <span>•</span>
                               <span>{formatNewsTimestamp(item.publishedAt || item.createdAt)}</span>
                             </div>
@@ -861,7 +850,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                             {story.title}
                           </h4>
                           <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mt-1">
-                            <span className="font-semibold text-[#344FD6]">{story.districtName || 'मध्य प्रदेश'}</span>
+                            <span className="font-semibold text-[#344FD6]">{formatLocationBadge(story.districtName, story.stateName)}</span>
                             <span>•</span>
                             <span>{story.viewCount || 0} व्यूज</span>
                           </div>

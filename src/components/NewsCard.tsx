@@ -1,6 +1,7 @@
 import React from 'react';
 import { Share2, Bookmark, BookmarkCheck, CheckCircle2, Clock } from 'lucide-react';
 import { ArticleItem } from '../types';
+import { formatLocationBadge } from '../utils/locationUtils';
 
 export function formatNewsTimestamp(raw?: string): string {
   if (!raw) return 'ताज़ा अपडेट';
@@ -62,7 +63,7 @@ export const NewsCard: React.FC<NewsCardProps> = ({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 mb-1 flex-wrap">
             <span className="text-[#344FD6] uppercase">
-              {article.districtName || (article as any).stateName || article.categoryName || 'मध्य प्रदेश'}
+              {formatLocationBadge(article.districtName, (article as any).stateName)}
             </span>
             {article.categoryName && article.districtName && (
               <>
@@ -115,7 +116,7 @@ export const NewsCard: React.FC<NewsCardProps> = ({
           {/* State / District Tag Overlay on bottom right of image */}
           {(article.districtName || (article as any).stateName) && (
             <span className="absolute bottom-2 right-2 bg-slate-900/80 backdrop-blur-xs text-white text-[11px] font-semibold px-2 py-0.5 rounded">
-              📍 {article.districtName || (article as any).stateName}
+              📍 {formatLocationBadge(article.districtName, (article as any).stateName)}
             </span>
           )}
         </div>

@@ -51,6 +51,8 @@ import {
 import { BnwAiService } from '../services/aiService';
 import { apiClient } from '../services/apiClient';
 import { parseMasterNewsScript, buildChatGptPromptForArticle } from '../utils/masterInputParser';
+import { DistrictSelect } from '../components/common/DistrictSelect';
+import { formatLocationBadge, sortDistrictsForDisplay } from '../utils/locationUtils';
 
 const PHOTO_PLACEMENT_OPTIONS: Array<{ value: PhotoPlacement; label: string }> = [
   { value: 'AFTER_HEADLINE', label: 'मुख्य शीर्षक के ठीक नीचे (Default)' },
@@ -194,7 +196,10 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   }, [categories]);
 
   const normalizedDistricts = useMemo(() => {
-    return (districts || []).map((d) => (typeof d === 'string' ? d : d.nameHi || d.nameEn || d.slug || ''));
+    const names = (districts || [])
+      .map((d) => (typeof d === 'string' ? d : d.nameHi || d.nameEn || d.slug || ''))
+      .filter(Boolean);
+    return sortDistrictsForDisplay(Array.from(new Set(names)));
   }, [districts]);
 
   // Combine pendingArticles and allArticles with unique IDs
@@ -957,7 +962,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       if (res.categoryName && normalizedCategories.includes(res.categoryName)) {
         setEditedCategory(res.categoryName);
       }
-      if (res.districtName && (editedDistrict === 'NONE' || !editedDistrict) && normalizedDistricts.includes(res.districtName)) {
+      if (res.districtName && normalizedDistricts.includes(res.districtName)) {
         setEditedDistrict(res.districtName);
       }
 
@@ -1601,9 +1606,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                       <div className="flex items-center justify-between gap-1 text-[11px] mb-1.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
-                            {art.districtName
-                              ? `${art.stateName || 'मध्य प्रदेश'} • ${art.districtName}`
-                              : `${art.stateName || 'मध्य प्रदेश'} (केवल राज्य)`}
+                            {formatLocationBadge(art.districtName, art.stateName)}
                           </span>
                           {art.isExclusive && (
                             <span className="font-black text-amber-950 bg-amber-400 px-1.5 py-0.5 rounded text-[10px]">
@@ -1682,9 +1685,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                       ) : (
                         <>
                           <span className="bg-red-600 text-white text-xs font-bold px-2.5 py-0.5 rounded">
-                            {selectedArticle?.districtName
-                              ? `${selectedArticle?.stateName || 'मध्य प्रदेश'} • ${selectedArticle.districtName}`
-                              : `${selectedArticle?.stateName || 'मध्य प्रदेश'} (केवल राज्य)`}
+                            {formatLocationBadge(selectedArticle?.districtName, selectedArticle?.stateName)}
                           </span>
                           <span className="bg-slate-100 text-slate-700 text-xs font-semibold px-2 py-0.5 rounded">
                             {selectedArticle?.categoryName}
@@ -2044,13 +2045,25 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                       </div>
 
                       <div>
-                        <div className="flex items-center justify-between mb-1">
+                        <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
                           <label className="text-xs font-bold text-slate-700">
                             संपादित मुख्य शीर्षक *
                           </label>
-                          <span className="text-[10px] text-slate-400 font-mono">
-                            {editedTitle.length} अक्षर
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={handleAiRewriteStory}
+                              disabled={isAiRewriting || (!editedTitle.trim() && !editedContent.trim())}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-md text-[11px] font-black shadow-2xs transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                              title="शीर्षक, उप-शीर्षक, विवरण, लोकेशन और SEO को एक क्लिक में पूरा रीराइट करें"
+                            >
+                              <Sparkles className={`w-3 h-3 ${isAiRewriting ? 'animate-spin' : ''}`} />
+                              <span>{isAiRewriting ? 'रीराइट हो रहा है...' : 'पूरी खबर रीराइट करें'}</span>
+                            </button>
+                            <span className="text-[10px] text-slate-400 font-mono">
+                              {editedTitle.length} अक्षर
+                            </span>
+                          </div>
                         </div>
                         <input
                           type="text"
@@ -2091,19 +2104,16 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                         </div>
 
                         <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">जिला:</label>
-                          <select
+                          <label className="block text-xs font-bold text-slate-700 mb-1">जिला (A–Z • अक्षर टाइप करें):</label>
+                          <DistrictSelect
                             value={editedDistrict}
-                            onChange={(e) => setEditedDistrict(e.target.value)}
-                            className="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white"
-                          >
-                            <option value="NONE">कोई नहीं — केवल राज्य स्तर</option>
-                            {normalizedDistricts.map((d) => (
-                              <option key={d} value={d}>
-                                {d}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={setEditedDistrict}
+                            districts={normalizedDistricts}
+                            includeStateOnlyOption={true}
+                            stateOnlyLabel="कोई नहीं — केवल राज्य स्तर"
+                            stateOnlyValue="NONE"
+                            placeholder="J=जबलपुर, A=अशोकनगर या हिंदी में खोजें..."
+                          />
                         </div>
 
                         <div>
