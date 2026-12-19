@@ -11,7 +11,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getFirebaseAdminFirestore } from '../persistence/firestoreAdapter.js';
+import { getAuthoritativeFirestore } from '../persistence/firestoreAdapter.js';
 
 const COLLECTION_NAME = 'system_settings';
 const DOC_ID = 'donation_config';
@@ -88,7 +88,7 @@ export async function getDonationConfig() {
   const cfStatus = getCashfreeStatus();
 
   try {
-    const db = getFirebaseAdminFirestore();
+    const db = getAuthoritativeFirestore();
     if (db) {
       const snap = await db.collection(COLLECTION_NAME).doc(DOC_ID).get();
       if (snap.exists) {
@@ -158,7 +158,7 @@ export async function saveDonationConfig(payload = {}, user = null) {
   writeLocalFallback(nextConfig);
 
   try {
-    const db = getFirebaseAdminFirestore();
+    const db = getAuthoritativeFirestore();
     if (db) {
       await db.collection(COLLECTION_NAME).doc(DOC_ID).set(nextConfig, { merge: true });
     }
