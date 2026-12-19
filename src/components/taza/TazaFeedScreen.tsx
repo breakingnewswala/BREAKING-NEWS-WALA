@@ -11,9 +11,11 @@ import {
   ChevronUp,
   ChevronDown,
   Building2,
+  Heart,
   MessageCircle,
   Plus,
 } from 'lucide-react';
+import { getLikedArticleIds, toggleLikedArticle, subscribeLikedArticles } from '../../utils/likedArticles';
 import { ArticleItem } from '../../types';
 import { isKhabaridasDomain } from '../../utils/domainConfig';
 import { formatLocationBadge } from '../../utils/locationUtils';
@@ -175,6 +177,11 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [whatsAppStoryArticle, setWhatsAppStoryArticle] = useState<ArticleItem | null>(null);
+  const [likedIds, setLikedIds] = useState<string[]>(() => getLikedArticleIds());
+
+  useEffect(() => {
+    return subscribeLikedArticles((ids) => setLikedIds(ids));
+  }, []);
   const [showSwipeHint, setShowSwipeHint] = useState<boolean>(() => {
     try {
       return localStorage.getItem('bnw_taza_swipe_hint_seen') !== '1';
@@ -423,6 +430,22 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                           ) : (
                             <Bookmark className="w-4 h-4" />
                           )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleLikedArticle(art.id);
+                          }}
+                          aria-label="खबर पसंद करें"
+                          title="पसंदीदा खबरों में जोड़ें"
+                          className={`p-1.5 rounded-full backdrop-blur-xs transition-colors cursor-pointer ${
+                            likedIds.includes(art.id)
+                              ? 'bg-[#ED1727] text-white'
+                              : 'bg-black/65 hover:bg-black text-white'
+                          }`}
+                        >
+                          <Heart className={`w-4 h-4 ${likedIds.includes(art.id) ? 'fill-current' : ''}`} />
                         </button>
                         <button
                           type="button"

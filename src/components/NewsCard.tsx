@@ -1,5 +1,6 @@
-import React from 'react';
-import { Share2, Bookmark, BookmarkCheck, CheckCircle2, Clock } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Share2, Bookmark, BookmarkCheck, CheckCircle2, Clock, Heart } from 'lucide-react';
+import { isArticleLiked, toggleLikedArticle, subscribeLikedArticles } from '../utils/likedArticles';
 import { ArticleItem } from '../types';
 import { formatLocationBadge } from '../utils/locationUtils';
 
@@ -36,6 +37,13 @@ export const NewsCard: React.FC<NewsCardProps> = ({
   featured = false,
   compact = false,
 }) => {
+  const [liked, setLiked] = useState<boolean>(() => isArticleLiked(article.id));
+
+  useEffect(() => {
+    setLiked(isArticleLiked(article.id));
+    return subscribeLikedArticles((ids) => setLiked(ids.includes(article.id)));
+  }, [article.id]);
+
   const imageSrc = article.featuredImage || article.imageUrl;
 
   if (compact) {
@@ -174,7 +182,23 @@ export const NewsCard: React.FC<NewsCardProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
+            {/* Heart / Like button (syncs to Profile -> पसंदीदा खबरें) */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setLiked(toggleLikedArticle(article.id));
+              }}
+              aria-label={liked ? 'पसंद हटाएं' : 'खबर पसंद करें'}
+              title={liked ? 'पसंद हटाएं' : 'पसंदीदा खबरों में जोड़ें'}
+              className={`p-1.5 rounded-full hover:bg-rose-50 transition-colors cursor-pointer ${
+                liked ? 'text-[#ED1727]' : 'text-slate-400 hover:text-rose-500'
+              }`}
+            >
+              <Heart className={`w-4 h-4 ${liked ? 'fill-current' : ''}`} />
+            </button>
+
             {/* Bookmark button */}
             {onBookmarkToggle && (
               <button

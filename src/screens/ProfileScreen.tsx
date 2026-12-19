@@ -3,6 +3,7 @@ import {
   User,
   Sparkles,
   Bookmark,
+  Heart,
   Bell,
   Shield,
   CheckCircle2,
@@ -30,6 +31,7 @@ import { AppRole, ArticleDetail, ReadingHistoryRecord } from '../types';
 import { NavTab } from '../components/BottomNav';
 import { auth, signInWithGoogle, logOut, getFirebaseAuthErrorMessage } from '../firebase';
 import { User as FirebaseUser, onAuthStateChanged } from 'firebase/auth';
+import { getLikedArticleIds, toggleLikedArticle, subscribeLikedArticles } from '../utils/likedArticles';
 import { apiClient, AuthUser } from '../services/apiClient';
 import { PwaInstallProfileCard } from '../components/PwaInstallPrompt';
 import { OnboardingModal } from '../components/OnboardingModal';
@@ -52,7 +54,7 @@ interface ProfileScreenProps {
   onNavigateTab?: (tab: NavTab) => void;
 }
 
-type ProfileSectionTab = 'overview' | 'saved' | 'notifications' | 'privacy' | 'support';
+type ProfileSectionTab = 'overview' | 'saved' | 'liked' | 'notifications' | 'privacy' | 'support';
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   currentRole,
@@ -76,6 +78,27 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [authError, setAuthError] = useState<string | null>(null);
   const [activeProfileTab, setActiveProfileTab] = useState<ProfileSectionTab | null>('overview');
   const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [likedIds, setLikedIds] = useState<string[]>(() => getLikedArticleIds());
+  const [likedArticlesList, setLikedArticlesList] = useState<ArticleDetail[]>([]);
+
+  useEffect(() => {
+    const syncLiked = (ids: string[]) => {
+      setLikedIds(ids);
+      if (ids.length === 0) {
+        setLikedArticlesList([]);
+        return;
+      }
+      apiClient.publicNews
+        .fetchArticles({ status: 'PUBLISHED', limit: 200 })
+        .then((res) => {
+          const items = Array.isArray(res?.items) ? res.items : [];
+          setLikedArticlesList(items.filter((a) => ids.includes(a.id)));
+        })
+        .catch(() => {});
+    };
+    syncLiked(getLikedArticleIds());
+    return subscribeLikedArticles(syncLiked);
+  }, []);
   const [isCoinRechargeOpen, setIsCoinRechargeOpen] = useState(false);
 
   const [breakingAlerts, setBreakingAlerts] = useState<boolean>(() => {
@@ -613,6 +636,71 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     <button
                       onClick={() => onRemoveBookmark(art.id)}
                       className="text-xs text-red-600 hover:text-red-800 font-semibold shrink-0 px-2 py-1"
+                    >
+                      हटाएं
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2b: LIKED / FAVORITE ARTICLES (पसंदीदा खबरें) */}
+        <button
+          type="button"
+          onClick={() => setActiveProfileTab(activeProfileTab === 'liked' ? null : 'liked')}
+          className={`w-full px-4 py-3 rounded-xl border text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
+            activeProfileTab === 'liked'
+              ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+              : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <span className="flex items-center gap-2.5">
+            <span
+              className={`w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center ${
+                activeProfileTab === 'liked' ? 'bg-[#ED1727] text-white' : 'bg-rose-100 text-rose-700'
+              }`}
+            >
+              ♥
+            </span>
+            <Heart className="w-4 h-4 text-[#ED1727] fill-[#ED1727]" />
+            <span>पसंदीदा खबरें ({likedIds.length})</span>
+          </span>
+          <span className="text-[11px]">{activeProfileTab === 'liked' ? '▲' : '▼'}</span>
+        </button>
+
+        {activeProfileTab === 'liked' && (
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <Heart className="w-4 h-4 text-[#ED1727] fill-[#ED1727]" />
+                आपकी पसंदीदा खबरें (Liked News)
+              </h3>
+              <span className="text-xs font-bold text-slate-600">{likedIds.length} खबरें</span>
+            </div>
+
+            {likedArticlesList.length === 0 ? (
+              <p className="text-xs text-slate-500 py-6 text-center">
+                अभी आपने किसी खबर पर हार्ट (❤️) नहीं दबाया है। किसी भी खबर को लाइक करने पर वह यहाँ दिखाई देगी।
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-96 overflow-y-auto">
+                {likedArticlesList.map((art) => (
+                  <div
+                    key={art.id}
+                    className="p-2.5 bg-rose-50/40 border border-rose-200/70 rounded-lg flex items-center justify-between gap-2 hover:bg-rose-50 transition-colors"
+                  >
+                    <div onClick={() => onArticleClick(art.id)} className="flex-1 min-w-0 cursor-pointer">
+                      <span className="text-[10px] font-bold text-[#ED1727]">
+                        {art.districtName || art.stateName || 'मध्य प्रदेश'}
+                      </span>
+                      <h4 className="text-xs font-bold text-slate-900 truncate">{art.title}</h4>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleLikedArticle(art.id)}
+                      className="text-xs text-rose-600 hover:text-rose-800 font-semibold shrink-0 px-2 py-1 cursor-pointer"
                     >
                       हटाएं
                     </button>

@@ -59,6 +59,7 @@ import {
 } from '../types';
 import { BnwAiService } from '../services/aiService';
 import { apiClient } from '../services/apiClient';
+import { compressVideoPreservingQuality, formatMb } from '../utils/videoCompressor';
 import { GraphicRenderer } from '../services/graphicRenderer';
 
 interface ReporterDeskScreenProps {
@@ -624,8 +625,23 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
         continue;
       }
       const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(file.name);
+      let fileToUpload = file;
+      if (isVideo) {
+        setMediaUploadStatus({
+          type: 'success',
+          text: `${file.name} (${formatMb(file.size)}) गुणवत्ता सुरक्षित रखते हुए कंप्रेस हो रहा है...`,
+        });
+        const comp = await compressVideoPreservingQuality(file);
+        fileToUpload = comp.file;
+        if (comp.wasCompressed) {
+          setMediaUploadStatus({
+            type: 'success',
+            text: `✓ वीडियो सफलतापूर्वक कंप्रेस हुआ: ${formatMb(comp.originalBytes)} → ${formatMb(comp.compressedBytes)} (HD गुणवत्ता सुरक्षित)`,
+          });
+        }
+      }
       try {
-        const uploaded = await apiClient.reporter.uploadMedia(file, imageCaption || file.name);
+        const uploaded = await apiClient.reporter.uploadMedia(fileToUpload, imageCaption || file.name);
         newItems.push({
           id: `media-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
           url: uploaded.url,
@@ -1558,12 +1574,11 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
                     const distName = districts.find((d) => d.id === selectedDistrictId)?.nameHi || 'मध्य प्रदेश';
                     const msg = `📹 भारी वीडियो सबमिशन (BNW न्यूज़रूम)\nशीर्षक: ${headline || '(शीर्षक)'}\nजिला: ${distName}\nसंवाददाता: ${activeReporter.name} (${activeReporter.badgeNumber || 'BNW-REP'})${heavyVideoUrl ? `\nलिंक: ${heavyVideoUrl}` : ''}`;
                     setHeavyVideoMethod('TELEGRAM');
-                    setHeavyVideoNotice('Telegram माध्यम चिह्नित किया गया — अपनी वीडियो फ़ाइल Telegram पर अटैच करके भेजें।');
-                    const shareUrl = heavyVideoUrl.trim() || window.location.origin;
-                    window.open(
-                      `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(msg)}`,
-                      '_blank'
-                    );
+                    setHeavyVideoNotice('Telegram न्यूज़रूम चैट (@breakingnewswala) खोली जा रही है — अपनी वीडियो फ़ाइल वहाँ भेजें।');
+                    try {
+                      navigator.clipboard?.writeText(msg).catch(() => {});
+                    } catch {}
+                    window.open('https://t.me/breakingnewswala', '_blank', 'noopener,noreferrer');
                   }}
                   className="py-2 px-3 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
                 >
@@ -1577,16 +1592,17 @@ export const ReporterDeskScreen: React.FC<ReporterDeskScreenProps> = ({
                     const distName = districts.find((d) => d.id === selectedDistrictId)?.nameHi || 'मध्य प्रदेश';
                     const msg = `*📹 भारी वीडियो सबमिशन (BNW न्यूज़रूम)*\n*शीर्षक:* ${headline || '(शीर्षक)'}\n*जिला:* ${distName}\n*संवाददाता:* ${activeReporter.name} (${activeReporter.badgeNumber || 'BNW-REP'})${heavyVideoUrl ? `\n*Drive लिंक:* ${heavyVideoUrl}` : ''}\n\nकृपया वीडियो फ़ाइल इस संदेश के साथ भेजें।`;
                     setHeavyVideoMethod('WHATSAPP');
-                    setHeavyVideoNotice('WhatsApp माध्यम चिह्नित किया गया — अपनी वीडियो फ़ाइल WhatsApp चैट में अटैच करके भेजें।');
+                    setHeavyVideoNotice('WhatsApp न्यूज़रूम डेस्क (+91 9669802408) चैट खोली जा रही है — अपनी वीडियो फ़ाइल वहाँ अटैच कर भेजें।');
                     window.open(
-                      `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`,
-                      '_blank'
+                      `https://api.whatsapp.com/send?phone=919669802408&text=${encodeURIComponent(msg)}`,
+                      '_blank',
+                      'noopener,noreferrer'
                     );
                   }}
                   className="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
                 >
                   <Share2 className="w-3.5 h-3.5" />
-                  <span>WhatsApp पर वीडियो भेजें</span>
+                  <span>WhatsApp (+91 9669802408) पर वीडियो भेजें</span>
                 </button>
               </div>
 

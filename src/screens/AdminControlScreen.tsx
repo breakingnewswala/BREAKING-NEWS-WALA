@@ -1050,7 +1050,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 
       {/* 3. Reorganized Admin Navigation: Desktop 2-Row Bar (Mobile uses true inline 1-18 accordion below) */}
       {isDesktopViewport && (
-      <div className="bg-white border-y border-slate-200 mt-3 sticky top-[56px] z-30 shadow-2xs">
+      <div className="bg-white border-y border-slate-200 mt-3 relative z-20 shadow-2xs">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 space-y-2">
           {/* ROW 1: Core Operations (Centered, Clean Single-Line Scrollable Row) */}
           <div className="flex items-center lg:justify-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap text-xs font-bold pb-0.5">

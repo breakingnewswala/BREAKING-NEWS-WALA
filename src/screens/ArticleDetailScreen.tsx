@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { isArticleLiked, toggleLikedArticle, subscribeLikedArticles } from '../utils/likedArticles';
 import {
   ArrowLeft,
   Share2,
   Bookmark,
   BookmarkCheck,
+  Heart,
   CheckCircle,
   Volume2,
   VolumeX,
@@ -79,6 +81,12 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [isLoadingSummary, setIsLoadingSummary] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [isLiked, setIsLiked] = useState<boolean>(() => isArticleLiked(article.id));
+
+  useEffect(() => {
+    setIsLiked(isArticleLiked(article.id));
+    return subscribeLikedArticles((ids) => setIsLiked(ids.includes(article.id)));
+  }, [article.id]);
 
   // Reader Comments & Correction States
   const [comments, setComments] = useState<CommentRecord[]>([]);
@@ -450,6 +458,19 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
                 A+
               </button>
             </div>
+
+            {/* Heart / Like Toggle */}
+            <button
+              type="button"
+              onClick={() => setIsLiked(toggleLikedArticle(article.id))}
+              aria-label={isLiked ? 'पसंद हटाएं' : 'खबर पसंद करें'}
+              title={isLiked ? 'पसंद हटाएं' : 'पसंदीदा खबरों में जोड़ें'}
+              className={`p-2 rounded-full hover:bg-rose-50 transition-colors cursor-pointer ${
+                isLiked ? 'text-[#ED1727]' : 'text-slate-600 hover:text-rose-600'
+              }`}
+            >
+              <Heart className={`w-5 h-5 ${isLiked ? 'fill-current' : ''}`} />
+            </button>
 
             {/* Bookmark Toggle */}
             <button

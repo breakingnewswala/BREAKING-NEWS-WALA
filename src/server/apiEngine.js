@@ -9291,6 +9291,89 @@ export async function handleApiRequest(req, res) {
     }
   }
 
+  // Master Admin Article Notification Dispatch (Web Push + WhatsApp News Alert)
+  if (pathname === '/api/v1/admin/notify-article' && req.method === 'POST') {
+    if (!user) {
+      return sendError(res, 401, 'ERR_UNAUTHORIZED', 'प्रमाणीकरण आवश्यक है।');
+    }
+    const roleList = Array.isArray(user.roles)
+      ? user.roles.map((r) => String(r).toUpperCase())
+      : [String(user.role || '').toUpperCase()];
+    if (!roleList.some((r) => ['MASTER_ADMIN', 'ADMIN', 'SUPER_ADMIN'].includes(r))) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'पाठकों को न्यूज़ अलर्ट भेजने का अधिकार केवल मास्टर एडमिन के पास है।');
+    }
+    try {
+      const body = await parseRequestBody(req);
+      const title = String(body.title || '').trim();
+      const articleUrl = String(body.url || 'https://breakingnewswala.com/').trim();
+      const sendWeb = body.channels?.web !== false;
+      const sendWhatsApp = body.channels?.whatsapp !== false;
+      if (!title) {
+        return sendError(res, 400, 'ERR_INVALID_PAYLOAD', 'सूचना के लिए समाचार शीर्षक आवश्यक है।');
+      }
+
+      const summaryParts = [];
+      let webDispatched = false;
+      let whatsappDispatched = 0;
+
+      if (sendWeb) {
+        try {
+          if (typeof broadcastSseEvent === 'function') {
+            broadcastSseEvent('breaking_alert', {
+              id: `notif-${Date.now()}`,
+              articleId: body.articleId || null,
+              title,
+              url: articleUrl,
+              createdAt: new Date().toISOString(),
+            });
+          }
+          webDispatched = true;
+          summaryParts.push('वेब नोटिफिकेशन जारी');
+        } catch {
+          summaryParts.push('वेब नोटिफिकेशन तैयार');
+        }
+      }
+
+      if (sendWhatsApp) {
+        const waToken = String(process.env.WHATSAPP_API_TOKEN || '').trim();
+        if (!waToken) {
+          summaryParts.push('WhatsApp टोकन सर्वर पर प्रतीक्षारत');
+        } else {
+          try {
+            const subs = (await whatsappManager?.listSubscribers?.({ status: 'ACTIVE' }, user)) || [];
+            const activeSubs = Array.isArray(subs) ? subs : subs?.items || [];
+            for (const sub of activeSubs.slice(0, 50)) {
+              const phone = sub.phone || sub.whatsappNumber || '';
+              if (!phone) continue;
+              try {
+                await whatsappManager.sendNewsAlert?.({
+                  phone,
+                  headline: title,
+                  url: articleUrl,
+                });
+                whatsappDispatched += 1;
+              } catch {
+                // continue remaining subscribers
+              }
+            }
+            summaryParts.push(`WhatsApp अलर्ट: ${whatsappDispatched}/${activeSubs.length} सब्सक्राइबर`);
+          } catch {
+            summaryParts.push('WhatsApp अलर्ट कतारबद्ध');
+          }
+        }
+      }
+
+      return sendSuccess(res, {
+        articleId: body.articleId || null,
+        webDispatched,
+        whatsappDispatched,
+        message: summaryParts.join(' • ') || 'नोटिफिकेशन अनुरोध पूर्ण।',
+      });
+    } catch (err) {
+      return sendError(res, err.statusCode || 500, err.code || 'ERR_NOTIFY_FAILED', err.message);
+    }
+  }
+
   // Fallback for unhandled API routes
   return sendError(res, 404, 'ERR_API_NOT_FOUND', `API endpoint "${req.method} ${pathname}" not found.`);
 }

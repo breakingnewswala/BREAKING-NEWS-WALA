@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { AdminNotifyButton } from '../components/admin/AdminNotifyButton';
 import {
   CheckCircle,
   XCircle,
@@ -1899,6 +1900,15 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                             <UserCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                             <span>रीअसाइन</span>
                           </button>
+
+                          {/* Master Admin Web + WhatsApp Notification Dispatch */}
+                          {selectedArticle && (
+                            <AdminNotifyButton
+                              articleId={selectedArticle.id}
+                              articleTitle={selectedArticle.title}
+                              articleUrl={selectedArticle.slug ? `${window.location.origin}/article/${selectedArticle.slug}` : undefined}
+                            />
+                          )}
 
                           {/* AI Rewrite Full Story Button (Single Clean Primary Trigger) */}
                           <button
