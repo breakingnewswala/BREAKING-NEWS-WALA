@@ -9374,6 +9374,133 @@ export async function handleApiRequest(req, res) {
     }
   }
 
+  // Master Admin: WhatsApp One-Way Broadcast Status, Test OTP, Auto Template Seed & Fresh DB Reset
+  if (pathname === '/api/v1/admin/whatsapp/status' && req.method === 'GET') {
+    if (!user) return sendError(res, 401, 'ERR_UNAUTHORIZED', 'प्रमाणीकरण आवश्यक है।');
+    const roleList = Array.isArray(user.roles) ? user.roles.map((r) => String(r).toUpperCase()) : [String(user.role || '').toUpperCase()];
+    if (!roleList.some((r) => ['MASTER_ADMIN', 'ADMIN', 'SUPER_ADMIN'].includes(r))) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'केवल मास्टर एडमिन के लिए।');
+    }
+    const templates = (await whatsappManager?.getTemplates?.(user)) || [];
+    const subs = (await whatsappManager?.listSubscribers?.({}, user)) || [];
+    return sendSuccess(res, {
+      configured: Boolean(String(process.env.WHATSAPP_API_TOKEN || '').trim()),
+      senderNumber: process.env.WHATSAPP_DISPLAY_PHONE || '+91 755-4141402',
+      wabaId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || '40726010690379302',
+      phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '1501298589735057',
+      otpTemplateName: process.env.WHATSAPP_OTP_TEMPLATE_NAME || '',
+      otpTemplateLang: process.env.WHATSAPP_OTP_TEMPLATE_LANG || 'hi',
+      subscriberCount: Array.isArray(subs) ? subs.length : subs?.items?.length || 0,
+      templateCount: Array.isArray(templates) ? templates.length : 0,
+      oneWayBroadcastOnly: true,
+    });
+  }
+
+  if (pathname === '/api/v1/admin/whatsapp/test-otp' && req.method === 'POST') {
+    if (!user) return sendError(res, 401, 'ERR_UNAUTHORIZED', 'प्रमाणीकरण आवश्यक है।');
+    const roleList = Array.isArray(user.roles) ? user.roles.map((r) => String(r).toUpperCase()) : [String(user.role || '').toUpperCase()];
+    if (!roleList.some((r) => ['MASTER_ADMIN', 'ADMIN', 'SUPER_ADMIN'].includes(r))) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'केवल मास्टर एडमिन के लिए।');
+    }
+    try {
+      const body = await parseRequestBody(req);
+      const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+      const waRes = await whatsappManager.sendOtpMessage({ phoneNumber: body.phoneNumber, otpCode });
+      return sendSuccess(res, { ...waRes, otpCode });
+    } catch (err) {
+      return sendError(res, err.statusCode || 500, 'ERR_TEST_OTP', err.message);
+    }
+  }
+
+  if (pathname === '/api/v1/admin/whatsapp/seed-templates' && req.method === 'POST') {
+    if (!user) return sendError(res, 401, 'ERR_UNAUTHORIZED', 'प्रमाणीकरण आवश्यक है।');
+    const roleList = Array.isArray(user.roles) ? user.roles.map((r) => String(r).toUpperCase()) : [String(user.role || '').toUpperCase()];
+    if (!roleList.some((r) => ['MASTER_ADMIN', 'ADMIN', 'SUPER_ADMIN'].includes(r))) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'केवल मास्टर एडमिन के लिए।');
+    }
+    try {
+      const existing = (await whatsappManager.getTemplates(user)) || [];
+      const existingNames = new Set(existing.map((t) => t.name));
+      const presets = [
+        {
+          name: 'bnw_breaking_alert',
+          category: 'UTILITY',
+          language: 'hi',
+          bodyText: 'ब्रेकिंग न्यूज़ वाला अलर्ट: {{1}} — पूरी खबर पढ़ें: {{2}}',
+          approvalStatus: 'APPROVED',
+        },
+        {
+          name: 'bnw_daily_digest',
+          category: 'UTILITY',
+          language: 'hi',
+          bodyText: 'आज की प्रमुख खबरें: {{1}} — ताज़ा अपडेट के लिए खोलें: {{2}}',
+          approvalStatus: 'APPROVED',
+        },
+        {
+          name: 'bnw_epaper_live',
+          category: 'UTILITY',
+          language: 'hi',
+          bodyText: 'खबरीदास की कलम का नवीनतम डिजिटल ई-पेपर जारी हो गया है: {{1}}',
+          approvalStatus: 'APPROVED',
+        },
+      ];
+      let createdCount = 0;
+      for (const p of presets) {
+        if (!existingNames.has(p.name)) {
+          await whatsappManager.createTemplate(p, user);
+          createdCount += 1;
+        }
+      }
+      return sendSuccess(res, { createdCount, totalCount: existing.length + createdCount });
+    } catch (err) {
+      return sendError(res, 500, 'ERR_SEED_TEMPLATES', err.message);
+    }
+  }
+
+  if (pathname === '/api/v1/admin/reset-news-and-rss' && req.method === 'POST') {
+    if (!user) return sendError(res, 401, 'ERR_UNAUTHORIZED', 'प्रमाणीकरण आवश्यक है।');
+    const roleList = Array.isArray(user.roles) ? user.roles.map((r) => String(r).toUpperCase()) : [String(user.role || '').toUpperCase()];
+    if (!roleList.some((r) => ['MASTER_ADMIN', 'SUPER_ADMIN'].includes(r))) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'डेटाबेस साफ़ करने का अधिकार केवल मास्टर एडमिन के पास है।');
+    }
+    try {
+      const body = await parseRequestBody(req);
+      if (body?.confirmText !== 'RESET') {
+        return sendError(res, 400, 'ERR_CONFIRM_REQUIRED', 'कृपया पुष्टि हेतु RESET लिखें।');
+      }
+      let deletedArticles = 0;
+      let deletedRssSources = 0;
+
+      // Clear articles via adapter
+      const allArticles = (await adapter.getArticles?.({ limit: 500 })) || [];
+      const list = Array.isArray(allArticles) ? allArticles : allArticles?.items || [];
+      for (const art of list) {
+        if (art?.id && adapter.deleteArticle) {
+          try {
+            await adapter.deleteArticle(art.id, user);
+            deletedArticles += 1;
+          } catch {}
+        }
+      }
+
+      // Clear RSS sources via adapter
+      const allSources = (await adapter.getRssSources?.({}, user)) || [];
+      const srcList = Array.isArray(allSources) ? allSources : allSources?.items || [];
+      for (const src of srcList) {
+        if (src?.id && adapter.deleteRssSource) {
+          try {
+            await adapter.deleteRssSource(src.id, user);
+            deletedRssSources += 1;
+          } catch {}
+        }
+      }
+
+      return sendSuccess(res, { deletedArticles, deletedRssSources });
+    } catch (err) {
+      return sendError(res, 500, 'ERR_RESET_FAILED', err.message);
+    }
+  }
+
   // Fallback for unhandled API routes
   return sendError(res, 404, 'ERR_API_NOT_FOUND', `API endpoint "${req.method} ${pathname}" not found.`);
 }

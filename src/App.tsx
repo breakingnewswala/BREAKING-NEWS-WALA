@@ -635,7 +635,7 @@ export const App: React.FC = () => {
     async function fetchPublishedWithRetry(attempts = 3): Promise<ArticleDetail[]> {
       for (let i = 0; i < attempts; i++) {
         try {
-          const res = await apiClient.publicNews.fetchArticles({ status: 'PUBLISHED', limit: 200 });
+          const res = await apiClient.publicNews.fetchArticles({ status: 'PUBLISHED', limit: 60 });
           if (Array.isArray(res?.items) && (res.items.length > 0 || i === attempts - 1)) {
             return res.items;
           }
@@ -689,7 +689,15 @@ export const App: React.FC = () => {
             const normalizedQueue = queueRes.value.map((item) =>
               item.status === ('IN_REVIEW' as any) ? { ...item, status: 'UNDER_REVIEW' as const } : item
             );
-            setPendingStories(normalizedQueue.filter((item) => item.status !== 'PUBLISHED'));
+            const nowMs = Date.now();
+            const MAX_PENDING_AGE_MS = 48 * 60 * 60 * 1000;
+            const freshQueue = normalizedQueue.filter((item) => {
+              if (item.status === 'PUBLISHED') return false;
+              const raw = item.createdAt || item.updatedAt || item.publishedAt || '';
+              const ts = raw ? Date.parse(String(raw)) : NaN;
+              return !Number.isFinite(ts) || nowMs - ts <= MAX_PENDING_AGE_MS;
+            });
+            setPendingStories(freshQueue);
             setReporterDrafts(normalizedQueue);
           }
           if (reportersRes.status === 'fulfilled' && Array.isArray(reportersRes.value)) {
@@ -713,7 +721,7 @@ export const App: React.FC = () => {
     const handleVisibilityOrOnline = () => {
       if (document.visibilityState === 'visible') {
         apiClient.publicNews
-          .fetchArticles({ status: 'PUBLISHED', limit: 200 })
+          .fetchArticles({ status: 'PUBLISHED', limit: 60 })
           .then((res) => {
             if (isMounted && Array.isArray(res?.items) && res.items.length > 0) {
               setArticles(res.items);

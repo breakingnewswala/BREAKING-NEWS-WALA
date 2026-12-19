@@ -115,43 +115,49 @@ export async function downloadTazaStoryCardPng(
     ctx.fillStyle = fade;
     ctx.fillRect(0, heroH - 120, W, 134);
 
-    // 3. Location + Category pill below hero
+    // 3. Location + Category pill below hero (never duplicate state === category!)
     const locLabel = formatLocationBadge(article.districtName, (article as any).stateName);
-    const catLabel = article.categoryName || 'ताज़ा खबर';
-    let cursorY = heroH + 74;
+    const rawCat = String(article.categoryName || '').trim();
+    const isDupStateCat =
+      !rawCat ||
+      rawCat.toLowerCase() === locLabel.toLowerCase() ||
+      (rawCat === 'मध्य प्रदेश' && locLabel.includes('म.प्र.')) ||
+      (rawCat === 'मध्य प्रदेश' && locLabel === 'मध्य प्रदेश');
+    const catLabel = isDupStateCat ? 'ताज़ा खबर' : rawCat;
+    let cursorY = heroH + 68;
 
-    ctx.font = '700 30px "Noto Sans Devanagari", sans-serif';
+    ctx.font = '700 28px "Noto Sans Devanagari", sans-serif';
     const catW = ctx.measureText(catLabel).width + 44;
     ctx.fillStyle = '#ED1727';
     ctx.beginPath();
-    ctx.roundRect(64, cursorY - 36, catW, 54, 27);
+    ctx.roundRect(60, cursorY - 34, catW, 52, 26);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(catLabel, 86, cursorY);
+    ctx.fillText(catLabel, 82, cursorY);
 
     ctx.fillStyle = '#0f172a';
     const locW = ctx.measureText(locLabel).width + 44;
     ctx.beginPath();
-    ctx.roundRect(64 + catW + 18, cursorY - 36, locW, 54, 27);
+    ctx.roundRect(60 + catW + 16, cursorY - 34, locW, 52, 26);
     ctx.fill();
     ctx.fillStyle = '#FDE900';
-    ctx.fillText(locLabel, 86 + catW + 18, cursorY);
+    ctx.fillText(locLabel, 82 + catW + 16, cursorY);
 
     // 4. Headline
-    cursorY += 98;
+    cursorY += 86;
     ctx.fillStyle = '#0f172a';
-    ctx.font = '800 54px "Noto Sans Devanagari", sans-serif';
-    cursorY = drawWrappedText(ctx, article.title || '', 64, cursorY, W - 128, 74, 4);
+    ctx.font = '800 50px "Noto Sans Devanagari", sans-serif';
+    cursorY = drawWrappedText(ctx, article.title || '', 60, cursorY, W - 120, 68, 4);
 
     // Divider accent
     ctx.fillStyle = '#ED1727';
-    ctx.fillRect(64, cursorY + 4, 140, 8);
-    cursorY += 56;
+    ctx.fillRect(60, cursorY + 2, 140, 8);
+    cursorY += 50;
 
-    // 5. Limited Clean Brief (zero scroll, fits completely!)
-    ctx.fillStyle = '#334155';
-    ctx.font = '600 36px "Noto Sans Devanagari", sans-serif';
-    drawWrappedText(ctx, briefText || '', 64, cursorY, W - 128, 56, 7);
+    // 5. Full Clean Story Brief (12 generous lines, crisp sentence boundary!)
+    ctx.fillStyle = '#1e293b';
+    ctx.font = '600 32px "Noto Sans Devanagari", sans-serif';
+    drawWrappedText(ctx, briefText || '', 60, cursorY, W - 120, 48, 11);
 
     // 6. Default Dual-Logo Footer (BNW + खबरीदास की कलम + Tagline)
     const footerH = 260;

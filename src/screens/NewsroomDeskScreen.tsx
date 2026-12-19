@@ -1640,84 +1640,78 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+          {/* Compact 2-Row Mobile-Friendly Filters (no redundant text labels) */}
+          <div className="pt-2 border-t border-slate-100 space-y-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
+              <select
+                value={filterState}
+                onChange={(e) => setFilterState(e.target.value)}
+                aria-label="राज्य चुनें"
+                className="w-full min-w-0 py-1.5 px-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-800 font-bold text-[11px] truncate"
+              >
+                <option value="ALL">सभी राज्य</option>
+                {availableStates.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
 
-          <div className="flex items-center gap-1 whitespace-nowrap">
-            <span className="text-slate-500 font-semibold text-[11px]">राज्य:</span>
-            <select
-              value={filterState}
-              onChange={(e) => setFilterState(e.target.value)}
-              className="py-1.5 px-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-800 font-medium text-xs"
-            >
-              <option value="ALL">सभी राज्य</option>
-              {availableStates.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-          </div>
+              <select
+                value={filterDistrict}
+                onChange={(e) => setFilterDistrict(e.target.value)}
+                aria-label="जिला चुनें"
+                className="w-full min-w-0 py-1.5 px-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-800 font-bold text-[11px] truncate"
+              >
+                <option value="ALL">सभी जिले</option>
+                {normalizedDistricts.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
 
-          <div className="flex items-center gap-1 whitespace-nowrap">
-            <span className="text-slate-500 font-semibold text-[11px]">जिला:</span>
-            <select
-              value={filterDistrict}
-              onChange={(e) => setFilterDistrict(e.target.value)}
-              className="py-1.5 px-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-800 font-medium text-xs"
-            >
-              <option value="ALL">सभी जिले</option>
-              {normalizedDistricts.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </div>
+              <select
+                value={filterCategory}
+                onChange={(e) => setFilterCategory(e.target.value)}
+                aria-label="श्रेणी चुनें"
+                className="w-full min-w-0 py-1.5 px-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-800 font-bold text-[11px] truncate"
+              >
+                <option value="ALL">सभी श्रेणियां</option>
+                {normalizedCategories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="flex items-center gap-1 whitespace-nowrap">
-            <span className="text-slate-500 font-semibold text-[11px]">श्रेणी:</span>
-            <select
-              value={filterCategory}
-              onChange={(e) => setFilterCategory(e.target.value)}
-              className="py-1.5 px-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-800 font-medium text-xs"
-            >
-              <option value="ALL">सभी श्रेणियां</option>
-              {normalizedCategories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <select
+                value={filterAuthor}
+                onChange={(e) => setFilterAuthor(e.target.value)}
+                aria-label="संवाददाता चुनें"
+                className="w-full min-w-0 py-1.5 px-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-800 font-bold text-[11px] truncate"
+              >
+                <option value="ALL">सभी संवाददाता</option>
+                {availableAuthors.map((author) => (
+                  <option key={author} value={author}>
+                    {author}
+                  </option>
+                ))}
+              </select>
 
-          <div className="flex items-center gap-1 whitespace-nowrap">
-            <span className="text-slate-500 font-semibold text-[11px]">संवाददाता:</span>
-            <select
-              value={filterAuthor}
-              onChange={(e) => setFilterAuthor(e.target.value)}
-              className="py-1.5 px-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-800 font-medium text-xs max-w-[140px]"
-            >
-              <option value="ALL">सभी संवाददाता</option>
-              {availableAuthors.map((author) => (
-                <option key={author} value={author}>
-                  {author}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-1 whitespace-nowrap">
-            <span className="text-slate-500 font-semibold text-[11px]">प्राथमिकता:</span>
-            <select
-              value={filterPriority}
-              onChange={(e) => setFilterPriority(e.target.value)}
-              className="py-1.5 px-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-800 font-medium text-xs"
-            >
-              <option value="ALL">सभी</option>
-              <option value="BREAKING">🚨 ब्रेकिंग</option>
-              <option value="CRITICAL">अति-महत्वपूर्ण</option>
-              <option value="HIGH">उच्च</option>
-              <option value="NORMAL">सामान्य</option>
+              <select
+                value={filterPriority}
+                onChange={(e) => setFilterPriority(e.target.value)}
+                aria-label="प्राथमिकता चुनें"
+                className="w-full min-w-0 py-1.5 px-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-800 font-bold text-[11px] truncate"
+              >
+                <option value="ALL">सभी प्राथमिकता</option>
+                <option value="BREAKING">🚨 ब्रेकिंग</option>
+                <option value="CRITICAL">अति-महत्वपूर्ण</option>
+                <option value="HIGH">उच्च</option>
+                <option value="NORMAL">सामान्य</option>
               <option value="LOW">कम</option>
             </select>
           </div>
@@ -1911,7 +1905,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full">
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-1.5 w-full">
                       {isCreatingNew ? (
                         <button
                           type="button"
@@ -1922,81 +1916,82 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           <span>रद्द करें</span>
                         </button>
                       ) : (
-                        <>
-                          {/* Claim Button */}
-                          <button
-                            type="button"
-                            onClick={handleClaim}
-                            className={`flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer min-w-0 ${
-                              selectedArticle?.claimedBy || selectedArticle?.assignedEditorName
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                            }`}
-                          >
-                            {selectedArticle?.claimedBy || selectedArticle?.assignedEditorName ? (
-                              <Lock className="w-3.5 h-3.5 shrink-0" />
-                            ) : (
-                              <Unlock className="w-3.5 h-3.5 shrink-0" />
+                        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-1.5 w-full">
+                          {/* Single Line Row 1: क्लेम करें | रीअसाइन | अलर्ट भेजें */}
+                          <div className="grid grid-cols-3 sm:flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleClaim}
+                              className={`flex items-center justify-center gap-1 px-2 py-2 sm:py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap cursor-pointer min-w-0 ${
+                                selectedArticle?.claimedBy || selectedArticle?.assignedEditorName
+                                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                              }`}
+                            >
+                              {selectedArticle?.claimedBy || selectedArticle?.assignedEditorName ? (
+                                <Lock className="w-3.5 h-3.5 shrink-0" />
+                              ) : (
+                                <Unlock className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                              <span className="truncate">
+                                {selectedArticle?.claimedBy || selectedArticle?.assignedEditorName
+                                  ? `डेस्क: ${selectedArticle?.claimedBy || selectedArticle?.assignedEditorName}`
+                                  : 'क्लेम करें'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setShowReassignModal(true)}
+                              className="flex items-center justify-center gap-1 px-2 py-2 sm:py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <UserCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                              <span>रीअसाइन</span>
+                            </button>
+
+                            {selectedArticle && (
+                              <AdminNotifyButton
+                                articleId={selectedArticle.id}
+                                articleTitle={selectedArticle.title}
+                                articleUrl={selectedArticle.slug ? `${window.location.origin}/article/${selectedArticle.slug}` : undefined}
+                              />
                             )}
-                            <span className="truncate">
-                              {selectedArticle?.claimedBy || selectedArticle?.assignedEditorName
-                                ? `डेस्क: ${selectedArticle?.claimedBy || selectedArticle?.assignedEditorName}`
-                                : 'क्लेम करें'}
-                            </span>
-                          </button>
+                          </div>
 
-                          {/* Reassign Button */}
-                          <button
-                            type="button"
-                            onClick={() => setShowReassignModal(true)}
-                            className="flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
-                          >
-                            <UserCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                            <span>रीअसाइन</span>
-                          </button>
+                          {/* Single Line Row 2: AI रीराइट (LEFT) | सब-एडिट (RIGHT) */}
+                          <div className="grid grid-cols-2 sm:flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleAiRewriteStory}
+                              disabled={isAiRewriting}
+                              className="flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-lg text-[11px] sm:text-xs font-black transition-all shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                            >
+                              <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isAiRewriting ? 'animate-spin' : ''}`} />
+                              <span>{isAiRewriting ? 'रीराइट जारी...' : 'AI रीराइट करें'}</span>
+                            </button>
 
-                          {/* Master Admin Web + WhatsApp Notification Dispatch */}
-                          {selectedArticle && (
-                            <AdminNotifyButton
-                              articleId={selectedArticle.id}
-                              articleTitle={selectedArticle.title}
-                              articleUrl={selectedArticle.slug ? `${window.location.origin}/article/${selectedArticle.slug}` : undefined}
-                            />
-                          )}
-
-                          {/* AI Rewrite Full Story Button (Single Clean Primary Trigger) */}
-                          <button
-                            type="button"
-                            onClick={handleAiRewriteStory}
-                            disabled={isAiRewriting}
-                            className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-lg text-xs font-black transition-all shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                          >
-                            <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isAiRewriting ? 'animate-spin' : ''}`} />
-                            <span>{isAiRewriting ? 'AI से रीराइट हो रहा है...' : '✨ AI से पूरी खबर रीराइट करें'}</span>
-                          </button>
-
-                          {/* Sub-editing / Re-edit Toggle */}
-                          <button
-                            type="button"
-                            onClick={() => setIsEditing(!isEditing)}
-                            className={`col-span-2 sm:col-span-1 flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                              isEditing
-                                ? 'bg-blue-600 text-white'
-                                : selectedArticle?.status === 'PUBLISHED'
-                                ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                            }`}
-                          >
-                            <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                            <span>
-                              {isEditing
-                                ? 'संपादन मोड सक्रिय'
-                                : selectedArticle?.status === 'PUBLISHED'
-                                ? 'रीएडिट करें'
-                                : 'सब-एडिट करें'}
-                            </span>
-                          </button>
-                        </>
+                            <button
+                              type="button"
+                              onClick={() => setIsEditing(!isEditing)}
+                              className={`flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                                isEditing
+                                  ? 'bg-blue-600 text-white'
+                                  : selectedArticle?.status === 'PUBLISHED'
+                                  ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                              }`}
+                            >
+                              <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {isEditing
+                                  ? 'संपादन सक्रिय'
+                                  : selectedArticle?.status === 'PUBLISHED'
+                                  ? 'रीएडिट करें'
+                                  : 'सब-एडिट करें'}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
                       )}
                     </div>
                   </div>

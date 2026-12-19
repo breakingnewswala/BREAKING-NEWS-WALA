@@ -32,6 +32,7 @@ import { NavTab } from '../components/BottomNav';
 import { auth, signInWithGoogle, logOut, getFirebaseAuthErrorMessage } from '../firebase';
 import { User as FirebaseUser, onAuthStateChanged } from 'firebase/auth';
 import { getLikedArticleIds, toggleLikedArticle, subscribeLikedArticles } from '../utils/likedArticles';
+import { MasterNotificationManagerCard } from '../components/admin/MasterNotificationManagerCard';
 import { apiClient, AuthUser } from '../services/apiClient';
 import { PwaInstallProfileCard } from '../components/PwaInstallPrompt';
 import { OnboardingModal } from '../components/OnboardingModal';
@@ -54,7 +55,7 @@ interface ProfileScreenProps {
   onNavigateTab?: (tab: NavTab) => void;
 }
 
-type ProfileSectionTab = 'overview' | 'saved' | 'liked' | 'notifications' | 'privacy' | 'support';
+type ProfileSectionTab = 'overview' | 'saved' | 'liked' | 'notifications' | 'notif_manager' | 'privacy' | 'support';
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   currentRole,
@@ -709,6 +710,30 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </div>
             )}
           </div>
+        )}
+
+        {/* Master Admin Only: Notification Manager + WhatsApp Broadcast + DB Clean */}
+        {['MASTER_ADMIN', 'ADMIN'].includes(currentRole) && (
+          <>
+            <button
+              type="button"
+              onClick={() => setActiveProfileTab(activeProfileTab === 'notif_manager' ? null : 'notif_manager')}
+              className={`w-full px-4 py-3 rounded-xl border text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
+                activeProfileTab === 'notif_manager'
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                  : 'bg-amber-50/70 text-amber-950 border-amber-300 hover:bg-amber-100/70'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <span className="w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center bg-[#ED1727] text-white">
+                  ★
+                </span>
+                <span>नोटिफिकेशन मैनेजर व WhatsApp ब्रॉडकास्ट (Master Admin)</span>
+              </span>
+              <span className="text-[11px]">{activeProfileTab === 'notif_manager' ? '▲' : '▼'}</span>
+            </button>
+            {activeProfileTab === 'notif_manager' && <MasterNotificationManagerCard />}
+          </>
         )}
 
         {/* 3. TAB 3 HEADER: सूचनाएं */}

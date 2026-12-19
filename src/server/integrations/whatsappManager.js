@@ -130,42 +130,62 @@ export class WhatsAppManager {
     const to = formatRecipientE164Digits(phoneNumber);
     if (!to) throw new Error('Valid recipient phone number is required');
 
-    // Use approved Meta Authentication template when configured; otherwise standard Cloud API text body
-    const payload = cfg.otpTemplateName
-      ? {
-          messaging_product: 'whatsapp',
-          recipient_type: 'individual',
-          to,
-          type: 'template',
-          template: {
-            name: cfg.otpTemplateName,
-            language: { code: cfg.otpTemplateLang || 'hi' },
-            components: [
-              {
-                type: 'body',
-                parameters: [{ type: 'text', text: String(otpCode) }],
-              },
-              {
-                type: 'button',
-                sub_type: 'url',
-                index: '0',
-                parameters: [{ type: 'text', text: String(otpCode) }],
-              },
-            ],
-          },
-        }
-      : {
-          messaging_product: 'whatsapp',
-          recipient_type: 'individual',
-          to,
-          type: 'text',
-          text: {
-            preview_url: false,
-            body: `BREAKING NEWS WALA / खबरीदास की कलम\n\nआपका WhatsApp सत्यापन OTP: *${otpCode}*\nयह OTP 10 मिनट के लिए मान्य है। इसे किसी के साथ साझा न करें।`,
-          },
-        };
+    if (!cfg.otpTemplateName) {
+      return this.sendMetaCloudPayload({
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to,
+        type: 'text',
+        text: {
+          preview_url: false,
+          body: `BREAKING NEWS WALA / खबरीदास की कलम\n\nआपका WhatsApp सत्यापन OTP: *${otpCode}*\nयह OTP 10 मिनट के लिए मान्य है। इसे किसी के साथ साझा न करें।`,
+        },
+      });
+    }
 
-    return this.sendMetaCloudPayload(payload);
+    const primaryLang = cfg.otpTemplateLang || 'hi';
+    const altLang = primaryLang === 'hi' ? 'en_US' : 'hi';
+    const attempts = [
+      { lang: primaryLang, includeButton: true },
+      { lang: primaryLang, includeButton: false },
+      { lang: altLang, includeButton: true },
+      { lang: altLang, includeButton: false },
+      { lang: 'en', includeButton: false },
+    ];
+
+    let lastResult = null;
+    for (const att of attempts) {
+      const components = [
+        {
+          type: 'body',
+          parameters: [{ type: 'text', text: String(otpCode) }],
+        },
+      ];
+      if (att.includeButton) {
+        components.push({
+          type: 'button',
+          sub_type: 'url',
+          index: '0',
+          parameters: [{ type: 'text', text: String(otpCode) }],
+        });
+      }
+      const res = await this.sendMetaCloudPayload({
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to,
+        type: 'template',
+        template: {
+          name: cfg.otpTemplateName,
+          language: { code: att.lang },
+          components,
+        },
+      });
+      lastResult = { ...res, attemptedLanguage: att.lang, includeButton: att.includeButton };
+      if (res.sent || res.simulated) {
+        return lastResult;
+      }
+    }
+    return lastResult;
   }
 
   async getTemplates(user) {

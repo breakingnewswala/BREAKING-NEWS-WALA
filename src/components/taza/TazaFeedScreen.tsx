@@ -140,7 +140,7 @@ function stripRepeatedDatelines(raw: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-function buildDirectCardBody(art: ArticleItem): string {
+function buildDirectCardBody(art: ArticleItem, maxChars = 620): string {
   const titleClean = cleanPlainNewsText(art.title).toLowerCase();
   const contentRaw = stripRepeatedDatelines(cleanPlainNewsText((art as any).content || ''));
   const fallbackSummary = stripRepeatedDatelines(cleanPlainNewsText(art.subheadline || art.summary || ''));
@@ -149,12 +149,18 @@ function buildDirectCardBody(art: ArticleItem): string {
     body = body.slice(titleClean.length).trim();
   }
   body = stripRepeatedDatelines(body);
-  // Strictly fit inside ONE frame with ZERO scrolling (sentence-boundary cut)
-  const MAX_BRIEF_CHARS = 340;
-  if (body.length > MAX_BRIEF_CHARS) {
-    const cut = body.slice(0, MAX_BRIEF_CHARS);
-    const lastStop = Math.max(cut.lastIndexOf('।'), cut.lastIndexOf('?'), cut.lastIndexOf('.'));
-    body = lastStop > 120 ? cut.slice(0, lastStop + 1).trim() : `${cut.trim()}…`;
+  // Prefer clean Hindi purna viram (।) so we never stop awkwardly on "डॉ." or "श्री."
+  if (body.length > maxChars) {
+    const cut = body.slice(0, maxChars);
+    const lastPurna = cut.lastIndexOf('।');
+    const lastQ = cut.lastIndexOf('?');
+    const bestStop = Math.max(lastPurna, lastQ);
+    if (bestStop > 180) {
+      body = cut.slice(0, bestStop + 1).trim();
+    } else {
+      const lastSpace = cut.lastIndexOf(' ');
+      body = `${(lastSpace > 180 ? cut.slice(0, lastSpace) : cut).trim()}…`;
+    }
   }
   return body || 'पूरी जानकारी के लिए नीचे "पूरी खबर पढ़ें" पर टैप करें।';
 }
@@ -627,7 +633,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                           onClick={async (e) => {
                             e.stopPropagation();
                             setDownloadingId(art.id);
-                            await downloadTazaStoryCardPng(art, directBody);
+                            await downloadTazaStoryCardPng(art, buildDirectCardBody(art, 850));
                             setDownloadingId(null);
                           }}
                           className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-full text-[10.5px] sm:text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-2xs whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60"
