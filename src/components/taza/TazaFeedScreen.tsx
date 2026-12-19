@@ -11,11 +11,13 @@ import {
   ChevronUp,
   ChevronDown,
   Building2,
+  MessageCircle,
   Plus,
 } from 'lucide-react';
 import { ArticleItem } from '../../types';
 import { isKhabaridasDomain } from '../../utils/domainConfig';
 import { formatLocationBadge } from '../../utils/locationUtils';
+import { TazaWhatsAppStoryModal } from './TazaWhatsAppStoryModal';
 
 interface TazaFeedScreenProps {
   articles: ArticleItem[];
@@ -116,44 +118,22 @@ function cleanPlainNewsText(raw?: string): string {
     .trim();
 }
 
-function buildDetailedCardParagraphs(art: ArticleItem): { lead: string; details: string } {
+function buildDirectCardBody(art: ArticleItem): string {
   const titleClean = cleanPlainNewsText(art.title).toLowerCase();
-  const leadRaw = cleanPlainNewsText(art.subheadline || art.summary || '');
   const contentRaw = cleanPlainNewsText((art as any).content || '');
-
-  // Strip duplicate leading title or dateline prefix cleanly
-  let lead = leadRaw;
-  if (lead && lead.toLowerCase() === titleClean) {
-    lead = '';
+  const fallbackSummary = cleanPlainNewsText(art.subheadline || art.summary || '');
+  let body = contentRaw || fallbackSummary;
+  if (titleClean && body.toLowerCase().startsWith(titleClean)) {
+    body = body.slice(titleClean.length).trim();
   }
-
-  let body = contentRaw;
-  if (lead && body.startsWith(lead)) {
-    body = body.slice(lead.length).trim();
-  }
-  // Remove markdown-style leading bold dateline repetition if it equals lead
-  if (!lead && body) {
-    const firstSentenceEnd = body.search(/[।?!]\s+/);
-    if (firstSentenceEnd > 30 && firstSentenceEnd < 200) {
-      lead = body.slice(0, firstSentenceEnd + 1).trim();
-      body = body.slice(firstSentenceEnd + 1).trim();
-    }
-  }
-
-  // Keep a rich, full readable brief so BOTH mobile & web users understand the full story inside the card
-  const targetMaxChars = 980;
-  let details = body;
-  if (details.length > targetMaxChars) {
-    const cut = details.slice(0, targetMaxChars);
+  // Fit neatly inside ONE single screen frame without ANY scrollbar or half-cut glyphs
+  const targetMaxChars = 420;
+  if (body.length > targetMaxChars) {
+    const cut = body.slice(0, targetMaxChars);
     const lastStop = Math.max(cut.lastIndexOf('।'), cut.lastIndexOf('.'), cut.lastIndexOf('?'));
-    details = lastStop > 280 ? cut.slice(0, lastStop + 1) : `${cut.trim()}…`;
+    body = lastStop > 160 ? cut.slice(0, lastStop + 1) : `${cut.trim()}…`;
   }
-
-  // If content is missing/very short, keep clean fallback from summary/lead
-  if (!lead && !details) {
-    lead = 'इस खबर की विस्तृत जानकारी पढ़ने के लिए नीचे दिए गए "पूरी खबर पढ़ें" बटन पर टैप करें।';
-  }
-  return { lead, details };
+  return body || 'पूरी जानकारी के लिए नीचे "पूरी खबर पढ़ें" पर टैप करें।';
 }
 
 function isRedundantStateCategory(categoryName?: string, stateName?: string): boolean {
@@ -182,6 +162,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [activeIndex, setActiveIndex] = useState<number>(0);
+  const [whatsAppStoryArticle, setWhatsAppStoryArticle] = useState<ArticleItem | null>(null);
   const [showSwipeHint, setShowSwipeHint] = useState<boolean>(() => {
     try {
       return localStorage.getItem('bnw_taza_swipe_hint_seen') !== '1';
@@ -362,7 +343,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
               const isBookmarked = bookmarkedIds.includes(art.id);
               const attr = getAttribution(art);
               const theme = TAZA_CARD_THEMES[idx % TAZA_CARD_THEMES.length];
-              const { lead, details } = buildDetailedCardParagraphs(art);
+              const directBody = buildDirectCardBody(art);
               const hasDistrict = Boolean(art.districtName && !/^(?:none|auto|null)$/i.test(String(art.districtName)));
               const hideCategoryBecauseStateDuplicate =
                 hasDistrict && isRedundantStateCategory(art.categoryName, (art as any).stateName);
@@ -478,30 +459,22 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                     )}
                   </div>
 
-                  {/* Middle Story Headline & Detailed Readable Brief */}
+                  {/* Middle Story Headline & Direct Story Body — NO Inner Scroll, NO Sub-headline, 1 Single Clean Frame */}
                   <div
                     onClick={() => handleOpenArticle(art.id)}
-                    className="flex-1 px-4 py-3 flex flex-col justify-between min-h-0 cursor-pointer bg-white"
+                    className="flex-1 px-4 py-3 flex flex-col justify-between min-h-0 overflow-hidden cursor-pointer bg-white"
                   >
-                    <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-2.5 pr-0.5">
-                      <h2 className="font-news-hero text-[17px] sm:text-[19px] text-slate-900 leading-[1.35]">
+                    <div className="min-h-0 overflow-hidden space-y-2">
+                      <h2 className="font-news-hero text-[17px] sm:text-[19px] md:text-[21px] text-slate-900 leading-[1.32] line-clamp-3">
                         {art.title}
                       </h2>
 
-                      {lead && (
-                        <p className={`text-[13px] sm:text-[14px] font-semibold text-slate-800 leading-[1.6] border-l-[3px] pl-2.5 py-1 rounded-r-md ${theme.quoteBorder}`}>
-                          {lead}
-                        </p>
-                      )}
-
-                      {details && (
-                        <p className="font-news-body text-[13px] sm:text-[14px] md:text-[15px] text-slate-700 leading-[1.72]">
-                          {details}
-                        </p>
-                      )}
+                      <p className="font-news-body text-[13px] sm:text-[14px] md:text-[15px] text-slate-700 leading-[1.6] line-clamp-6 sm:line-clamp-7 md:line-clamp-8">
+                        {directBody}
+                      </p>
                     </div>
 
-                    {/* Related / Next Stories Mini-Strip filling remaining lower space (Photo Left, Headline Right) */}
+                    {/* Related / Next Stories Mini-Strip on wider screens / when space permits */}
                     {filteredArticles.length > 1 && (() => {
                       const others = filteredArticles.filter((o) => o.id !== art.id);
                       const curDist = String(art.districtName || '').trim().toLowerCase();
@@ -518,13 +491,13 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                       return (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="mt-2.5 pt-2.5 border-t border-slate-100 shrink-0 space-y-1.5"
+                          className="hidden sm:block mt-2 pt-2 border-t border-slate-100 shrink-0 space-y-1.5"
                         >
                           <div className="flex items-center justify-between text-[10px] font-black text-slate-500">
                             <span>संबंधित व अन्य ताज़ा खबरें</span>
                             <span className="text-slate-400">टच कर तुरंत पढ़ें</span>
                           </div>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                          <div className="grid grid-cols-2 gap-2">
                             {previewItems.map((rel) => {
                               const relThumb = rel.featuredImage || rel.imageUrl || (rel as any).thumbnailUrl;
                               return (
@@ -536,16 +509,16 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                                     if (targetIdx !== -1) scrollToCard(targetIdx);
                                     else handleOpenArticle(rel.id);
                                   }}
-                                  className="w-full flex items-center gap-2.5 p-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/90 text-left cursor-pointer transition-colors group"
+                                  className="w-full flex items-center gap-2 p-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/90 text-left cursor-pointer transition-colors group"
                                 >
                                   {relThumb ? (
                                     <img
                                       src={relThumb}
                                       alt={rel.title}
-                                      className="w-16 h-12 sm:w-20 sm:h-14 rounded-lg object-cover shrink-0 bg-slate-200"
+                                      className="w-16 h-12 rounded-lg object-cover shrink-0 bg-slate-200"
                                     />
                                   ) : (
-                                    <div className="w-16 h-12 sm:w-20 sm:h-14 rounded-lg bg-slate-200 shrink-0 flex items-center justify-center text-[9px] font-bold text-slate-500">
+                                    <div className="w-16 h-12 rounded-lg bg-slate-200 shrink-0 flex items-center justify-center text-[9px] font-bold text-slate-500">
                                       BNW
                                     </div>
                                   )}
@@ -565,14 +538,28 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                       );
                     })()}
 
-                    {/* Action Row: Read Full Story + Clear Up/Down Cue (kept clear of floating + FAB!) */}
-                    <div className={`pt-2.5 mt-2 border-t border-slate-100 flex items-center justify-between gap-2 shrink-0 ${canCreateNews ? 'pr-12 sm:pr-0' : ''}`}>
-                      <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold transition-colors ${theme.cta}`}>
-                        <span>पूरी खबर पढ़ें</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                      </span>
+                    {/* Action Row: Read Full Story + WhatsApp 9:16 Story Share + Counter (clear of FAB!) */}
+                    <div className={`pt-2 mt-1.5 border-t border-slate-100 flex items-center justify-between gap-2 shrink-0 ${canCreateNews ? 'pr-12 sm:pr-0' : ''}`}>
+                      <div className="flex items-center gap-1.5">
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold transition-colors ${theme.cta}`}>
+                          <span>पूरी खबर पढ़ें</span>
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setWhatsAppStoryArticle(art);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors cursor-pointer"
+                          title="9:16 WhatsApp स्टेटस / स्टोरी शेयर करें"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>WhatsApp</span>
+                        </button>
+                      </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${theme.counter}`}>
                           {idx + 1} / {filteredArticles.length}
                         </span>
@@ -591,9 +578,6 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                             >
                               <ChevronUp className="w-3.5 h-3.5" />
                             </button>
-                            <span className="text-[9px] font-bold text-slate-500 px-0.5 hidden sm:inline">
-                              ऊपर-नीचे
-                            </span>
                             <button
                               type="button"
                               onClick={() => scrollToCard(idx + 1)}
@@ -656,6 +640,12 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
           </div>
         )}
       </div>
+      {/* WhatsApp 9:16 Dual-Brand Promotional Story Share Modal */}
+      <TazaWhatsAppStoryModal
+        article={whatsAppStoryArticle}
+        onClose={() => setWhatsAppStoryArticle(null)}
+      />
+
       {/* Floating Circular + Action Button for Quick News (Master Admin & Admin only) */}
       {canCreateNews && onOpenQuickNews && (
         <button
