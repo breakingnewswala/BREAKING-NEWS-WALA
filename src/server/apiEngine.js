@@ -5042,6 +5042,45 @@ export async function handleApiRequest(req, res) {
   }
 
   // Public & Editorial Video Feed (/api/v1/video-posts)
+  if (pathname === '/api/v1/video-categories' && req.method === 'GET') {
+    try {
+      const firestore = adapter?.firestore;
+      if (firestore && typeof firestore.collection === 'function') {
+        const snap = await firestore.collection('appSettings').doc('video_categories').get();
+        const data = snap?.exists ? snap.data() : null;
+        if (data && Array.isArray(data.categories)) {
+          return sendSuccess(res, data.categories);
+        }
+      }
+    } catch {
+      // fall through
+    }
+    return sendSuccess(res, null);
+  }
+
+  if (pathname === '/api/v1/admin/video-categories' && req.method === 'POST') {
+    if (!user || (!isAdminUser(user) && !isMasterAdminUser(user))) {
+      return sendError(res, 403, 'ERR_FORBIDDEN', 'वीडियो कैटेगरी प्रबंधन हेतु मास्टर एडमिन या एडमिन अधिकार आवश्यक हैं।');
+    }
+    const body = await parseRequestBody(req);
+    const categories = Array.isArray(body?.categories)
+      ? Array.from(new Set(body.categories.map((c) => String(c || '').trim()).filter(Boolean)))
+      : [];
+    try {
+      const firestore = adapter?.firestore;
+      if (firestore && typeof firestore.collection === 'function') {
+        await firestore.collection('appSettings').doc('video_categories').set({
+          categories,
+          updatedAt: new Date().toISOString(),
+        }, { merge: true });
+      }
+    } catch {
+      // non-fatal
+    }
+    adapter.addAuditLog(user?.fullName || 'मास्टर एडमिन', user?.roles?.[0] || 'MASTER_ADMIN', 'VIDEO_CATEGORIES_UPDATED', `वीडियो कैटेगरी अपडेट की गईं (${categories.length} श्रेणियाँ)`, req);
+    return sendSuccess(res, categories);
+  }
+
   if (pathname === '/api/v1/video-posts' && req.method === 'GET') {
     const requestedStatus = query.get('status') || (user && (isEditorUser(user) || isAdminUser(user)) ? 'all' : 'PUBLISHED');
     const platformFilter = query.get('platform') || 'ALL';

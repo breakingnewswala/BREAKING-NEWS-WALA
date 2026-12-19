@@ -858,17 +858,20 @@ export async function rewriteArticleForNewsroom({
   let workingSub = stripLeadingNonePrefix(subheadline);
   let workingContent = String(content || '').replace(/\[INLINE_IMAGE:[^\]]+\]/g, '\n\n').trim();
 
-  // If body is thin and sourceUrl is valid/safe, fetch clean article text from sourceUrl
-  if (workingContent.length < 240 && sourceUrl && sourceUrl.startsWith('http')) {
+  // If body is thin and sourceUrl is valid/safe, fetch FULL clean article text + own photo + caption from sourceUrl
+  let fetchedImageUrl = '';
+  let fetchedImageCaption = '';
+  if (sourceUrl && sourceUrl.startsWith('http') && workingContent.length < 400) {
     try {
       const ssrf = SsrfValidator.validateUrl(sourceUrl);
       if (ssrf.isSafe) {
         const res = await fetch(sourceUrl, {
           headers: {
-            'User-Agent': 'Mozilla/5.0 (compatible; BreakingNewsWalaBot/1.0; +https://breakingnewswala.com)',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
             Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'hi,en-US;q=0.9,en;q=0.8',
           },
-          signal: AbortSignal.timeout(7000),
+          signal: AbortSignal.timeout(8000),
         });
         if (res.ok) {
           const html = await res.text();
@@ -879,6 +882,21 @@ export async function rewriteArticleForNewsroom({
           if (!workingTitle || workingTitle.length < 10) {
             const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1];
             if (h1) workingTitle = SafeXmlParser.htmlToPlainText(h1).trim();
+          }
+          const ogImg =
+            html.match(/<meta[^>]+property=["']og:image(?::secure_url)?["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+            html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image(?::secure_url)?["']/i)?.[1] ||
+            html.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+            '';
+          if (ogImg && ogImg.startsWith('http') && !/\.svg|\.ico|placeholder|favicon/i.test(ogImg)) {
+            fetchedImageUrl = ogImg.trim();
+          }
+          const ogAlt =
+            html.match(/<meta[^>]+property=["']og:image:alt["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+            html.match(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/i)?.[1] ||
+            '';
+          if (ogAlt) {
+            fetchedImageCaption = SafeXmlParser.htmlToPlainText(ogAlt).trim().slice(0, 180);
           }
         }
       }
@@ -894,6 +912,8 @@ export async function rewriteArticleForNewsroom({
       summary: workingSub,
       content: workingContent,
       sourceUrl,
+      imageUrl: fetchedImageUrl || undefined,
+      mediaUrls: fetchedImageUrl ? [fetchedImageUrl] : undefined,
       category: categoryName,
     },
     {
@@ -914,6 +934,9 @@ export async function rewriteArticleForNewsroom({
     headline: rewritten.title,
     subheadline: rewritten.subheadline,
     content: rewritten.content,
+    featuredImage: fetchedImageUrl || rewritten.featuredImage || rewritten.imageUrl || '',
+    imageUrl: fetchedImageUrl || rewritten.imageUrl || rewritten.featuredImage || '',
+    imageCaption: fetchedImageCaption || rewritten.imageCaption || '',
     officialStatement: rewritten.officialStatement || '',
     tags: rewritten.tags || [],
     hashtags: rewritten.hashtags || ['#BreakingNewsWala', '#MPNews'],

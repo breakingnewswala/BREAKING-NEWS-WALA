@@ -234,6 +234,169 @@ export function dedupeAndSortFreshArticles(articles = [], maxAgeMs = MAX_WEB_RSS
   return filtered;
 }
 
+function extractStrictMetaImageFromHtml(html = '', baseUrl = '') {
+  const candidates = [];
+  const metaPatterns = [
+    /<meta[^>]+property=["']og:image(?::secure_url)?["'][^>]+content=["']([^"']+)["']/gi,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image(?::secure_url)?["']/gi,
+    /<meta[^>]+name=["']twitter:image(?::src)?["'][^>]+content=["']([^"']+)["']/gi,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image(?::src)?["']/gi,
+    /<link[^>]+rel=["']image_src["'][^>]+href=["']([^"']+)["']/gi,
+  ];
+  for (const re of metaPatterns) {
+    let m;
+    while ((m = re.exec(html)) !== null) {
+      if (m[1]) candidates.push(m[1].trim());
+    }
+  }
+  // Check JSON-LD NewsArticle image
+  const ldMatches = html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) || [];
+  for (const block of ldMatches) {
+    const raw = block.replace(/^<script[^>]*>/i, '').replace(/<\/script>$/i, '').trim();
+    try {
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed) ? parsed : [parsed];
+      for (const obj of list) {
+        const img = obj?.image;
+        if (typeof img === 'string') candidates.push(img);
+        else if (Array.isArray(img) && typeof img[0] === 'string') candidates.push(img[0]);
+        else if (img?.url && typeof img.url === 'string') candidates.push(img.url);
+      }
+    } catch {
+      // ignore malformed ld+json
+    }
+  }
+  for (const raw of candidates) {
+    try {
+      const abs = new URL(raw, baseUrl).toString();
+      const lower = abs.toLowerCase();
+      if (
+        !lower.startsWith('http') ||
+        lower.endsWith('.svg') ||
+        lower.endsWith('.ico') ||
+        lower.includes('favicon') ||
+        lower.includes('sprite') ||
+        lower.includes('placeholder') ||
+        lower.includes('no-image')
+      ) {
+        continue;
+      }
+      return abs;
+    } catch {
+      // skip invalid url
+    }
+  }
+  return '';
+}
+
+function extractMetaCaptionFromHtml(html = '') {
+  const ogAlt =
+    html.match(/<meta[^>]+property=["']og:image:alt["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image:alt["']/i)?.[1] ||
+    html.match(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/i)?.[1] ||
+    '';
+  return SafeXmlParser.htmlToPlainText(ogAlt).trim().slice(0, 180);
+}
+
+function extractMetaDescriptionFromHtml(html = '') {
+  const desc =
+    html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:description["']/i)?.[1] ||
+    html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i)?.[1] ||
+    '';
+  return stripRepeatedDeskDatelines(SafeXmlParser.htmlToPlainText(desc)).trim().slice(0, 320);
+}
+
+function cleanDistrictLabel(val = '') {
+  const s = String(val || '').trim();
+  if (!s || /^(auto|none|null|undefined)$/i.test(s)) return '';
+  return s;
+}
+
+export async function enrichWebArticlesInParallel(
+  articles = [],
+  { stateName = 'मध्य प्रदेश', districtId = 'AUTO', districtName = '', category = 'देश' } = {},
+  RssManagerClass,
+  maxCount = 12
+) {
+  const safeDist = cleanDistrictLabel(districtName);
+  const targets = articles
+    .filter((a) => {
+      if (!a?.sourceUrl || !a.sourceUrl.startsWith('http')) return false;
+      const missingImg = !(a.imageUrl || (Array.isArray(a.mediaUrls) && a.mediaUrls.length > 0));
+      const thinBody = String(a.content || '').trim().length < 180;
+      return missingImg || thinBody;
+    })
+    .slice(0, maxCount);
+
+  // Process in parallel chunks of 4 (fast, polite, avoids Cloud Run socket spikes)
+  const chunkSize = 4;
+  for (let i = 0; i < targets.length; i += chunkSize) {
+    const chunk = targets.slice(i, i + chunkSize);
+    await Promise.allSettled(
+      chunk.map(async (item) => {
+        try {
+          const sub = await RssManagerClass.fetchExternalDocument(item.sourceUrl, 'text/html,application/xhtml+xml', 5000);
+          if (!sub?.ok || !sub?.text) return;
+          const html = sub.text;
+
+          // 1. Strict own photo
+          const ownImg = extractStrictMetaImageFromHtml(html, sub.finalUrl || item.sourceUrl);
+          if (ownImg && !item.imageUrl) {
+            item.imageUrl = ownImg;
+            item.featuredImage = ownImg;
+            item.mediaUrls = [ownImg];
+          }
+
+          // 2. Own image caption
+          const ownCaption = extractMetaCaptionFromHtml(html);
+          if (ownCaption && !item.imageCaption) {
+            item.imageCaption = ownCaption;
+          }
+
+          // 3. Full article body
+          const cleanBody = stripRepeatedDeskDatelines(
+            SafeXmlParser.extractCleanArticleBodyFromHtml(html) || ''
+          ).trim();
+          if (cleanBody.length > String(item.content || '').trim().length) {
+            item.content = cleanBody;
+          }
+
+          // 4. Clean summary / subheadline
+          const metaDesc = extractMetaDescriptionFromHtml(html);
+          if (metaDesc && (metaDesc.length > String(item.summary || '').trim().length || item.summary === item.title)) {
+            item.summary = metaDesc;
+            item.subheadline = metaDesc;
+          } else if (!item.subheadline || item.subheadline === item.title) {
+            const firstPara = (cleanBody.split(/\n{2,}/)[0] || '').trim();
+            if (firstPara && firstPara !== item.title) {
+              item.subheadline = firstPara.slice(0, 260);
+              item.summary = firstPara.slice(0, 260);
+            }
+          }
+
+          // 5. Never leak literal 'AUTO' or 'NONE' into districtName
+          item.districtName = cleanDistrictLabel(item.districtName || safeDist);
+          item.district = item.districtName;
+          item.stateName = item.stateName || stateName;
+          item.category = item.category || category;
+        } catch {
+          // Skip individual slow/blocked article page
+        }
+      })
+    );
+  }
+
+  return articles.map((a) => ({
+    ...a,
+    districtName: cleanDistrictLabel(a.districtName || safeDist),
+    district: cleanDistrictLabel(a.district || a.districtName || safeDist),
+    stateName: a.stateName || stateName,
+    category: a.category || category,
+  }));
+}
+
 export async function refreshGeneratedWebRssFeed(feedId, fallbackMeta = {}, RssManagerClass) {
   const existing = GENERATED_WEB_RSS_FEEDS.get(feedId);
   const now = Date.now();
@@ -309,34 +472,13 @@ export async function refreshGeneratedWebRssFeed(feedId, fallbackMeta = {}, RssM
       }
     }
 
-    // Parallel thumbnail enrichment strictly per-article for items missing images (max 12)
-    const missingImgItems = articles
-      .filter((a) => !(a.imageUrl || (Array.isArray(a.mediaUrls) && a.mediaUrls.length > 0)) && a.sourceUrl?.startsWith('http'))
-      .slice(0, 12);
-
-    if (missingImgItems.length > 0) {
-      await Promise.allSettled(
-        missingImgItems.map(async (item) => {
-          try {
-            const sub = await RssManagerClass.fetchExternalDocument(item.sourceUrl, 'text/html', 4000);
-            if (!sub?.ok || !sub?.text) return;
-            const meta = RssManagerClass.extractHtmlMetadataAndArticles(sub.text, sub.finalUrl || item.sourceUrl, {
-              stateName,
-              districtId,
-              district: districtName || 'AUTO',
-              category,
-            });
-            const ownImg = meta?.articles?.[0]?.imageUrl || meta?.articles?.[0]?.mediaUrls?.[0] || '';
-            if (ownImg) {
-              item.imageUrl = ownImg;
-              item.mediaUrls = [ownImg];
-            }
-          } catch {
-            // Skip failed individual thumbnail fetch
-          }
-        })
-      );
-    }
+    // Enrich top 12 articles in parallel with real own thumbnail, caption, summary, and full body
+    articles = await enrichWebArticlesInParallel(
+      articles,
+      { stateName, districtId, districtName, category },
+      RssManagerClass,
+      12
+    );
   }
 
   const finalArticles = articles.slice(0, 40);
@@ -499,7 +641,15 @@ export async function convertWebUrlToRssFeed({
 
   const finalTitle = channelName.trim() || htmlMeta.pageTitle || htmlMeta.publisher || host;
   const feedId = `wf_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-  const finalArticles = articles.slice(0, 30);
+  let finalArticles = articles.slice(0, 30);
+
+  // Immediately enrich top 12 articles with real own photo, caption, summary & full body BEFORE returning!
+  finalArticles = await enrichWebArticlesInParallel(
+    finalArticles,
+    { stateName, districtId, districtName, category },
+    RssManagerClass,
+    12
+  );
 
   const xmlContent = buildWebRssXml({
     channelTitle: finalTitle,

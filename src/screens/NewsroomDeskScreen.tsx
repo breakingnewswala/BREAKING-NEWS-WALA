@@ -1084,6 +1084,12 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       if (res.headline) setEditedTitle(res.headline);
       if (res.subheadline) setEditedSubheadline(res.subheadline);
       if (res.content) setEditedContent(res.content);
+      if ((res as any).featuredImage && !editedFeaturedImage) {
+        setEditedFeaturedImage((res as any).featuredImage);
+      }
+      if ((res as any).imageCaption && !editedImageCaption) {
+        setEditedImageCaption((res as any).imageCaption);
+      }
       if (res.officialStatement !== undefined) setEditedOfficialStatement(res.officialStatement || '');
       if (Array.isArray(res.tags) && res.tags.length > 0) setEditedTags(res.tags.join(', '));
       if (Array.isArray(res.hashtags) && res.hashtags.length > 0) setEditedHashtags(res.hashtags.join(' '));

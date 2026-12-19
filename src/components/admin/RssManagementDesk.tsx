@@ -288,11 +288,14 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
   ): WireDraftArticle => {
     const now = Date.now();
     const stateName = sample.stateName || converterState || 'मध्य प्रदेश';
-    const rawDistrict =
+    const rawDistrictRaw =
       sample.districtName ||
       sample.district ||
       (converterDistrict === 'NONE' || converterDistrict === 'AUTO' ? '' : converterDistrict);
-    const isStateOnly = sample.districtId === 'NONE' || sample.districtId === null || (!rawDistrict && (sample.districtId === 'AUTO' || converterDistrict === 'NONE' || converterDistrict === 'AUTO'));
+    const rawDistrict = /^(auto|none|null|undefined)$/i.test(String(rawDistrictRaw || '').trim())
+      ? ''
+      : String(rawDistrictRaw || '').trim();
+    const isStateOnly = !rawDistrict;
     // Strict per-article photo isolation: NEVER borrow unrelated listing page images
     const mediaUrls: string[] =
       Array.isArray(sample.mediaUrls) && sample.mediaUrls.length > 0

@@ -4168,14 +4168,6 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('audience')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-600 hover:bg-red-700 text-white shadow-2xs cursor-pointer"
-                  >
-                    <Activity className="w-3.5 h-3.5" />
-                    <span>रियल-टाइम एनालिटिक्स देखें</span>
-                  </button>
                   <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800">
                     {auditLogs.length > 0 ? 'लाइव सर्वर लॉग्स' : 'सत्र स्नैपशॉट सक्रिय'}
                   </span>

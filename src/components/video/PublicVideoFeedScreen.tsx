@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Video as VideoIcon,
   Play,
@@ -12,9 +12,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Sparkles,
+  Settings2,
+  Pencil,
+  Trash2,
+  Check,
 } from 'lucide-react';
 import { VideoPost, AppRole } from '../../types';
-import { loadStoredVideoCategories } from './videoCategories';
+import { loadStoredVideoCategories, VIDEO_CATEGORIES_STORAGE_KEY } from './videoCategories';
+import { getStoredAccessToken } from '../../services/apiClient';
 
 interface PublicVideoFeedScreenProps {
   videoPosts: VideoPost[];
@@ -31,21 +36,63 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
   onOpenVideoManager,
   onShareVideo,
 }) => {
-  const [platformFilter, setPlatformFilter] = useState<'ALL' | 'FACEBOOK' | 'INSTAGRAM' | 'YOUTUBE'>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [sortOrder, setSortOrder] = useState<'NEWEST' | 'MOST_VIEWED'>('NEWEST');
   const [activeReelIndex, setActiveReelIndex] = useState<number | null>(null);
+  const [managedCategories, setManagedCategories] = useState<string[]>(() => loadStoredVideoCategories());
+  const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [editingCat, setEditingCat] = useState<string | null>(null);
+  const [editingCatValue, setEditingCatValue] = useState('');
 
   const canManageVideos = Boolean(isAuthenticated) && ['MASTER_ADMIN', 'ADMIN'].includes(currentRole);
+
+  // Sync video categories from Firestore on mount so admin edits survive deploys across all devices
+  useEffect(() => {
+    fetch('/api/v1/video-categories')
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
+          setManagedCategories(json.data);
+          try {
+            localStorage.setItem(VIDEO_CATEGORIES_STORAGE_KEY, JSON.stringify(json.data));
+          } catch {
+            // ignore
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const persistCategories = async (next: string[]) => {
+    setManagedCategories(next);
+    try {
+      localStorage.setItem(VIDEO_CATEGORIES_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    try {
+      const token = getStoredAccessToken();
+      await fetch('/api/v1/admin/video-categories', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ categories: next }),
+      });
+    } catch {
+      // ignore network error
+    }
+  };
 
   const publishedPosts = useMemo(() => {
     return videoPosts.filter((post) => post.status === 'PUBLISHED' || canManageVideos);
   }, [videoPosts, canManageVideos]);
 
   const availableCategories = useMemo(() => {
-    const fromStorage = loadStoredVideoCategories();
     const fromPosts = publishedPosts.map((p) => String(p.category || '').trim()).filter(Boolean);
-    const merged = Array.from(new Set([...fromStorage, ...fromPosts]));
+    const merged = Array.from(new Set([...managedCategories, ...fromPosts]));
     // Sort categories with active video count descending first, then alphabetically in Hindi
     return merged.sort((a, b) => {
       const ca = publishedPosts.filter((p) => (p.category || '').trim() === a).length;
@@ -53,11 +100,10 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
       if (cb !== ca) return cb - ca;
       return a.localeCompare(b, 'hi');
     });
-  }, [publishedPosts]);
+  }, [managedCategories, publishedPosts]);
 
   const filteredPosts = useMemo(() => {
     const base = publishedPosts.filter((post) => {
-      if (platformFilter !== 'ALL' && post.platform !== platformFilter) return false;
       if (categoryFilter !== 'ALL' && (post.category || '').trim() !== categoryFilter) return false;
       return true;
     });
@@ -69,7 +115,7 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
       const tb = b.publishedAt || b.createdAt ? Date.parse(String(b.publishedAt || b.createdAt)) : 0;
       return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
     });
-  }, [publishedPosts, platformFilter, categoryFilter, sortOrder]);
+  }, [publishedPosts, categoryFilter, sortOrder]);
 
   const activePost = activeReelIndex !== null ? filteredPosts[activeReelIndex] || null : null;
 
@@ -112,90 +158,173 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
 
   return (
     <div className="w-full min-h-[calc(100dvh-56px)] bg-slate-50 text-slate-900 pb-20">
-      {/* 1. Compact Light Theme Sticky Video Filter Bar (Categories + Sort + Platform) */}
+      {/* 1. Compact Light Theme Sticky Video Filter Bar (Categories Only — No Platform Filter Strip) */}
       <div className="sticky top-[56px] z-30 bg-white/95 border-b border-slate-200 backdrop-blur-md shadow-2xs">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2 space-y-2">
-          {/* Row 1: Category Filter Pills (Default "सभी वीडियो" = Mixed Feed) + Sort */}
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap flex-1">
-              <button
-                type="button"
-                onClick={() => setCategoryFilter('ALL')}
-                className={`px-3 py-1.5 rounded-full text-xs font-black transition-all shrink-0 cursor-pointer ${
-                  categoryFilter === 'ALL'
-                    ? 'bg-[#ED1727] text-white shadow-xs'
-                    : 'text-slate-700 bg-slate-100 hover:bg-slate-200'
-                }`}
-              >
-                सभी वीडियो ({publishedPosts.length})
-              </button>
-              {availableCategories.map((cat) => {
-                const count = publishedPosts.filter((p) => (p.category || '').trim() === cat).length;
-                const isActive = categoryFilter === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                      isActive
-                        ? 'bg-slate-900 text-white shadow-xs'
-                        : 'text-slate-700 bg-slate-100 hover:bg-slate-200'
-                    }`}
-                  >
-                    {cat}{count > 0 ? ` (${count})` : ''}
-                  </button>
-                );
-              })}
-            </div>
-            <select
-              value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value as 'NEWEST' | 'MOST_VIEWED')}
-              aria-label="वीडियो क्रम"
-              className="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 border border-slate-200 text-slate-800 shrink-0 focus:outline-none focus:border-red-500"
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center gap-2">
+          {/* Category Filter Pills (Default "सभी वीडियो" = Mixed Feed) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap flex-1">
+            <button
+              type="button"
+              onClick={() => setCategoryFilter('ALL')}
+              className={`px-3 py-1.5 rounded-full text-xs font-black transition-all shrink-0 cursor-pointer ${
+                categoryFilter === 'ALL'
+                  ? 'bg-[#ED1727] text-white shadow-xs'
+                  : 'text-slate-700 bg-slate-100 hover:bg-slate-200'
+              }`}
             >
-              <option value="NEWEST">ताज़ा पहले</option>
-              <option value="MOST_VIEWED">सर्वाधिक देखे गए</option>
-            </select>
+              सभी वीडियो ({publishedPosts.length})
+            </button>
+            {availableCategories.map((cat) => {
+              const count = publishedPosts.filter((p) => (p.category || '').trim() === cat).length;
+              const isActive = categoryFilter === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                    isActive
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-700 bg-slate-100 hover:bg-slate-200'
+                  }`}
+                >
+                  {cat}{count > 0 ? ` (${count})` : ''}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Row 2: Compact Platform Filter Strip */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
-            {(
-              [
-                { key: 'ALL', label: 'सभी प्लेटफ़ॉर्म', activeClass: 'bg-slate-800 text-white' },
-                {
-                  key: 'INSTAGRAM',
-                  label: `Instagram (${publishedPosts.filter((p) => p.platform === 'INSTAGRAM').length})`,
-                  activeClass: 'bg-gradient-to-r from-purple-600 to-pink-600 text-white',
-                },
-                {
-                  key: 'FACEBOOK',
-                  label: `Facebook (${publishedPosts.filter((p) => p.platform === 'FACEBOOK').length})`,
-                  activeClass: 'bg-blue-600 text-white',
-                },
-                {
-                  key: 'YOUTUBE',
-                  label: `YouTube (${publishedPosts.filter((p) => p.platform === 'YOUTUBE').length})`,
-                  activeClass: 'bg-red-600 text-white',
-                },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.key}
-                onClick={() => setPlatformFilter(item.key)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all shrink-0 whitespace-nowrap cursor-pointer ${
-                  platformFilter === item.key
-                    ? `${item.activeClass} shadow-xs`
-                    : 'text-slate-600 hover:text-slate-950 bg-slate-50 border border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          <select
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value as 'NEWEST' | 'MOST_VIEWED')}
+            aria-label="वीडियो क्रम"
+            className="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 border border-slate-200 text-slate-800 shrink-0 focus:outline-none focus:border-red-500"
+          >
+            <option value="NEWEST">ताज़ा पहले</option>
+            <option value="MOST_VIEWED">सर्वाधिक देखे गए</option>
+          </select>
+
+          {canManageVideos && (
+            <button
+              type="button"
+              onClick={() => setShowCategoryModal(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-black bg-slate-900 hover:bg-slate-800 text-white shrink-0 cursor-pointer"
+              title="वीडियो कैटेगरी जोड़ें, संपादित करें या हटाएँ"
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">कैटेगरी</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Master Admin Video Categories Manager Modal (Add / Edit / Delete) */}
+      {showCategoryModal && canManageVideos && (
+        <div className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-black">वीडियो कैटेगरी प्रबंधन</h3>
+                <p className="text-[11px] text-slate-300">नई श्रेणी जोड़ें, नाम बदलें या हटाएँ (Firestore में सुरक्षित)</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCategoryModal(false);
+                  setEditingCat(null);
+                }}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const trimmed = newCatName.trim();
+                  if (!trimmed || managedCategories.includes(trimmed)) return;
+                  persistCategories([...managedCategories, trimmed]);
+                  setNewCatName('');
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder="नई कैटेगरी का नाम..."
+                  className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-red-500"
+                />
+                <button
+                  type="submit"
+                  className="px-3 py-2 rounded-lg bg-[#ED1727] hover:bg-red-700 text-white text-xs font-black shrink-0 cursor-pointer"
+                >
+                  + जोड़ें
+                </button>
+              </form>
+
+              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+                {managedCategories.map((cat) => (
+                  <div key={cat} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                    {editingCat === cat ? (
+                      <div className="flex items-center gap-1.5 flex-1">
+                        <input
+                          value={editingCatValue}
+                          onChange={(e) => setEditingCatValue(e.target.value)}
+                          className="flex-1 px-2 py-1 border border-slate-300 rounded text-xs"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const trimmed = editingCatValue.trim();
+                            if (!trimmed) return;
+                            const next = managedCategories.map((c) => (c === cat ? trimmed : c));
+                            persistCategories(Array.from(new Set(next)));
+                            if (categoryFilter === cat) setCategoryFilter(trimmed);
+                            setEditingCat(null);
+                          }}
+                          className="p-1 rounded bg-emerald-600 text-white cursor-pointer"
+                          title="सहेजें"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="font-bold text-slate-800 truncate flex-1">{cat}</span>
+                    )}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCat(cat);
+                          setEditingCatValue(cat);
+                        }}
+                        className="p-1.5 rounded hover:bg-slate-100 text-slate-600 cursor-pointer"
+                        title="नाम बदलें"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = managedCategories.filter((c) => c !== cat);
+                          persistCategories(next);
+                          if (categoryFilter === cat) setCategoryFilter('ALL');
+                        }}
+                        className="p-1.5 rounded hover:bg-rose-50 text-rose-600 cursor-pointer"
+                        title="हटाएँ"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 2. Responsive Mixed-Ratio Video Cards Feed Grid */}
       <div className="max-w-7xl mx-auto px-3 sm:px-4 py-5">

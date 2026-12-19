@@ -269,7 +269,10 @@ export const EditorialAlertModal: React.FC<EditorialAlertModalProps> = ({
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5 mb-1">
                         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700">
-                          {story.districtName || story.stateName || 'मध्य प्रदेश'}
+                          {(() => {
+  const cleanDist = story.districtName && !/^(auto|none|null)$/i.test(String(story.districtName).trim()) ? story.districtName : '';
+  return cleanDist || story.stateName || 'मध्य प्रदेश';
+})()}
                         </span>
                         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">
                           {story.categoryName || 'टॉप न्यूज़'}
