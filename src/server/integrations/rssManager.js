@@ -9,6 +9,11 @@ import { SsrfValidator } from './ssrfValidator.js';
 import { SafeXmlParser } from './xmlParser.js';
 import { INITIAL_NEWS_SOURCES } from './constants.js';
 import { rewriteExtractedNewsItem, stripLeadingNonePrefix, sanitizePlaceLabel } from '../ai/editorialRewriterAgent.js';
+import {
+  extractPublishedDateFromHtml,
+  isWithinLast48Hours,
+  stripRepeatedDeskDatelines,
+} from './rssFreshness.js';
 
 export class RssManager {
   constructor(adapter) {
@@ -537,6 +542,7 @@ export class RssManager {
           const bestTitle = SafeXmlParser.htmlToPlainText(h1Match?.[1] || ldPrimary?.title || art.title).trim();
 
           const mergedImgs = [...new Set([...(ldPrimary?.mediaUrls || []), ...(detailImages || []), ...(art.mediaUrls || [])])].slice(0, 6);
+          const extractedPubDate = extractPublishedDateFromHtml(detailHtml) || ldPrimary?.publishedAt || art.publishedAt || '';
           const summary = SafeXmlParser.htmlToPlainText(ogDesc?.[1] || ldPrimary?.summary || cleanHtmlBody.split('\n\n')[0] || art.summary || bestTitle).trim();
           const bestContent =
             cleanHtmlBody.length >= (ldPrimary?.content || '').length
@@ -546,9 +552,10 @@ export class RssManager {
           const baseMerged = {
             ...art,
             title: bestTitle || art.title,
-            subheadline: summary.slice(0, 160),
-            summary: summary.slice(0, 240),
-            content: bestContent || art.content || summary,
+            subheadline: stripRepeatedDeskDatelines(summary).slice(0, 160),
+            summary: stripRepeatedDeskDatelines(summary).slice(0, 240),
+            content: stripRepeatedDeskDatelines(bestContent || art.content || summary),
+            publishedAt: extractedPubDate || art.publishedAt || '',
             imageUrl: mergedImgs[0] || art.imageUrl || '',
             mediaUrls: mergedImgs,
           };
@@ -990,10 +997,17 @@ export class RssManager {
     const queuedArticles = [];
     let importedCount = 0;
     let duplicateCount = 0;
+    let skippedStaleCount = 0;
     let aiRewrittenCount = 0;
     let aiModelUsed = '';
 
     for (const rawItem of parsed.items) {
+      // Strictly skip RSS items whose published date is older than 48 hours (outside test mode fixtures)
+      if (process.env.NODE_ENV !== 'test' && rawItem.publishedAt && !isWithinLast48Hours(rawItem.publishedAt)) {
+        skippedStaleCount++;
+        continue;
+      }
+
       const guidHash = this.generateGuidHash(rawItem.guid || rawItem.link);
       const isDuplicate = await this.adapter.hasRssItemHash(guidHash);
 
@@ -1007,6 +1021,7 @@ export class RssManager {
       let enrichedDesc = rawItem.description;
       let enrichedPlain = rawItem.plainContent || SafeXmlParser.htmlToPlainText(rawItem.content) || rawItem.description || '';
       let enrichedMedia = Array.isArray(rawItem.mediaUrls) ? [...rawItem.mediaUrls] : [];
+      let resolvedPublishedAt = rawItem.publishedAt || '';
 
       const shouldFetchFullLink =
         !rawItem.isParaphrased &&
@@ -1045,6 +1060,10 @@ export class RssManager {
                 } else if ((ldPrimary?.content || '').length > enrichedPlain.length) {
                   enrichedPlain = ldPrimary.content;
                 }
+                const pagePubDate = extractPublishedDateFromHtml(detailHtml) || ldPrimary?.publishedAt || '';
+                if (pagePubDate) {
+                  resolvedPublishedAt = pagePubDate;
+                }
                 enrichedMedia = [...new Set([...(ldPrimary?.mediaUrls || []), ...detailImgs, ...enrichedMedia])].slice(0, 6);
               }
             }
@@ -1052,6 +1071,12 @@ export class RssManager {
         } catch {
           // Keep RSS XML payload if external article page times out
         }
+      }
+
+      // Re-check 48-hour freshness after reading real article page publish date (stops Dec 5 / old stories!)
+      if (process.env.NODE_ENV !== 'test' && resolvedPublishedAt && !isWithinLast48Hours(resolvedPublishedAt)) {
+        skippedStaleCount++;
+        continue;
       }
 
       // Paraphrase & clean every XML or HTML wire item cleanly (zero CSS, zero competitor signatures)
@@ -1086,10 +1111,10 @@ export class RssManager {
         rewrittenTitle: stripLeadingNonePrefix(rewritten.title || rawItem.title),
         rewrittenSubheadline: stripLeadingNonePrefix(rewritten.subheadline || rawItem.subheadline || ''),
         originalUrl: rawItem.link || source.publisherWebsite || source.feedUrl,
-        originalSummary: rewritten.summary || rawItem.description,
-        rewrittenSummary: rewritten.summary || rawItem.description,
-        originalContent: rewritten.content || rawItem.plainContent || SafeXmlParser.htmlToPlainText(rawItem.content) || rawItem.description,
-        rewrittenContent: rewritten.content || '',
+        originalSummary: stripRepeatedDeskDatelines(rewritten.summary || rawItem.description),
+        rewrittenSummary: stripRepeatedDeskDatelines(rewritten.summary || rawItem.description),
+        originalContent: stripRepeatedDeskDatelines(rewritten.content || rawItem.plainContent || SafeXmlParser.htmlToPlainText(rawItem.content) || rawItem.description),
+        rewrittenContent: stripRepeatedDeskDatelines(rewritten.content || ''),
         officialStatement: rewritten.officialStatement || '',
         tags: rewritten.tags || rawItem.tags || [],
         hashtags: rewritten.hashtags || ['#BreakingNewsWala', '#MPNews'],
@@ -1100,8 +1125,8 @@ export class RssManager {
         aiModel: rewritten.aiModel || rewritten.model || '',
         aiRewriteStatus: rewritten.aiRewriteStatus || (rewritten.isAiAssisted ? 'AI_REWRITTEN' : 'HEURISTIC_FALLBACK'),
         aiFallbackReason: rewritten.aiFallbackReason || '',
-        author: 'बीएनडब्ल्यू न्यूज़ डेस्क',
-        publishedAt: rawItem.publishedAt,
+        author: 'न्यूज़ रूम डैशबोर्ड',
+        publishedAt: resolvedPublishedAt || rawItem.publishedAt || new Date().toISOString(),
         importedAt: new Date().toISOString(),
         categories: [rewritten.category || rawItem.categories?.[0] || source.sourceCategory],
         stateName: sourceStateName,

@@ -78,6 +78,10 @@ import {
   verifyCashfreeDonationOrder,
 } from './monetization/donationConfigService.js';
 import {
+  isWithinLast48Hours,
+  stripRepeatedDeskDatelines,
+} from './integrations/rssFreshness.js';
+import {
   PreferenceManager,
   EngagementManager,
   RecommendationEngine,
@@ -7147,13 +7151,21 @@ export async function handleApiRequest(req, res) {
       const mapFeedItemsToArticles = async (parsedFeed, sourceFeedUrl) => {
         feedTitle = parsedFeed.title || publisher;
         const mapped = [];
-        for (const it of (parsedFeed.items || []).slice(0, 20)) {
+        let skippedStaleCount = 0;
+        for (const it of (parsedFeed.items || []).slice(0, 25)) {
+          // Strict 48-hour freshness filter: never import old news (e.g. Dec 5 stories)
+          if (it.publishedAt && !isWithinLast48Hours(it.publishedAt)) {
+            skippedStaleCount += 1;
+            continue;
+          }
           const mediaUrls = Array.isArray(it.mediaUrls) ? it.mediaUrls : [];
-          const cleanRaw = it.plainContent || SafeXmlParser.htmlToPlainText(it.content) || it.description || '';
+          const cleanRaw = stripRepeatedDeskDatelines(
+            it.plainContent || SafeXmlParser.htmlToPlainText(it.content) || it.description || ''
+          );
           const rewritten = await rewriteExtractedNewsItem(
             {
               title: it.title || 'वेब समाचार',
-              summary: (it.description || '').slice(0, 240),
+              summary: stripRepeatedDeskDatelines(it.description || '').slice(0, 240),
               content: cleanRaw,
               mediaUrls,
               sourceUrl: it.link || targetUrl,
@@ -7168,15 +7180,18 @@ export async function handleApiRequest(req, res) {
           );
           mapped.push({
             ...rewritten,
+            summary: stripRepeatedDeskDatelines(rewritten.summary || ''),
+            content: stripRepeatedDeskDatelines(rewritten.content || ''),
             sourceUrl: it.link || targetUrl,
             sourceFeedUrl,
-            publisher: 'बीएनडब्ल्यू न्यूज़ डेस्क',
+            publisher: publisher || 'RSS / वेब समाचार स्रोत',
             publishedAt: it.publishedAt || new Date().toISOString(),
             district: rewritten.districtName || '',
             stateName: rewritten.stateName || defaultState,
             category: rewritten.category || (it.categories && it.categories[0]) || defaultCategory,
           });
         }
+        mapped.skippedStaleCount = skippedStaleCount;
         return mapped;
       };
 

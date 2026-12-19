@@ -118,21 +118,33 @@ function cleanPlainNewsText(raw?: string): string {
     .trim();
 }
 
+function stripRepeatedDatelines(raw: string): string {
+  let text = String(raw || '').trim();
+  // Strip stray leading English SEO slug prefixes like "CM Mohan Yadav Gujarat Visit:"
+  text = text.replace(/^(?:[A-Za-z0-9 ,.&'-]{6,70}:\s*)+/, '');
+  // Collapse repeated "(बीएनडब्ल्यू न्यूज़ डेस्क)" datelines
+  text = text.replace(
+    /((?:[\u0900-\u097F]+\s*)?\(\s*(?:बीएनडब्ल्यू|BNW)\s*न्यूज़\s*डेस्क\s*\)\s*[।|:\-–—]?\s*){2,}/gi,
+    '$1'
+  );
+  // Strip stray secondary "डिजिटल डेस्क, भोपाल/भीलड़ी।" stopping strictly at the first delimiter
+  text = text.replace(
+    /डिजिटल\s*डेस्क\s*,?\s*[\u0900-\u097F/\s,-]{1,30}[।|]/gi,
+    ''
+  );
+  return text.replace(/\s+/g, ' ').trim();
+}
+
 function buildDirectCardBody(art: ArticleItem): string {
   const titleClean = cleanPlainNewsText(art.title).toLowerCase();
-  const contentRaw = cleanPlainNewsText((art as any).content || '');
-  const fallbackSummary = cleanPlainNewsText(art.subheadline || art.summary || '');
-  let body = contentRaw || fallbackSummary;
+  const contentRaw = stripRepeatedDatelines(cleanPlainNewsText((art as any).content || ''));
+  const fallbackSummary = stripRepeatedDatelines(cleanPlainNewsText(art.subheadline || art.summary || ''));
+  let body = contentRaw.length >= fallbackSummary.length ? contentRaw : fallbackSummary;
   if (titleClean && body.toLowerCase().startsWith(titleClean)) {
     body = body.slice(titleClean.length).trim();
   }
-  // Fit neatly inside ONE single screen frame without ANY scrollbar or half-cut glyphs
-  const targetMaxChars = 420;
-  if (body.length > targetMaxChars) {
-    const cut = body.slice(0, targetMaxChars);
-    const lastStop = Math.max(cut.lastIndexOf('।'), cut.lastIndexOf('.'), cut.lastIndexOf('?'));
-    body = lastStop > 160 ? cut.slice(0, lastStop + 1) : `${cut.trim()}…`;
-  }
+  // Remove leading single-word broken stubs and duplicate summary sentences
+  body = stripRepeatedDatelines(body);
   return body || 'पूरी जानकारी के लिए नीचे "पूरी खबर पढ़ें" पर टैप करें।';
 }
 
@@ -262,7 +274,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
 
     return {
       isReporter: false,
-      label: isKhabridas ? 'खबरीदास की कलम न्यूज़ रूम' : 'केंद्रीय न्यूज़ रूम • BREAKING NEWS WALA',
+      label: isKhabridas ? 'खबरीदास की कलम' : 'केंद्रीय न्यूज़ रूम',
       sub: art.districtName ? `${art.districtName} डेस्क` : 'संपादकीय डेस्क',
     };
   };
@@ -462,96 +474,59 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                   {/* Middle Story Headline & Direct Story Body — NO Inner Scroll, NO Sub-headline, 1 Single Clean Frame */}
                   <div
                     onClick={() => handleOpenArticle(art.id)}
-                    className="flex-1 px-4 py-3 flex flex-col justify-between min-h-0 overflow-hidden cursor-pointer bg-white"
+                    className="flex-1 px-4 py-3 flex flex-col justify-start min-h-0 overflow-hidden cursor-pointer bg-white"
                   >
-                    <div className="min-h-0 overflow-hidden space-y-2">
-                      <h2 className="font-news-hero text-[17px] sm:text-[19px] md:text-[21px] text-slate-900 leading-[1.32] line-clamp-3">
+                    <div className="min-h-0 flex-1 overflow-y-auto no-scrollbar space-y-2.5 pr-0.5">
+                      <h2 className="font-news-hero text-[18px] sm:text-[20px] md:text-[22px] text-slate-900 leading-[1.32]">
                         {art.title}
                       </h2>
 
-                      <p className="font-news-body text-[13px] sm:text-[14px] md:text-[15px] text-slate-700 leading-[1.6] line-clamp-6 sm:line-clamp-7 md:line-clamp-8">
+                      <p className="font-news-body text-[13.5px] sm:text-[14.5px] md:text-[15.5px] text-slate-700 leading-[1.68] whitespace-pre-line">
                         {directBody}
                       </p>
                     </div>
+                  </div>
 
-                    {/* Related / Next Stories Mini-Strip on wider screens / when space permits */}
-                    {filteredArticles.length > 1 && (() => {
-                      const others = filteredArticles.filter((o) => o.id !== art.id);
-                      const curDist = String(art.districtName || '').trim().toLowerCase();
-                      const curCat = String(art.categoryName || '').trim().toLowerCase();
-                      const sortedRelated = [...others].sort((a, b) => {
-                        const aSameDist = curDist && String(a.districtName || '').trim().toLowerCase() === curDist ? 2 : 0;
-                        const bSameDist = curDist && String(b.districtName || '').trim().toLowerCase() === curDist ? 2 : 0;
-                        const aSameCat = curCat && String(a.categoryName || '').trim().toLowerCase() === curCat ? 1 : 0;
-                        const bSameCat = curCat && String(b.categoryName || '').trim().toLowerCase() === curCat ? 1 : 0;
-                        return bSameDist + bSameCat - (aSameDist + aSameCat);
-                      });
-                      const previewItems = sortedRelated.slice(0, 2);
-                      if (previewItems.length === 0) return null;
-                      return (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="hidden sm:block mt-2 pt-2 border-t border-slate-100 shrink-0 space-y-1.5"
-                        >
-                          <div className="flex items-center justify-between text-[10px] font-black text-slate-500">
-                            <span>संबंधित व अन्य ताज़ा खबरें</span>
-                            <span className="text-slate-400">टच कर तुरंत पढ़ें</span>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            {previewItems.map((rel) => {
-                              const relThumb = rel.featuredImage || rel.imageUrl || (rel as any).thumbnailUrl;
-                              return (
-                                <button
-                                  key={`taza-rel-${art.id}-${rel.id}`}
-                                  type="button"
-                                  onClick={() => {
-                                    const targetIdx = filteredArticles.findIndex((x) => x.id === rel.id);
-                                    if (targetIdx !== -1) scrollToCard(targetIdx);
-                                    else handleOpenArticle(rel.id);
-                                  }}
-                                  className="w-full flex items-center gap-2 p-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/90 text-left cursor-pointer transition-colors group"
-                                >
-                                  {relThumb ? (
-                                    <img
-                                      src={relThumb}
-                                      alt={rel.title}
-                                      className="w-16 h-12 rounded-lg object-cover shrink-0 bg-slate-200"
-                                    />
-                                  ) : (
-                                    <div className="w-16 h-12 rounded-lg bg-slate-200 shrink-0 flex items-center justify-center text-[9px] font-bold text-slate-500">
-                                      BNW
-                                    </div>
-                                  )}
-                                  <div className="min-w-0 flex-1">
-                                    <span className="text-[9px] font-bold text-[#344FD6] block truncate">
-                                      {formatLocationBadge(rel.districtName, (rel as any).stateName)}
-                                    </span>
-                                    <p className="text-[11px] font-extrabold text-slate-800 group-hover:text-[#ED1727] line-clamp-2 leading-snug">
-                                      {rel.title}
-                                    </p>
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })()}
+                  {/* Unified Split Dual-Tone Footer: Left RED Desk Box | Right DARK Actions */}
+                  <div className={`bg-slate-950 text-white flex flex-col sm:flex-row sm:items-stretch shrink-0 ${theme.footerBorder}`}>
+                    {/* Left Half: RED Desk / Reporter Badge */}
+                    <div className="bg-[#ED1727] px-3.5 py-2 sm:py-2.5 flex items-center gap-2 min-w-0 sm:max-w-[44%] shrink-0">
+                      <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                        {attr.isReporter ? (
+                          <User className="w-3.5 h-3.5 text-white" />
+                        ) : (
+                          <Building2 className="w-3.5 h-3.5 text-white" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] sm:text-xs font-black text-white truncate">
+                          {attr.label === 'संवाददाता: राजेश पटेल' ? 'न्यूज़ रूम डैशबोर्ड' : attr.label}
+                        </p>
+                        <p className="text-[10px] text-red-100 font-semibold truncate">{attr.sub}</p>
+                      </div>
+                    </div>
 
-                    {/* Action Row: Read Full Story + WhatsApp 9:16 Story Share + Counter (never shrinks) */}
-                    <div className="pt-2 mt-1.5 border-t border-slate-100 flex items-center justify-between gap-1.5 shrink-0">
+                    {/* Right Half: DARK Read Full Story + WhatsApp + Counter + Arrows */}
+                    <div className="flex-1 px-3 py-2 sm:py-2.5 bg-slate-950 flex items-center justify-between gap-1.5 min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors ${theme.cta}`}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenArticle(art.id);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold bg-white/15 hover:bg-white/25 text-white border border-white/20 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                        >
                           <span>पूरी खबर पढ़ें</span>
                           <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                        </span>
+                        </button>
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setWhatsAppStoryArticle(art);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xs whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                           title="9:16 WhatsApp स्टेटस / स्टोरी शेयर करें"
                         >
                           <MessageCircle className="w-3.5 h-3.5 shrink-0" />
@@ -560,13 +535,13 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border whitespace-nowrap ${theme.counter}`}>
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white/10 text-amber-300 border border-white/15 whitespace-nowrap">
                           {idx + 1} / {filteredArticles.length}
                         </span>
                         {filteredArticles.length > 1 && (
                           <div
                             onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-0.5 bg-slate-100 border border-slate-200 rounded-full px-1 py-0.5 shrink-0"
+                            className="inline-flex items-center gap-0.5 bg-white/10 border border-white/15 rounded-full px-1 py-0.5 shrink-0"
                             title="ऊपर या नीचे स्वाइप करके अन्य खबरें पढ़ें"
                           >
                             <button
@@ -574,7 +549,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                               onClick={() => scrollToCard(idx - 1)}
                               disabled={idx === 0}
                               aria-label="पिछली खबर"
-                              className="p-0.5 text-slate-700 hover:text-slate-950 disabled:opacity-30 cursor-pointer"
+                              className="p-0.5 text-slate-200 hover:text-white disabled:opacity-30 cursor-pointer"
                             >
                               <ChevronUp className="w-3.5 h-3.5" />
                             </button>
@@ -583,7 +558,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                               onClick={() => scrollToCard(idx + 1)}
                               disabled={idx === filteredArticles.length - 1}
                               aria-label="अगली खबर"
-                              className="p-0.5 text-slate-700 hover:text-slate-950 disabled:opacity-30 cursor-pointer"
+                              className="p-0.5 text-slate-200 hover:text-white disabled:opacity-30 cursor-pointer"
                             >
                               <ChevronDown className="w-3.5 h-3.5" />
                             </button>
@@ -591,48 +566,6 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                         )}
                       </div>
                     </div>
-                  </div>
-
-                  {/* Card Footer: Reporter or Newsroom Attribution */}
-                  <div className={`px-4 py-2.5 bg-slate-950 text-white flex items-center justify-between gap-2 shrink-0 ${theme.footerBorder}`}>
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center shrink-0">
-                        {attr.isReporter ? (
-                          <User className="w-3.5 h-3.5 text-amber-300" />
-                        ) : (
-                          <Building2 className="w-3.5 h-3.5 text-red-400" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-extrabold text-white truncate">
-                          {attr.label}
-                        </p>
-                        <p className="text-[10px] text-slate-400 truncate">{attr.sub}</p>
-                      </div>
-                    </div>
-
-                    {filteredArticles.length > 1 && (
-                      <div className="hidden sm:flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => scrollToCard(idx - 1)}
-                          disabled={idx === 0}
-                          aria-label="पिछली खबर"
-                          className="p-1 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 cursor-pointer"
-                        >
-                          <ChevronUp className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => scrollToCard(idx + 1)}
-                          disabled={idx === filteredArticles.length - 1}
-                          aria-label="अगली खबर"
-                          className="p-1 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 cursor-pointer"
-                        >
-                          <ChevronDown className="w-4 h-4" />
-                        </button>
-                      </div>
-                    )}
                   </div>
                 </article>
               );
