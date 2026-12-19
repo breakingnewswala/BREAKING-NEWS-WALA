@@ -1,6 +1,6 @@
 /**
  * BREAKING NEWS WALA (ब्रेकिंग न्यूज़ वाला)
- * Service Worker for Real-Time Push Alerts & Notification Actions
+ * Service Worker for Real-Time Push Alerts, Notification Sound & Fast Static Caching
  */
 
 self.addEventListener('install', (event) => {
@@ -14,9 +14,10 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('push', (event) => {
   let payload = {
     title: 'ब्रेकिंग न्यूज़ वाला (BNW)',
-    body: 'मध्य प्रदेश की ताज़ा खबर देखें।',
-    district: 'मध्य प्रदेश',
+    body: 'ताज़ा खबर देखें।',
+    district: '',
     url: '/',
+    priority: 'breaking',
   };
 
   if (event.data) {
@@ -27,6 +28,7 @@ self.addEventListener('push', (event) => {
         body: parsed.body || parsed.message || payload.body,
         district: parsed.district || payload.district,
         url: parsed.url || '/',
+        priority: parsed.priority || 'breaking',
       };
     } catch {
       payload.body = event.data.text() || payload.body;
@@ -34,14 +36,25 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: `${payload.district ? `[${payload.district}] ` : ''}${payload.body}`,
-      icon: '/brand/logo.png',
-      badge: '/brand/logo.png',
-      tag: 'bnw-breaking-alert',
-      renotify: true,
-      data: { url: payload.url },
-    })
+    Promise.all([
+      self.registration.showNotification(payload.title, {
+        body: `${payload.district ? `[${payload.district}] ` : ''}${payload.body}`,
+        icon: '/brand/icon-192.png?v=6',
+        badge: '/brand/icon-192.png?v=6',
+        tag: `bnw-breaking-alert-${Date.now()}`,
+        renotify: true,
+        silent: false,
+        vibrate: [200, 100, 200, 100, 260],
+        requireInteraction: payload.priority === 'critical' || payload.priority === 'breaking',
+        data: { url: payload.url },
+      }),
+      // Notify open PWA windows to play the live Breaking News chime immediately
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        for (const client of clients) {
+          client.postMessage({ type: 'BNW_PLAY_ALERT_SOUND', payload });
+        }
+      }),
+    ])
   );
 });
 

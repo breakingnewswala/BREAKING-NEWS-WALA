@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { VideoPost, AppRole } from '../../types';
+import { loadStoredVideoCategories } from './videoCategories';
 
 interface PublicVideoFeedScreenProps {
   videoPosts: VideoPost[];
@@ -31,6 +32,8 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
   onShareVideo,
 }) => {
   const [platformFilter, setPlatformFilter] = useState<'ALL' | 'FACEBOOK' | 'INSTAGRAM' | 'YOUTUBE'>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [sortOrder, setSortOrder] = useState<'NEWEST' | 'MOST_VIEWED'>('NEWEST');
   const [activeReelIndex, setActiveReelIndex] = useState<number | null>(null);
 
   const canManageVideos = Boolean(isAuthenticated) && ['MASTER_ADMIN', 'ADMIN'].includes(currentRole);
@@ -39,10 +42,34 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
     return videoPosts.filter((post) => post.status === 'PUBLISHED' || canManageVideos);
   }, [videoPosts, canManageVideos]);
 
+  const availableCategories = useMemo(() => {
+    const fromStorage = loadStoredVideoCategories();
+    const fromPosts = publishedPosts.map((p) => String(p.category || '').trim()).filter(Boolean);
+    const merged = Array.from(new Set([...fromStorage, ...fromPosts]));
+    // Sort categories with active video count descending first, then alphabetically in Hindi
+    return merged.sort((a, b) => {
+      const ca = publishedPosts.filter((p) => (p.category || '').trim() === a).length;
+      const cb = publishedPosts.filter((p) => (p.category || '').trim() === b).length;
+      if (cb !== ca) return cb - ca;
+      return a.localeCompare(b, 'hi');
+    });
+  }, [publishedPosts]);
+
   const filteredPosts = useMemo(() => {
-    if (platformFilter === 'ALL') return publishedPosts;
-    return publishedPosts.filter((post) => post.platform === platformFilter);
-  }, [publishedPosts, platformFilter]);
+    const base = publishedPosts.filter((post) => {
+      if (platformFilter !== 'ALL' && post.platform !== platformFilter) return false;
+      if (categoryFilter !== 'ALL' && (post.category || '').trim() !== categoryFilter) return false;
+      return true;
+    });
+    return [...base].sort((a, b) => {
+      if (sortOrder === 'MOST_VIEWED') {
+        return (b.viewsCount || 0) - (a.viewsCount || 0);
+      }
+      const ta = a.publishedAt || a.createdAt ? Date.parse(String(a.publishedAt || a.createdAt)) : 0;
+      const tb = b.publishedAt || b.createdAt ? Date.parse(String(b.publishedAt || b.createdAt)) : 0;
+      return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+    });
+  }, [publishedPosts, platformFilter, categoryFilter, sortOrder]);
 
   const activePost = activeReelIndex !== null ? filteredPosts[activeReelIndex] || null : null;
 
@@ -85,27 +112,71 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
 
   return (
     <div className="w-full min-h-[calc(100dvh-56px)] bg-slate-50 text-slate-900 pb-20">
-      {/* 1. Compact Light Theme Sticky Video Filter Bar (Zero Duplicate Logo / Title Banner) */}
+      {/* 1. Compact Light Theme Sticky Video Filter Bar (Categories + Sort + Platform) */}
       <div className="sticky top-[56px] z-30 bg-white/95 border-b border-slate-200 backdrop-blur-md shadow-2xs">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-3">
-          {/* Single-Line Scrollable Platform Filter Strip */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar whitespace-nowrap flex-1">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2 space-y-2">
+          {/* Row 1: Category Filter Pills (Default "सभी वीडियो" = Mixed Feed) + Sort */}
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap flex-1">
+              <button
+                type="button"
+                onClick={() => setCategoryFilter('ALL')}
+                className={`px-3 py-1.5 rounded-full text-xs font-black transition-all shrink-0 cursor-pointer ${
+                  categoryFilter === 'ALL'
+                    ? 'bg-[#ED1727] text-white shadow-xs'
+                    : 'text-slate-700 bg-slate-100 hover:bg-slate-200'
+                }`}
+              >
+                सभी वीडियो ({publishedPosts.length})
+              </button>
+              {availableCategories.map((cat) => {
+                const count = publishedPosts.filter((p) => (p.category || '').trim() === cat).length;
+                const isActive = categoryFilter === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                      isActive
+                        ? 'bg-slate-900 text-white shadow-xs'
+                        : 'text-slate-700 bg-slate-100 hover:bg-slate-200'
+                    }`}
+                  >
+                    {cat}{count > 0 ? ` (${count})` : ''}
+                  </button>
+                );
+              })}
+            </div>
+            <select
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value as 'NEWEST' | 'MOST_VIEWED')}
+              aria-label="वीडियो क्रम"
+              className="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 border border-slate-200 text-slate-800 shrink-0 focus:outline-none focus:border-red-500"
+            >
+              <option value="NEWEST">ताज़ा पहले</option>
+              <option value="MOST_VIEWED">सर्वाधिक देखे गए</option>
+            </select>
+          </div>
+
+          {/* Row 2: Compact Platform Filter Strip */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
             {(
               [
-                { key: 'ALL', label: `सभी वीडियो (${publishedPosts.length})`, activeClass: 'bg-slate-900 text-white' },
+                { key: 'ALL', label: 'सभी प्लेटफ़ॉर्म', activeClass: 'bg-slate-800 text-white' },
                 {
                   key: 'INSTAGRAM',
-                  label: `Instagram रील्स (${publishedPosts.filter((p) => p.platform === 'INSTAGRAM').length})`,
+                  label: `Instagram (${publishedPosts.filter((p) => p.platform === 'INSTAGRAM').length})`,
                   activeClass: 'bg-gradient-to-r from-purple-600 to-pink-600 text-white',
                 },
                 {
                   key: 'FACEBOOK',
-                  label: `Facebook वीडियो (${publishedPosts.filter((p) => p.platform === 'FACEBOOK').length})`,
+                  label: `Facebook (${publishedPosts.filter((p) => p.platform === 'FACEBOOK').length})`,
                   activeClass: 'bg-blue-600 text-white',
                 },
                 {
                   key: 'YOUTUBE',
-                  label: `YouTube वीडियो (${publishedPosts.filter((p) => p.platform === 'YOUTUBE').length})`,
+                  label: `YouTube (${publishedPosts.filter((p) => p.platform === 'YOUTUBE').length})`,
                   activeClass: 'bg-red-600 text-white',
                 },
               ] as const
@@ -113,18 +184,16 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
               <button
                 key={item.key}
                 onClick={() => setPlatformFilter(item.key)}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 whitespace-nowrap cursor-pointer ${
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                   platformFilter === item.key
                     ? `${item.activeClass} shadow-xs`
-                    : 'text-slate-700 hover:text-slate-950 bg-slate-100 hover:bg-slate-200'
+                    : 'text-slate-600 hover:text-slate-950 bg-slate-50 border border-slate-200 hover:bg-slate-100'
                 }`}
               >
                 {item.label}
               </button>
             ))}
           </div>
-
-          {/* Filters occupy full width cleanly; circular + FAB is fixed bottom-right */}
         </div>
       </div>
 

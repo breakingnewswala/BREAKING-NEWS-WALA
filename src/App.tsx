@@ -29,7 +29,7 @@ import { buildArticleSeoPath, matchesArticleRouteKey, parseArticleSlugFromLocati
 import { EditorialAlertModal } from './components/admin/EditorialAlertModal';
 import { PwaInstallPopup } from './components/PwaInstallPrompt';
 import { OnboardingModal } from './components/OnboardingModal';
-import { playNotificationChime } from './utils/notificationSound';
+import { playNotificationChime, unlockNotificationAudio } from './utils/notificationSound';
 // Performance Optimization (ME-027 / STEP 18): Code-splitting operational and content surfaces
 const HomeScreen = React.lazy(() => import('./screens/HomeScreen').then((m) => ({ default: m.HomeScreen })));
 const ArticleDetailScreen = React.lazy(() => import('./screens/ArticleDetailScreen').then((m) => ({ default: m.ArticleDetailScreen })));
@@ -84,7 +84,18 @@ export const App: React.FC = () => {
   const [initialDistrictFilter, setInitialDistrictFilter] = useState<string | null>(null);
 
   // News State (100% live data synced from shared central backend)
-  const [articles, setArticles] = useState<ArticleDetail[]>([]);
+  const [articles, setArticles] = useState<ArticleDetail[]>(() => {
+    try {
+      const raw = localStorage.getItem('bnw_cached_pub_articles_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore corrupted cache
+    }
+    return [];
+  });
   const [pendingStories, setPendingStories] = useState<ArticleDetail[]>([]);
   const [reporterDrafts, setReporterDrafts] = useState<ArticleDetail[]>([]);
 
@@ -649,9 +660,21 @@ export const App: React.FC = () => {
 
     async function syncSharedBackend() {
       try {
-        // 1. Public Feeds for all visitors (each request isolated so one slow API never blanks Home/Taza!)
-        const [pubArticlesRes, tickersRes, adsRes, mandiRes, videosRes] = await Promise.allSettled([
-          fetchPublishedWithRetry(3),
+        // 0. Prioritize published articles FIRST so Home/Taza render immediately without waiting for tickers/mandi/videos
+        fetchPublishedWithRetry(3)
+          .then((items) => {
+            if (!isMounted || !Array.isArray(items)) return;
+            setArticles(items);
+            try {
+              localStorage.setItem('bnw_cached_pub_articles_v1', JSON.stringify(items.slice(0, 40)));
+            } catch {
+              // ignore storage quota errors
+            }
+          })
+          .catch(() => {});
+
+        // 1. Remaining public feeds in parallel (non-blocking)
+        const [tickersRes, adsRes, mandiRes, videosRes] = await Promise.allSettled([
           apiClient.publicNews.fetchBreakingTickers(),
           apiClient.publicNews.fetchAds(),
           apiClient.publicNews.fetchMandiRates(),
@@ -659,9 +682,6 @@ export const App: React.FC = () => {
         ]);
 
         if (!isMounted) return;
-        if (pubArticlesRes.status === 'fulfilled' && Array.isArray(pubArticlesRes.value)) {
-          setArticles(pubArticlesRes.value);
-        }
         if (tickersRes.status === 'fulfilled' && Array.isArray(tickersRes.value)) {
           setTickers(tickersRes.value);
         }
@@ -759,6 +779,27 @@ export const App: React.FC = () => {
       })
       .catch(() => {});
 
+    // Unlock shared Web Audio context on first user gesture (for reliable mobile PWA alert chimes)
+    const handleFirstGesture = () => {
+      unlockNotificationAudio();
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('touchstart', handleFirstGesture);
+      window.removeEventListener('click', handleFirstGesture);
+    };
+    window.addEventListener('pointerdown', handleFirstGesture, { passive: true });
+    window.addEventListener('touchstart', handleFirstGesture, { passive: true });
+    window.addEventListener('click', handleFirstGesture, { passive: true });
+
+    // Listen to Service Worker push messages to trigger live audible chime
+    const handleSwMessage = (ev: MessageEvent) => {
+      if (ev?.data?.type === 'BNW_PLAY_ALERT_SOUND') {
+        playNotificationChime(true);
+      }
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+
     let es: EventSource | null = null;
     const connectTimer = window.setTimeout(() => {
       if (!active || typeof EventSource === 'undefined') return;
@@ -769,11 +810,20 @@ export const App: React.FC = () => {
             const payload = JSON.parse(ev.data);
             const title = payload.title || payload.message || 'ताज़ा ब्रेकिंग न्यूज़ अलर्ट';
             const district = payload.district || 'मध्य प्रदेश';
+            const isUrgent =
+              payload.priority === 'critical' ||
+              payload.priority === 'breaking' ||
+              String(payload.type || '').toUpperCase().includes('BREAKING') ||
+              String(payload.type || '').toUpperCase().includes('PUBLISH');
             setActiveAlert({ title, district });
             setInAppNotifications((prev) => [payload, ...prev].slice(0, 40));
             setUnreadNotificationCount((c) => c + 1);
             setLiveBannerAlert(payload);
-            playNotificationChime();
+            playNotificationChime(isUrgent);
+            // If a new article was published, immediately refresh Home/Taza feed!
+            if (isUrgent) {
+              window.dispatchEvent(new CustomEvent('bnw_feed_refresh_needed'));
+            }
             window.setTimeout(() => {
               setLiveBannerAlert((cur: any) => (cur?.id === payload.id ? null : cur));
             }, 8000);
@@ -799,15 +849,20 @@ export const App: React.FC = () => {
                 if (reg) {
                   await reg.showNotification('BREAKING NEWS WALA', {
                     body: `[${district}] ${title}`,
-                    icon: '/brand/logo.png',
+                    icon: '/brand/icon-192.png?v=6',
+                    badge: '/brand/icon-192.png?v=6',
                     tag: `bnw-alert-${payload.id || Date.now()}`,
-                  });
+                    silent: false,
+                    vibrate: [200, 100, 200],
+                    renotify: true,
+                  } as any);
                   return;
                 }
               }
               new Notification('BREAKING NEWS WALA', {
                 body: `[${district}] ${title}`,
-                icon: '/brand/logo.png',
+                icon: '/brand/icon-192.png?v=6',
+                silent: false,
               });
             }
           } catch {
@@ -826,6 +881,12 @@ export const App: React.FC = () => {
       active = false;
       window.clearTimeout(connectTimer);
       es?.close();
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('touchstart', handleFirstGesture);
+      window.removeEventListener('click', handleFirstGesture);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
     };
   }, [authUser?.homeDistrict]);
 

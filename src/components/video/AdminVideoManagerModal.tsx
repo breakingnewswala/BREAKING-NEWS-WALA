@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { VideoPost } from '../../types';
 import { parseVideoUrl } from './videoEmbedHelper';
+import { loadStoredVideoCategories, VIDEO_CATEGORIES_STORAGE_KEY } from './videoCategories';
 
 interface AdminVideoManagerModalProps {
   isOpen: boolean;
@@ -48,6 +49,8 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
   const [title, setTitle] = useState<string>('');
   const [caption, setCaption] = useState<string>('');
   const [category, setCategory] = useState<string>('मध्य प्रदेश');
+  const [videoCategories, setVideoCategories] = useState<string[]>(() => loadStoredVideoCategories());
+  const [newCategoryInput, setNewCategoryInput] = useState<string>('');
   const [district, setDistrict] = useState<string>('भोपाल');
   const [thumbnailUrl, setThumbnailUrl] = useState<string>('');
   const [reporterName, setReporterName] = useState<string>('एडमिन डेस्क');
@@ -452,20 +455,44 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
                 {/* 5. Category & District */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-100 mb-1.5">श्रेणी</label>
+                    <label className="block text-xs font-bold text-slate-100 mb-1.5">श्रेणी (नयी कैटेगरी भी जोड़ सकते हैं)</label>
                     <select
                       value={category}
                       onChange={(e) => setCategory(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-red-500"
                     >
-                      <option value="मध्य प्रदेश">मध्य प्रदेश</option>
-                      <option value="राजनीति">राजनीति</option>
-                      <option value="अपराध">अपराध</option>
-                      <option value="व्यापार">व्यापार</option>
-                      <option value="खेल">खेल</option>
-                      <option value="पर्यटन">पर्यटन</option>
-                      <option value="धर्म-संस्कृति">धर्म-संस्कृति</option>
+                      {videoCategories.map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
                     </select>
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="नई कैटेगरी जोड़ें (उदा. पॉलिटिकल पॉडकास्ट...)"
+                        value={newCategoryInput}
+                        onChange={(e) => setNewCategoryInput(e.target.value)}
+                        className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const trimmed = newCategoryInput.trim();
+                          if (!trimmed) return;
+                          const next = Array.from(new Set([...videoCategories, trimmed]));
+                          setVideoCategories(next);
+                          setCategory(trimmed);
+                          setNewCategoryInput('');
+                          try {
+                            localStorage.setItem(VIDEO_CATEGORIES_STORAGE_KEY, JSON.stringify(next));
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black shrink-0 cursor-pointer"
+                      >
+                        + जोड़ें
+                      </button>
+                    </div>
                   </div>
 
                   <div>

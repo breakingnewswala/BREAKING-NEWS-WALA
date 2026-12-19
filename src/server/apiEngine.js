@@ -12,6 +12,7 @@ import './envLoader.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { PasswordService } from './auth/passwordService.js';
 import { SessionService } from './auth/sessionService.js';
@@ -203,9 +204,17 @@ export function checkLoginRateLimit(ip) {
   return { allowed: true, remaining: LOGIN_RATE_LIMIT_MAX_ATTEMPTS - attempts.length };
 }
 
+// Short-TTL in-memory cache for public published articles (cuts Firestore cold latency to <5ms)
+const PUBLIC_ARTICLES_CACHE = new Map(); // cacheKey -> { expiresAt, payload, meta }
+const PUBLIC_ARTICLES_CACHE_TTL_MS = 20000; // 20s
+
+export function invalidatePublicArticlesCache() {
+  PUBLIC_ARTICLES_CACHE.clear();
+}
+
 export function sendJson(res, statusCode, body, customHeaders = {}) {
   const payload = JSON.stringify(body);
-  res.writeHead(statusCode, {
+  const baseHeaders = {
     'Content-Type': 'application/json; charset=UTF-8',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
@@ -215,7 +224,30 @@ export function sendJson(res, statusCode, body, customHeaders = {}) {
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
     ...customHeaders,
-  });
+  };
+
+  const acceptEncoding = String(res.req?.headers?.['accept-encoding'] || '');
+  if (payload.length > 1024 && acceptEncoding.includes('gzip')) {
+    zlib.gzip(Buffer.from(payload, 'utf8'), (zErr, gzBuf) => {
+      if (zErr || res.headersSent) {
+        if (!res.headersSent) {
+          res.writeHead(statusCode, baseHeaders);
+          res.end(payload);
+        }
+        return;
+      }
+      res.writeHead(statusCode, {
+        ...baseHeaders,
+        'Content-Encoding': 'gzip',
+        'Vary': 'Accept-Encoding',
+        'Content-Length': gzBuf.length,
+      });
+      res.end(gzBuf);
+    });
+    return;
+  }
+
+  res.writeHead(statusCode, baseHeaders);
   res.end(payload);
 }
 
@@ -571,6 +603,17 @@ export async function handleApiRequest(req, res) {
   const pathname = parsedUrl.pathname.replace(/\/+$/, '') || '/';
   const query = parsedUrl.searchParams;
   const user = await resolveRequestUser(req);
+
+  // Immediately invalidate public published-articles cache on any mutating article/admin/newsroom request
+  if (
+    req.method !== 'GET' &&
+    req.method !== 'HEAD' &&
+    (pathname.startsWith('/api/v1/articles') ||
+      pathname.startsWith('/api/v1/newsroom') ||
+      pathname.startsWith('/api/v1/admin/reset-database'))
+  ) {
+    invalidatePublicArticlesCache();
+  }
 
   // 1. Health Endpoint (/api/v1/health, /api/v1/healthz)
   if (
@@ -4639,6 +4682,19 @@ export async function handleApiRequest(req, res) {
     const limit = parseInt(query.get('limit') || '20', 10);
     const page = parseInt(query.get('page') || '1', 10);
 
+    const cacheKey = `${statusQuery || ''}|${categoryId || ''}|${locationId || ''}|${isBreaking || ''}|${priority || ''}|${authorId || ''}|${editorId || ''}|${search || ''}|${limit}|${page}`;
+    const isPublicPublishedQuery =
+      statusQuery === 'PUBLISHED' && !search && !authorId && !editorId;
+
+    if (isPublicPublishedQuery) {
+      const cached = PUBLIC_ARTICLES_CACHE.get(cacheKey);
+      if (cached && Date.now() < cached.expiresAt) {
+        return sendSuccess(res, cached.items, { pagination: cached.pagination, cached: true }, {
+          'Cache-Control': 'public, max-age=15, stale-while-revalidate=60',
+        });
+      }
+    }
+
     const result = await adapter.getArticles({
       status: statusQuery,
       categoryId,
@@ -4656,7 +4712,21 @@ export async function handleApiRequest(req, res) {
       return sendError(res, result.statusCode || 503, result.code, result.message);
     }
 
-    return sendSuccess(res, result.items || result.articles || [], { pagination: result.pagination });
+    const items = result.items || result.articles || [];
+    if (isPublicPublishedQuery) {
+      PUBLIC_ARTICLES_CACHE.set(cacheKey, {
+        expiresAt: Date.now() + PUBLIC_ARTICLES_CACHE_TTL_MS,
+        items,
+        pagination: result.pagination,
+      });
+    }
+
+    return sendSuccess(
+      res,
+      items,
+      { pagination: result.pagination },
+      isPublicPublishedQuery ? { 'Cache-Control': 'public, max-age=15, stale-while-revalidate=60' } : {}
+    );
   }
 
   // 6. Media Ingestion Domain (/api/v1/media/upload)
