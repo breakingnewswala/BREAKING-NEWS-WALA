@@ -87,6 +87,43 @@ export function getArticleSourceChannel(art: Partial<ArticleDetail>): 'RSS' | 'R
   return 'MANUAL';
 }
 
+export function resolveRssChannelLabel(art: Partial<ArticleDetail>): string {
+  const genericNames = new Set(['बीएनडब्ल्यू न्यूज़ डेस्क', 'न्यूज़ रूम डैशबोर्ड', 'मूल समाचार वेबसाइट', 'RSS / बाह्य समाचार स्रोत']);
+  const explicit = (art.sourceName || '').trim();
+  if (explicit && !genericNames.has(explicit)) return explicit;
+  const rawUrl = art.sourceUrl || art.sourceFeedUrl || '';
+  if (rawUrl) {
+    try {
+      const host = new URL(rawUrl).hostname.replace(/^www\./i, '');
+      if (host.includes('naidunia')) return 'नई दुनिया';
+      if (host.includes('bhaskar')) return 'दैनिक भास्कर';
+      if (host.includes('patrika')) return 'पत्रिका';
+      if (host.includes('amarujala')) return 'अमर उजाला';
+      if (host.includes('jagran')) return 'दैनिक जागरण';
+      if (host.includes('livehindustan')) return 'हिन्दुस्तान';
+      if (host.includes('aajtak')) return 'आज तक';
+      if (host.includes('abplive')) return 'ABP न्यूज़';
+      if (host.includes('ndtv')) return 'NDTV';
+      return host;
+    } catch {
+      // ignore malformed URL
+    }
+  }
+  return 'वेब समाचार स्रोत';
+}
+
+export function resolveDisplayAuthor(art: Partial<ArticleDetail>): string {
+  const raw = (art.authorName || '').trim();
+  const isRss = getArticleSourceChannel(art) === 'RSS';
+  if (!raw || (isRss && (raw === 'राजेश पटेल' || raw === 'बीएनडब्ल्यू न्यूज़ डेस्क' || raw === 'अज्ञात'))) {
+    return 'न्यूज़ रूम डैशबोर्ड';
+  }
+  if (raw === 'राजेश पटेल' && !art.assignedEditorName) {
+    return 'न्यूज़ रूम डैशबोर्ड';
+  }
+  return raw;
+}
+
 export interface NewsroomDeskScreenProps {
   pendingArticles: ArticleItem[];
   allArticles?: ArticleItem[];
@@ -229,6 +266,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   // Tab & Filters
   const [activeQueueTab, setActiveQueueTab] = useState<QueueTab>(initialQueueTab);
   const [filterChannel, setFilterChannel] = useState<SourceChannelFilter>('ALL');
+  const [selectedRssChannels, setSelectedRssChannels] = useState<string[]>([]);
   const [filterState, setFilterState] = useState<string>('ALL');
   const [filterDistrict, setFilterDistrict] = useState<string>('ALL');
   const [filterCategory, setFilterCategory] = useState<string>('ALL');
@@ -413,10 +451,38 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     return counts;
   }, [filteredByTabAndCriteria]);
 
+  const availableRssChannels = useMemo(() => {
+    const counts = new Map<string, number>();
+    filteredByTabAndCriteria.forEach((art) => {
+      if (getArticleSourceChannel(art) === 'RSS') {
+        const chName = resolveRssChannelLabel(art);
+        counts.set(chName, (counts.get(chName) || 0) + 1);
+      }
+    });
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [filteredByTabAndCriteria]);
+
+  const toggleRssChannelSelection = (name: string) => {
+    setSelectedRssChannels((prev) =>
+      prev.includes(name) ? prev.filter((c) => c !== name) : [...prev, name]
+    );
+  };
+
   const filteredArticles = useMemo(() => {
-    if (filterChannel === 'ALL') return filteredByTabAndCriteria;
-    return filteredByTabAndCriteria.filter((art) => getArticleSourceChannel(art) === filterChannel);
-  }, [filteredByTabAndCriteria, filterChannel]);
+    let base =
+      filterChannel === 'ALL'
+        ? filteredByTabAndCriteria
+        : filteredByTabAndCriteria.filter((art) => getArticleSourceChannel(art) === filterChannel);
+    if (selectedRssChannels.length > 0 && (filterChannel === 'RSS' || filterChannel === 'ALL')) {
+      base = base.filter((art) => {
+        if (getArticleSourceChannel(art) !== 'RSS') return false;
+        return selectedRssChannels.includes(resolveRssChannelLabel(art));
+      });
+    }
+    return base;
+  }, [filteredByTabAndCriteria, filterChannel, selectedRssChannels]);
 
   // Tab count badges
   const queueCounts = useMemo(() => {
@@ -1481,17 +1547,69 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                 value={filterChannel}
                 onChange={(e) => {
                   setFilterChannel(e.target.value as any);
+                  setSelectedRssChannels([]);
                   setIsCreatingNew(false);
                 }}
                 className="py-2 px-2.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-900 font-bold text-xs focus:outline-hidden focus:ring-1 focus:ring-red-500 cursor-pointer"
               >
                 <option value="ALL">सभी स्रोत ({channelCounts.ALL || 0})</option>
-                <option value="RSS">वेब लिंक खबरें ({channelCounts.RSS || 0})</option>
+                <option value="RSS">RSS / वेब लिंक खबरें ({channelCounts.RSS || 0})</option>
                 <option value="REPORTER">संवाददाता खबरें ({channelCounts.REPORTER || 0})</option>
                 <option value="MANUAL">एडमिन द्वारा जोड़ी ({channelCounts.MANUAL || 0})</option>
               </select>
             </div>
           </div>
+
+          {/* RSS Channel Checkbox Selector (tick channels to view their pending stories) */}
+          {(filterChannel === 'RSS' || availableRssChannels.length > 0) && availableRssChannels.length > 0 && (
+            <div className="pt-2 border-t border-slate-100 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-indigo-800">
+                  📡 RSS चैनल चुनें (टिक करके खबरें देखें):
+                </span>
+                {selectedRssChannels.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRssChannels([])}
+                    className="text-[10px] font-bold text-red-600 hover:underline cursor-pointer"
+                  >
+                    सभी चैनल दिखाएं
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {availableRssChannels.map((ch) => {
+                  const checked = selectedRssChannels.includes(ch.name);
+                  return (
+                    <label
+                      key={ch.name}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer select-none transition-colors ${
+                        checked
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                          : 'bg-indigo-50/70 text-indigo-900 border-indigo-200 hover:bg-indigo-100'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          if (filterChannel !== 'RSS' && filterChannel !== 'ALL') {
+                            setFilterChannel('RSS');
+                          }
+                          toggleRssChannelSelection(ch.name);
+                        }}
+                        className="accent-amber-400 w-3.5 h-3.5"
+                      />
+                      <span>{ch.name}</span>
+                      <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${checked ? 'bg-white/20 text-white' : 'bg-white text-indigo-700'}`}>
+                        {ch.count}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
 
@@ -1655,7 +1773,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                             if (ch === 'RSS') {
                               return (
                                 <span className="font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded text-[10px]">
-                                  📡 RSS
+                                  📡 {resolveRssChannelLabel(art)}
                                 </span>
                               );
                             }
@@ -1682,8 +1800,8 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                       </h4>
 
                       <div className="text-[11px] text-slate-500 mt-2 flex items-center justify-between pt-1.5 border-t border-slate-100">
-                        <span className="truncate max-w-[140px]">
-                          संवाददाता: <strong className="text-slate-700">{art.authorName || 'अज्ञात'}</strong>
+                        <span className="truncate max-w-[180px]">
+                          स्रोत/डेस्क: <strong className="text-slate-700">{resolveDisplayAuthor(art)}</strong>
                         </span>
                         {art.assignedEditorName && (
                           <span className="text-indigo-700 font-semibold truncate max-w-[120px]">
@@ -1738,12 +1856,12 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
+                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full">
                       {isCreatingNew ? (
                         <button
                           type="button"
                           onClick={handleCancelNewArticle}
-                          className="flex items-center gap-1 px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          className="col-span-2 flex items-center justify-center gap-1 px-3 py-2 sm:py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                           <span>रद्द करें</span>
@@ -1754,18 +1872,18 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           <button
                             type="button"
                             onClick={handleClaim}
-                            className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                            className={`flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer min-w-0 ${
                               selectedArticle?.claimedBy || selectedArticle?.assignedEditorName
                                 ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                             }`}
                           >
                             {selectedArticle?.claimedBy || selectedArticle?.assignedEditorName ? (
-                              <Lock className="w-3.5 h-3.5" />
+                              <Lock className="w-3.5 h-3.5 shrink-0" />
                             ) : (
-                              <Unlock className="w-3.5 h-3.5" />
+                              <Unlock className="w-3.5 h-3.5 shrink-0" />
                             )}
-                            <span>
+                            <span className="truncate">
                               {selectedArticle?.claimedBy || selectedArticle?.assignedEditorName
                                 ? `डेस्क: ${selectedArticle?.claimedBy || selectedArticle?.assignedEditorName}`
                                 : 'क्लेम करें'}
@@ -1776,9 +1894,9 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => setShowReassignModal(true)}
-                            className="flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            className="flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
                           >
-                            <UserCheck className="w-3.5 h-3.5 text-blue-600" />
+                            <UserCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                             <span>रीअसाइन</span>
                           </button>
 
@@ -1787,9 +1905,9 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                             type="button"
                             onClick={handleAiRewriteStory}
                             disabled={isAiRewriting}
-                            className="flex items-center gap-1 px-2.5 py-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded text-xs font-black transition-all shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                            className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-lg text-xs font-black transition-all shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
                           >
-                            <Sparkles className={`w-3.5 h-3.5 ${isAiRewriting ? 'animate-spin' : ''}`} />
+                            <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isAiRewriting ? 'animate-spin' : ''}`} />
                             <span>{isAiRewriting ? 'AI से रीराइट हो रहा है...' : '✨ AI से पूरी खबर रीराइट करें'}</span>
                           </button>
 
@@ -1797,7 +1915,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => setIsEditing(!isEditing)}
-                            className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                            className={`col-span-2 sm:col-span-1 flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                               isEditing
                                 ? 'bg-blue-600 text-white'
                                 : selectedArticle?.status === 'PUBLISHED'
@@ -1805,7 +1923,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                             }`}
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
+                            <Edit3 className="w-3.5 h-3.5 shrink-0" />
                             <span>
                               {isEditing
                                 ? 'संपादन मोड सक्रिय'
@@ -1819,16 +1937,16 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                     </div>
                   </div>
 
-                  {/* Priority & Breaking Quick Controls Bar */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-700">प्राथमिकता:</span>
+                  {/* Priority & Breaking Quick Controls Bar (Vertical stacked on mobile, horizontal on desktop) */}
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold text-slate-700 w-full sm:w-auto">प्राथमिकता:</span>
                       {(['NORMAL', 'HIGH', 'CRITICAL', 'BREAKING'] as ArticlePriority[]).map((p) => (
                         <button
                           key={p}
                           type="button"
                           onClick={() => handlePriorityChange(p)}
-                          className={`px-2 py-0.5 rounded text-[11px] font-bold transition-colors ${
+                          className={`px-2.5 py-1.5 sm:py-0.5 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                             editedPriority === p
                               ? 'bg-red-600 text-white shadow-2xs'
                               : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -1839,40 +1957,40 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                       ))}
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         onClick={handleBreakingToggle}
-                        className={`flex items-center gap-1 px-2.5 py-1 rounded font-bold text-xs transition-colors ${
+                        className={`flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1 rounded-lg font-bold text-xs whitespace-nowrap transition-colors cursor-pointer ${
                           isBreakingTag
                             ? 'bg-red-600 text-white animate-pulse'
                             : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
                         }`}
                       >
-                        <Flame className="w-3.5 h-3.5 text-amber-300" />
+                        <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                         <span>{isBreakingTag ? 'ब्रेकिंग सक्रिय है' : 'ब्रेकिंग टैग लगाएं'}</span>
                       </button>
 
                       {!isCreatingNew && selectedArticle && (
-                        <>
+                        <div className="grid grid-cols-2 sm:flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setShowScheduleModal(true)}
-                            className="flex items-center gap-1 px-2.5 py-1 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded font-bold text-xs"
+                            className="flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
                           >
-                            <Calendar className="w-3.5 h-3.5 text-indigo-600" />
-                            <span>{selectedArticle.scheduledAt ? 'पुनः शेड्यूल करें' : 'शेड्यूल करें'}</span>
+                            <Calendar className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                            <span>{selectedArticle.scheduledAt ? 'पुनः शेड्यूल' : 'शेड्यूल करें'}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => setShowNotesModal(true)}
-                            className="flex items-center gap-1 px-2.5 py-1 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded font-bold text-xs"
+                            className="flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
                           >
-                            <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
+                            <MessageSquare className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                             <span>आंतरिक टिप्पणी</span>
                           </button>
-                        </>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -2494,18 +2612,18 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
 
                     {/* Multiple Photo Gallery Section with Placement Selection (Works in Holding View & Edit Mode) */}
                     <div className="pt-2 border-t border-slate-200 space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                          <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
+                          <ImageIcon className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                           <span>अतिरिक्त / इनलाइन फोटो सेटअप ({galleryImages.length})</span>
                         </span>
                         <button
                           type="button"
                           onClick={() => setShowAddGalleryModal(true)}
-                          className="text-[11px] font-bold text-red-600 hover:text-red-700 flex items-center gap-1 cursor-pointer"
+                          className="text-[11px] font-bold text-red-600 hover:text-red-700 bg-red-50 border border-red-200 px-2.5 py-1 rounded-lg flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                         >
-                          <PlusCircle className="w-3.5 h-3.5" />
-                          <span>+ नई फ़ोटो जोड़ें</span>
+                          <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>नई फ़ोटो जोड़ें</span>
                         </button>
                       </div>
 
@@ -2785,17 +2903,17 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                   )}
 
                   {/* AI 10-Point Fact Check Audit Action */}
-                  <div className="p-4 bg-gradient-to-r from-purple-50 to-indigo-50 border border-indigo-200 rounded-xl space-y-2.5">
-                    <div className="flex items-center justify-between">
+                  <div className="p-3.5 sm:p-4 bg-gradient-to-r from-purple-50 to-indigo-50 border border-indigo-200 rounded-xl space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
-                        <Sparkles className="w-4 h-4 text-indigo-600" />
-                        <span>एआई 10-बिंदु संपादकीय फैक्ट-चेक ऑडिटर (Heuristic Verification)</span>
+                        <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                        <span>एआई 10-बिंदु संपादकीय फैक्ट-चेक ऑडिटर</span>
                       </div>
                       <button
                         type="button"
                         onClick={handleRunAiAudit}
                         disabled={isAiAuditing}
-                        className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-xs font-bold transition-colors shadow-2xs"
+                        className="w-full sm:w-auto px-4 py-2 sm:py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors shadow-2xs whitespace-nowrap cursor-pointer"
                       >
                         {isAiAuditing ? 'विश्लेषण चल रहा है...' : 'जांच शुरू करें'}
                       </button>
@@ -2955,12 +3073,12 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                           {isEditing && (
                             <button
                               type="button"
                               onClick={() => setIsEditing(false)}
-                              className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                              className="w-full sm:w-auto px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
                             >
                               संपादन रद्द
                             </button>
@@ -2968,21 +3086,21 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           <button
                             type="button"
                             onClick={handlePublishClick}
-                            className={`flex items-center gap-1.5 px-5 py-2.5 rounded-lg text-xs font-bold shadow-xs transition-colors whitespace-nowrap cursor-pointer ${
+                            className={`w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer ${
                               selectedArticle?.status === 'PUBLISHED'
                                 ? 'bg-blue-600 hover:bg-blue-700 text-white'
                                 : 'bg-[#ED1727] hover:bg-red-700 text-white'
                             }`}
                           >
-                            <CheckCircle className="w-4 h-4" />
+                            <CheckCircle className="w-4 h-4 shrink-0" />
                             <span>
                               {selectedArticle?.status === 'PUBLISHED'
                                 ? isEditing
                                   ? 'लाइव अपडेट सहेजें'
                                   : 'प्रकाशित खबर रीएडिट करें →'
                                 : isEditing
-                                ? 'क्रॉस-चेक पूर्ण — स्वीकृत कर लाइव प्रकाशित करें'
-                                : 'संपादित व क्रॉस-चेक करके लाइव प्रकाशित करें →'}
+                                ? 'क्रॉस-चेक पूर्ण — लाइव प्रकाशित करें'
+                                : 'संपादित कर लाइव प्रकाशित करें →'}
                             </span>
                           </button>
                         </div>

@@ -911,7 +911,7 @@ export async function handleApiRequest(req, res) {
       if (verified && (verified.refresh || verified.tokenType === 'refresh')) {
         const found = (await adapter.findUserById?.(verified.id)) || {
           id: verified.id,
-          fullName: verified.fullName || 'राजेश पटेल',
+          fullName: verified.fullName || 'न्यूज़ रूम डैशबोर्ड',
           email: verified.email || 'reporter@bnw.com',
           roles: verified.roles || ['REPORTER'],
           status: 'ACTIVE',
@@ -4471,7 +4471,7 @@ export async function handleApiRequest(req, res) {
         version: 1,
         title: 'प्रथम ड्राफ्ट',
         contentSummary: 'शुरुआती रिपोर्ट दर्ज की गई।',
-        changedBy: user?.fullName || 'राजेश पटेल',
+        changedBy: user?.fullName || 'न्यूज़ रूम डैशबोर्ड',
         createdAt: new Date().toISOString(),
       },
     ];

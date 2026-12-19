@@ -538,12 +538,12 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                       );
                     })()}
 
-                    {/* Action Row: Read Full Story + WhatsApp 9:16 Story Share + Counter (clear of FAB!) */}
-                    <div className={`pt-2 mt-1.5 border-t border-slate-100 flex items-center justify-between gap-2 shrink-0 ${canCreateNews ? 'pr-12 sm:pr-0' : ''}`}>
-                      <div className="flex items-center gap-1.5">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold transition-colors ${theme.cta}`}>
+                    {/* Action Row: Read Full Story + WhatsApp 9:16 Story Share + Counter (never shrinks) */}
+                    <div className="pt-2 mt-1.5 border-t border-slate-100 flex items-center justify-between gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors ${theme.cta}`}>
                           <span>पूरी खबर पढ़ें</span>
-                          <ArrowUpRight className="w-3.5 h-3.5" />
+                          <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
                         </span>
                         <button
                           type="button"
@@ -551,22 +551,22 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                             e.stopPropagation();
                             setWhatsAppStoryArticle(art);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                           title="9:16 WhatsApp स्टेटस / स्टोरी शेयर करें"
                         >
-                          <MessageCircle className="w-3.5 h-3.5" />
+                          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                           <span>WhatsApp</span>
                         </button>
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${theme.counter}`}>
+                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border whitespace-nowrap ${theme.counter}`}>
                           {idx + 1} / {filteredArticles.length}
                         </span>
                         {filteredArticles.length > 1 && (
                           <div
                             onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-0.5 bg-slate-100 border border-slate-200 rounded-full px-1 py-0.5"
+                            className="inline-flex items-center gap-0.5 bg-slate-100 border border-slate-200 rounded-full px-1 py-0.5 shrink-0"
                             title="ऊपर या नीचे स्वाइप करके अन्य खबरें पढ़ें"
                           >
                             <button
@@ -594,7 +594,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                   </div>
 
                   {/* Card Footer: Reporter or Newsroom Attribution */}
-                  <div className={`px-4 py-2.5 bg-slate-950 text-white flex items-center justify-between gap-2 shrink-0 ${theme.footerBorder} ${canCreateNews ? 'pr-16 sm:pr-4' : ''}`}>
+                  <div className={`px-4 py-2.5 bg-slate-950 text-white flex items-center justify-between gap-2 shrink-0 ${theme.footerBorder}`}>
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center shrink-0">
                         {attr.isReporter ? (
@@ -646,16 +646,16 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
         onClose={() => setWhatsAppStoryArticle(null)}
       />
 
-      {/* Floating Circular + Action Button for Quick News (Master Admin & Admin only) */}
+      {/* Floating Circular + Action Button for Quick News (Compact overlay, never shrinks tabs) */}
       {canCreateNews && onOpenQuickNews && (
         <button
           type="button"
           onClick={onOpenQuickNews}
           aria-label="त्वरित नई खबर जोड़ें"
           title="त्वरित नई खबर जोड़ें"
-          className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-30 w-14 h-14 rounded-full bg-[#ED1727] hover:bg-red-700 active:scale-95 text-white shadow-xl ring-4 ring-white/80 flex items-center justify-center transition-all cursor-pointer"
+          className="fixed bottom-[74px] md:bottom-6 right-3 md:right-6 z-30 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#ED1727]/95 hover:bg-red-700 active:scale-95 text-white shadow-lg ring-2 ring-white/90 flex items-center justify-center transition-all cursor-pointer"
         >
-          <Plus className="w-7 h-7 stroke-[2.75]" />
+          <Plus className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.75]" />
         </button>
       )}
     </div>

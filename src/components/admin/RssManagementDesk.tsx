@@ -185,6 +185,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
   const [quickExtractedPreview, setQuickExtractedPreview] = useState<any | null>(null);
 
   const [converterUrl, setConverterUrl] = useState('');
+  const [converterChannelName, setConverterChannelName] = useState('');
   const [converterState, setConverterState] = useState('मध्य प्रदेश');
   const [converterDistrict, setConverterDistrict] = useState('AUTO');
   const [converterCategory, setConverterCategory] = useState('AUTO');
@@ -309,8 +310,8 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
       subheadline: sample.subheadline || sample.summary || '',
       summary: sample.summary || '',
       content: sample.content || sample.summary || '',
-      authorName: 'बीएनडब्ल्यू न्यूज़ डेस्क',
-      authorRole: 'बीएनडब्ल्यू संपादकीय डेस्क',
+      authorName: 'न्यूज़ रूम डैशबोर्ड',
+      authorRole: 'न्यूज़ रूम डैशबोर्ड',
       stateName,
       districtId: isStateOnly ? null : (sample.districtId || `dist-${rawDistrict.toLowerCase()}`),
       districtName: isStateOnly ? '' : rawDistrict,
@@ -329,7 +330,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
       })),
       extractedImages: mediaUrls.length > 0 ? mediaUrls : meta.extractedImages,
       sourceUrl: sample.sourceUrl || meta.originalUrl,
-      sourceName: 'बीएनडब्ल्यू न्यूज़ डेस्क',
+      sourceName: converterChannelName.trim() || meta.publisher || 'RSS / वेब स्रोत',
       sourceFeedUrl: meta.feedUrl,
       status: 'DRAFT',
       priority: sample.isExclusive ? 'HIGH' : 'NORMAL',
@@ -377,8 +378,8 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
       const result = {
         originalUrl: res.originalUrl || converterUrl.trim(),
         feedUrl: res.feedUrl || res.convertedFeedUrl || converterUrl.trim(),
-        title: res.title || `${converterDistrict === 'NONE' || converterDistrict === 'AUTO' ? converterState : converterDistrict} लाइव न्यूज़ फ़ीड`,
-        publisher: res.publisher || new URL(converterUrl.trim()).hostname,
+        title: converterChannelName.trim() || res.title || `${converterDistrict === 'NONE' || converterDistrict === 'AUTO' ? converterState : converterDistrict} लाइव न्यूज़ फ़ीड`,
+        publisher: converterChannelName.trim() || res.publisher || new URL(converterUrl.trim()).hostname.replace(/^www\./, ''),
         articles: resolvedArticles,
         extractedImages: Array.isArray(res.extractedImages) ? res.extractedImages : [],
       };
@@ -992,7 +993,20 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
           <>
         <form onSubmit={handleConvertUrlToRss} className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-5">
+            <div className="md:col-span-3">
+              <label className="text-[11px] font-bold text-amber-300 block mb-1">
+                चैनल का नाम (RSS Channel Name) *
+              </label>
+              <input
+                type="text"
+                placeholder="उदा. दैनिक भास्कर / नई दुनिया / पत्रिका"
+                value={converterChannelName}
+                onChange={(e) => setConverterChannelName(e.target.value)}
+                className="w-full bg-slate-800/90 border border-amber-500/60 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400 font-bold"
+              />
+            </div>
+
+            <div className="md:col-span-4">
               <label className="text-[11px] font-bold text-indigo-200 block mb-1">
                 वेबसाइट / समाचार यूआरएल (Web Article or Portal URL)
               </label>
@@ -1049,7 +1063,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
               </select>
             </div>
 
-            <div className="md:col-span-2">
+            <div className="md:col-span-12 sm:max-w-xs">
               <label className="text-[11px] font-bold text-indigo-200 block mb-1">समाचार श्रेणी</label>
               <select
                 value={converterCategory}
