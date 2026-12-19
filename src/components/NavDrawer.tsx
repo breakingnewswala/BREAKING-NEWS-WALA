@@ -125,44 +125,34 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
       />
 
-      {/* Sliding Drawer Panel */}
-      <div className="fixed inset-y-0 left-0 max-w-sm w-full bg-white shadow-2xl flex flex-col z-10 animate-in slide-in-from-left duration-250">
-        {/* Drawer Header: Dual Brand Logos (BREAKING NEWS WALA + खबरीदास की कलम) */}
-        <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex items-center gap-1.5 bg-white/95 rounded-lg px-2 py-1 shrink-0">
-              <img
-                src="/brand/bnw-logo-transparent.png"
-                alt="BREAKING NEWS WALA"
-                className="h-6 w-auto object-contain"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
-              />
-              <span className="h-5 w-px bg-slate-300 shrink-0" aria-hidden="true" />
-              <img
-                src="/brand/khabridas-logo.png"
-                alt="खबरीदास की कलम"
-                className="h-7 w-auto object-contain"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
-              />
-            </div>
-            <div className="min-w-0">
-              <span className="text-[11px] font-black text-amber-300 block leading-tight truncate">
-                ब्रेकिंग न्यूज़ वाला • खबरीदास
-              </span>
-              <span className="text-[10px] text-slate-300 font-semibold block truncate">
-                देश-दुनिया व राष्ट्रीय न्यूज़ नेटवर्क
-              </span>
-            </div>
+      {/* Sliding Drawer Panel (65-70% mobile width) */}
+      <div className="fixed inset-y-0 left-0 w-[70vw] max-w-[320px] bg-white shadow-2xl flex flex-col z-10 animate-in slide-in-from-left duration-250">
+        {/* Drawer Header: ONLY Dual Brand Logos (BREAKING NEWS WALA + खबरीदास की कलम) */}
+        <div className="px-3 py-2.5 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 gap-2">
+          <div className="flex items-center gap-2 bg-white/95 rounded-lg px-2.5 py-1.5 min-w-0">
+            <img
+              src="/brand/bnw-logo-transparent.png"
+              alt="BREAKING NEWS WALA"
+              className="h-7 w-auto object-contain shrink-0"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+            />
+            <span className="h-6 w-px bg-slate-300 shrink-0" aria-hidden="true" />
+            <img
+              src="/brand/khabridas-logo.png"
+              alt="खबरीदास की कलम"
+              className="h-7 w-auto object-contain shrink-0"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+            />
           </div>
 
           <button
             onClick={onClose}
             aria-label="मेन्यू बंद करें"
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>

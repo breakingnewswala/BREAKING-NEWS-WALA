@@ -293,12 +293,13 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
       sample.district ||
       (converterDistrict === 'NONE' || converterDistrict === 'AUTO' ? '' : converterDistrict);
     const isStateOnly = sample.districtId === 'NONE' || sample.districtId === null || (!rawDistrict && (sample.districtId === 'AUTO' || converterDistrict === 'NONE' || converterDistrict === 'AUTO'));
+    // Strict per-article photo isolation: NEVER borrow unrelated listing page images
     const mediaUrls: string[] =
       Array.isArray(sample.mediaUrls) && sample.mediaUrls.length > 0
         ? sample.mediaUrls
         : sample.imageUrl
         ? [sample.imageUrl]
-        : meta.extractedImages.slice(0, 4);
+        : [];
     const primaryImg = sample.featuredImage || sample.imageUrl || mediaUrls[0] || '';
     const cleanTitle = sample.title || meta.title;
     const areaLabel = isStateOnly ? stateName : rawDistrict;
@@ -333,11 +334,11 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
         caption: `${cleanTitle.slice(0, 60)} — बीएनडब्ल्यू न्यूज़ डेस्क`,
         credit: 'बीएनडब्ल्यू न्यूज़ डेस्क',
       })),
-      extractedImages: mediaUrls.length > 0 ? mediaUrls : meta.extractedImages,
+      extractedImages: mediaUrls,
       sourceUrl: sample.sourceUrl || meta.originalUrl,
       sourceName: converterChannelName.trim() || meta.publisher || 'RSS / वेब स्रोत',
       sourceFeedUrl: meta.feedUrl,
-      status: 'DRAFT',
+      status: 'PENDING_REVIEW',
       priority: sample.isExclusive ? 'HIGH' : 'NORMAL',
       isBreaking: false,
       isExclusive: Boolean(sample.isExclusive),

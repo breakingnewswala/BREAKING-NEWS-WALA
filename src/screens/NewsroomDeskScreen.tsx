@@ -418,12 +418,13 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
 
     return combinedArticles
       .filter((art) => {
-        // Strict 48-hour auto-expiry for pending review queue items
-        if (art.status === 'PENDING_REVIEW' && activeQueueTab === 'PENDING_REVIEW') {
+        // Strict 48-hour auto-expiry for pending review / draft queue items
+        const isPendingLike = art.status === 'PENDING_REVIEW' || (art.status as string) === 'DRAFT';
+        if (isPendingLike && activeQueueTab === 'PENDING_REVIEW') {
           if (nowMs - getTs(art) > MAX_PENDING_AGE_MS) return false;
         }
         // Tab filter
-      if (activeQueueTab === 'PENDING_REVIEW' && art.status !== 'PENDING_REVIEW') return false;
+      if (activeQueueTab === 'PENDING_REVIEW' && !isPendingLike) return false;
       if (activeQueueTab === 'ASSIGNED' && art.status !== 'ASSIGNED') return false;
       if (
         activeQueueTab === 'UNDER_REVIEW' &&
@@ -523,7 +524,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     };
     combinedArticles.forEach((a) => {
       const st = (a.status as string) === 'IN_REVIEW' ? 'UNDER_REVIEW' : a.status;
-      if (st === 'PENDING_REVIEW') {
+      if (st === 'PENDING_REVIEW' || (st as string) === 'DRAFT') {
         if (nowMs - getTs(a) <= MAX_PENDING_AGE_MS) {
           counts.PENDING_REVIEW += 1;
         }

@@ -7150,7 +7150,7 @@ export async function handleApiRequest(req, res) {
 
       const mapFeedItemsToArticles = async (parsedFeed, sourceFeedUrl) => {
         feedTitle = parsedFeed.title || publisher;
-        const mapped = [];
+        const freshItems = [];
         let skippedStaleCount = 0;
         for (const it of (parsedFeed.items || []).slice(0, 25)) {
           // Strict 48-hour freshness filter: never import old news (e.g. Dec 5 stories)
@@ -7158,38 +7158,52 @@ export async function handleApiRequest(req, res) {
             skippedStaleCount += 1;
             continue;
           }
-          const mediaUrls = Array.isArray(it.mediaUrls) ? it.mediaUrls : [];
-          const cleanRaw = stripRepeatedDeskDatelines(
-            it.plainContent || SafeXmlParser.htmlToPlainText(it.content) || it.description || ''
+          freshItems.push(it);
+          // Cap batch to 10 fresh stories per request so convert-url responds rapidly without timing out
+          if (freshItems.length >= 10) break;
+        }
+
+        const mapped = [];
+        const chunkSize = 3;
+        for (let i = 0; i < freshItems.length; i += chunkSize) {
+          const chunk = freshItems.slice(i, i + chunkSize);
+          const chunkResults = await Promise.all(
+            chunk.map(async (it) => {
+              const mediaUrls = Array.isArray(it.mediaUrls) ? it.mediaUrls : [];
+              const cleanRaw = stripRepeatedDeskDatelines(
+                it.plainContent || SafeXmlParser.htmlToPlainText(it.content) || it.description || ''
+              );
+              const rewritten = await rewriteExtractedNewsItem(
+                {
+                  title: it.title || 'वेब समाचार',
+                  summary: stripRepeatedDeskDatelines(it.description || '').slice(0, 240),
+                  content: cleanRaw,
+                  mediaUrls,
+                  sourceUrl: it.link || targetUrl,
+                  category: (it.categories && it.categories[0]) || defaultCategory,
+                },
+                {
+                  stateName: defaultState,
+                  districtId: defaultDistrictId,
+                  districtName: defaultDistrict,
+                  categoryName: (it.categories && it.categories[0]) || defaultCategory,
+                }
+              );
+              return {
+                ...rewritten,
+                summary: stripRepeatedDeskDatelines(rewritten.summary || ''),
+                content: stripRepeatedDeskDatelines(rewritten.content || ''),
+                sourceUrl: it.link || targetUrl,
+                sourceFeedUrl,
+                publisher: publisher || 'RSS / वेब समाचार स्रोत',
+                publishedAt: it.publishedAt || new Date().toISOString(),
+                district: rewritten.districtName || '',
+                stateName: rewritten.stateName || defaultState,
+                category: rewritten.category || (it.categories && it.categories[0]) || defaultCategory,
+              };
+            })
           );
-          const rewritten = await rewriteExtractedNewsItem(
-            {
-              title: it.title || 'वेब समाचार',
-              summary: stripRepeatedDeskDatelines(it.description || '').slice(0, 240),
-              content: cleanRaw,
-              mediaUrls,
-              sourceUrl: it.link || targetUrl,
-              category: (it.categories && it.categories[0]) || defaultCategory,
-            },
-            {
-              stateName: defaultState,
-              districtId: defaultDistrictId,
-              districtName: defaultDistrict,
-              categoryName: (it.categories && it.categories[0]) || defaultCategory,
-            }
-          );
-          mapped.push({
-            ...rewritten,
-            summary: stripRepeatedDeskDatelines(rewritten.summary || ''),
-            content: stripRepeatedDeskDatelines(rewritten.content || ''),
-            sourceUrl: it.link || targetUrl,
-            sourceFeedUrl,
-            publisher: publisher || 'RSS / वेब समाचार स्रोत',
-            publishedAt: it.publishedAt || new Date().toISOString(),
-            district: rewritten.districtName || '',
-            stateName: rewritten.stateName || defaultState,
-            category: rewritten.category || (it.categories && it.categories[0]) || defaultCategory,
-          });
+          mapped.push(...chunkResults);
         }
         mapped.skippedStaleCount = skippedStaleCount;
         return mapped;
