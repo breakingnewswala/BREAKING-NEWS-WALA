@@ -1010,35 +1010,20 @@ export async function handleApiRequest(req, res) {
       verified: false,
     });
 
-    let deliveredViaGateway = false;
-    const waApiUrl = process.env.WHATSAPP_API_URL;
-    const waApiToken = process.env.WHATSAPP_API_TOKEN;
-    if (waApiUrl && waApiToken) {
-      try {
-        const waRes = await fetch(waApiUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${waApiToken}`,
-          },
-          body: JSON.stringify({
-            to: `91${normalized10}`,
-            type: 'otp',
-            otp: otpCode,
-            message: `BREAKING NEWS WALA / खबरीदास की कलम: आपका WhatsApp सत्यापन OTP ${otpCode} है (10 मिनट के लिए मान्य)।`,
-          }),
-        });
-        deliveredViaGateway = waRes.ok;
-      } catch (err) {
-        console.warn('[WhatsApp OTP] Gateway dispatch warning:', err?.message || err);
-      }
-    }
+    const otpDispatch = await whatsappManager.sendOtpMessage({
+      phoneNumber: normalized10,
+      otpCode,
+    });
+    const deliveredViaGateway = Boolean(otpDispatch?.delivered);
 
     const maskedNumber = `${normalized10.slice(0, 2)}XXXXXX${normalized10.slice(-2)}`;
     return sendSuccess(res, {
       sent: true,
       whatsappNumber: normalized10,
       maskedNumber,
+      senderNumber: otpDispatch?.senderNumber || '+91 755-4141402',
+      wabaId: otpDispatch?.wabaId || '40726010690379302',
+      phoneNumberId: otpDispatch?.phoneNumberId || '1501298589735057',
       expiresInSeconds: 600,
       deliveryMode: deliveredViaGateway ? 'WHATSAPP_LIVE' : 'GATEWAY_PENDING',
       ...(process.env.NODE_ENV !== 'production' || process.env.WHATSAPP_OTP_DEBUG === 'true'
@@ -1127,7 +1112,7 @@ export async function handleApiRequest(req, res) {
 
     const otpRecord = globalThis.__bnwWhatsappOtpStore?.get(user.id);
     const isOtpVerified = Boolean(otpRecord?.verified && otpRecord?.whatsappNumber === normalized10);
-    const hasLiveWhatsappGateway = Boolean(process.env.WHATSAPP_API_URL && process.env.WHATSAPP_API_TOKEN);
+    const hasLiveWhatsappGateway = Boolean(process.env.WHATSAPP_API_TOKEN);
     if (hasLiveWhatsappGateway && !isOtpVerified) {
       return sendError(res, 400, 'ERR_WHATSAPP_OTP_REQUIRED', 'कृपया पहले WhatsApp OTP सत्यापित करें।');
     }
@@ -1155,6 +1140,18 @@ export async function handleApiRequest(req, res) {
 
     if (typeof adapter.updateUser === 'function') {
       await adapter.updateUser(user.id, patch).catch(() => {});
+    }
+
+    // Automatically opt-in every newly signed-up Reader / Reporter for template News Alerts from +91 755-4141402
+    try {
+      await whatsappManager.recordOptIn({
+        phoneNumber: `+91${normalized10}`,
+        name: fullName || user.fullName || 'नागरिक पाठक',
+        district: homeDistrict || 'भोपाल',
+        consentSource: mode === 'REPORTER' ? 'reporter_signup' : 'reader_signup',
+      });
+    } catch (waSubErr) {
+      console.warn('[WhatsApp Opt-In] Signup subscriber sync warning:', waSubErr?.message || waSubErr);
     }
 
     const updated = (await adapter.findUserById(user.id)) || {};

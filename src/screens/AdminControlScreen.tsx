@@ -3808,6 +3808,35 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
             {/* -------------------------------------------------------- */}
             {integrationSubTab === 'whatsapp' && (
               <div className="space-y-6">
+                {/* 0. Active Meta WhatsApp Business Account Configuration Card */}
+                <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 space-y-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-black text-emerald-950 text-sm flex items-center gap-2">
+                      <span>✓ Meta WhatsApp Business सक्रिय सेटअप</span>
+                    </h4>
+                    <span className="text-[10px] font-black bg-emerald-600 text-white px-2.5 py-0.5 rounded-full">
+                      सत्यापित बिज़नेस खाता
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className="bg-white rounded-lg border border-emerald-200 p-2.5">
+                      <span className="text-[10px] font-bold text-slate-500 block">बिज़नेस खाता ID</span>
+                      <span className="font-mono font-black text-slate-900">40726010690379302</span>
+                    </div>
+                    <div className="bg-white rounded-lg border border-emerald-200 p-2.5">
+                      <span className="text-[10px] font-bold text-slate-500 block">फ़ोन नंबर ID</span>
+                      <span className="font-mono font-black text-slate-900">1501298589735057</span>
+                    </div>
+                    <div className="bg-white rounded-lg border border-emerald-200 p-2.5">
+                      <span className="text-[10px] font-bold text-slate-500 block">OTP व न्यूज़ अलर्ट नंबर</span>
+                      <span className="font-mono font-black text-emerald-700">+91 755-4141402</span>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-emerald-900">
+                    फर्स्ट-टाइम साइन-अप <strong>OTP</strong> तथा पंजीकृत पाठकों के <strong>टेम्पलेट न्यूज़ अलर्ट</strong> इसी नंबर से भेजे जाएंगे। लाइव डिलीवरी हेतु <code className="bg-white px-1 rounded border border-emerald-200 font-mono">WHATSAPP_API_TOKEN</code> (Meta System User Permanent Token) को Firebase App Hosting सीक्रेट में सेट करें।
+                  </p>
+                </div>
+
                 {/* 1. Pre-approved HSM Templates */}
                 <div className="space-y-3">
                   <h4 className="font-bold text-slate-900 text-sm">मेटा अनुमोदित व्हाट्सएप टेम्पलेट्स ({waTemplates.length})</h4>

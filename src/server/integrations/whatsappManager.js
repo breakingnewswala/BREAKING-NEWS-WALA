@@ -6,9 +6,166 @@
 
 import { INTEGRATION_ERROR_CODES } from './constants.js';
 
+export const DEFAULT_META_WHATSAPP_CONFIG = {
+  wabaId: '40726010690379302',
+  phoneNumberId: '1501298589735057',
+  displayPhone: '+91 755-4141402',
+  graphVersion: 'v21.0',
+  businessName: 'Breaking News Wala',
+};
+
+export function getMetaWhatsAppConfig() {
+  const wabaId = String(process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || DEFAULT_META_WHATSAPP_CONFIG.wabaId).trim();
+  const phoneNumberId = String(process.env.WHATSAPP_PHONE_NUMBER_ID || DEFAULT_META_WHATSAPP_CONFIG.phoneNumberId).trim();
+  const displayPhone = String(process.env.WHATSAPP_DISPLAY_PHONE || DEFAULT_META_WHATSAPP_CONFIG.displayPhone).trim();
+  const graphVersion = String(process.env.WHATSAPP_GRAPH_API_VERSION || DEFAULT_META_WHATSAPP_CONFIG.graphVersion).trim();
+  const otpTemplateName = String(process.env.WHATSAPP_OTP_TEMPLATE_NAME || '').trim();
+  const otpTemplateLang = String(process.env.WHATSAPP_OTP_TEMPLATE_LANG || 'hi').trim();
+  const accessToken = String(process.env.WHATSAPP_API_TOKEN || '').trim();
+  const customUrl = String(process.env.WHATSAPP_API_URL || '').trim();
+  const endpointUrl = customUrl || `https://graph.facebook.com/${graphVersion}/${phoneNumberId}/messages`;
+
+  return {
+    wabaId,
+    phoneNumberId,
+    displayPhone,
+    graphVersion,
+    businessName: DEFAULT_META_WHATSAPP_CONFIG.businessName,
+    otpTemplateName,
+    otpTemplateLang,
+    endpointUrl,
+    liveTokenConfigured: Boolean(accessToken),
+    accessToken,
+  };
+}
+
+function formatRecipientE164Digits(rawPhone = '') {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  if (digits.length === 10 && /^[6-9]/.test(digits)) {
+    return `91${digits}`;
+  }
+  return digits;
+}
+
 export class WhatsAppManager {
   constructor(adapter) {
     this.adapter = adapter;
+  }
+
+  getBusinessAccountStatus() {
+    const cfg = getMetaWhatsAppConfig();
+    return {
+      businessName: cfg.businessName,
+      wabaId: cfg.wabaId,
+      phoneNumberId: cfg.phoneNumberId,
+      displayPhone: cfg.displayPhone,
+      graphVersion: cfg.graphVersion,
+      otpTemplateConfigured: Boolean(cfg.otpTemplateName),
+      liveTokenConfigured: cfg.liveTokenConfigured,
+      deliveryMode: cfg.liveTokenConfigured ? 'META_CLOUD_LIVE' : 'TOKEN_PENDING',
+      endpointUrl: cfg.endpointUrl,
+    };
+  }
+
+  async sendMetaCloudPayload(payload) {
+    const cfg = getMetaWhatsAppConfig();
+    if (!cfg.accessToken) {
+      return {
+        delivered: false,
+        mode: 'TOKEN_PENDING',
+        messageId: null,
+        senderNumber: cfg.displayPhone,
+        wabaId: cfg.wabaId,
+        phoneNumberId: cfg.phoneNumberId,
+        reason: 'WHATSAPP_API_TOKEN not configured',
+      };
+    }
+
+    try {
+      const res = await fetch(cfg.endpointUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cfg.accessToken}`,
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(12000),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        console.warn('[WhatsApp Cloud API] Dispatch failed:', res.status, json?.error?.message || '');
+        return {
+          delivered: false,
+          mode: 'SEND_FAILED',
+          statusCode: res.status,
+          error: json?.error?.message || `HTTP ${res.status}`,
+          senderNumber: cfg.displayPhone,
+          wabaId: cfg.wabaId,
+          phoneNumberId: cfg.phoneNumberId,
+        };
+      }
+      return {
+        delivered: true,
+        mode: 'META_CLOUD_LIVE',
+        messageId: json?.messages?.[0]?.id || `wamid.HBgL${Date.now()}`,
+        senderNumber: cfg.displayPhone,
+        wabaId: cfg.wabaId,
+        phoneNumberId: cfg.phoneNumberId,
+      };
+    } catch (err) {
+      console.warn('[WhatsApp Cloud API] Network warning:', err?.message || err);
+      return {
+        delivered: false,
+        mode: 'SEND_FAILED',
+        error: err?.message || 'Network error',
+        senderNumber: cfg.displayPhone,
+        wabaId: cfg.wabaId,
+        phoneNumberId: cfg.phoneNumberId,
+      };
+    }
+  }
+
+  async sendOtpMessage({ phoneNumber, otpCode }) {
+    const cfg = getMetaWhatsAppConfig();
+    const to = formatRecipientE164Digits(phoneNumber);
+    if (!to) throw new Error('Valid recipient phone number is required');
+
+    // Use approved Meta Authentication template when configured; otherwise standard Cloud API text body
+    const payload = cfg.otpTemplateName
+      ? {
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to,
+          type: 'template',
+          template: {
+            name: cfg.otpTemplateName,
+            language: { code: cfg.otpTemplateLang || 'hi' },
+            components: [
+              {
+                type: 'body',
+                parameters: [{ type: 'text', text: String(otpCode) }],
+              },
+              {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: String(otpCode) }],
+              },
+            ],
+          },
+        }
+      : {
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to,
+          type: 'text',
+          text: {
+            preview_url: false,
+            body: `BREAKING NEWS WALA / खबरीदास की कलम\n\nआपका WhatsApp सत्यापन OTP: *${otpCode}*\nयह OTP 10 मिनट के लिए मान्य है। इसे किसी के साथ साझा न करें।`,
+          },
+        };
+
+    return this.sendMetaCloudPayload(payload);
   }
 
   async getTemplates(user) {
@@ -165,13 +322,43 @@ export class WhatsAppManager {
       throw err;
     }
 
+    const cfg = getMetaWhatsAppConfig();
+    const to = formatRecipientE164Digits(cleanPhone);
+    const bodyParams = Array.isArray(parameters)
+      ? parameters.map((p) => ({
+          type: 'text',
+          text: typeof p === 'object' && p !== null ? String(p.text ?? p.value ?? '') : String(p),
+        }))
+      : [];
+
+    const cloudPayload = {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to,
+      type: 'template',
+      template: {
+        name: template.name,
+        language: { code: template.language || 'hi' },
+        ...(bodyParams.length > 0
+          ? { components: [{ type: 'body', parameters: bodyParams }] }
+          : {}),
+      },
+    };
+
+    const dispatch = await this.sendMetaCloudPayload(cloudPayload);
+
     return {
       success: true,
       recipientPhone: cleanPhone,
+      senderNumber: cfg.displayPhone,
+      wabaId: cfg.wabaId,
+      phoneNumberId: cfg.phoneNumberId,
       templateId: template.id,
       templateName: template.name,
-      messageId: `wamid.HBgL${Date.now()}`,
-      status: 'SENT',
+      messageId: dispatch.messageId || `wamid.HBgL${Date.now()}`,
+      deliveryMode: dispatch.mode,
+      deliveredViaMeta: dispatch.delivered,
+      status: dispatch.delivered ? 'SENT' : 'QUEUED_TOKEN_PENDING',
       timestamp: new Date().toISOString(),
     };
   }

@@ -42,3 +42,19 @@ env:
     value: breaking-news-wala.firebasestorage.app
     availability:
       - RUNTIME
+  - variable: WHATSAPP_BUSINESS_ACCOUNT_ID
+    value: "40726010690379302"
+    availability:
+      - RUNTIME
+  - variable: WHATSAPP_PHONE_NUMBER_ID
+    value: "1501298589735057"
+    availability:
+      - RUNTIME
+  - variable: WHATSAPP_DISPLAY_PHONE
+    value: "+91 755-4141402"
+    availability:
+      - RUNTIME
+  - variable: WHATSAPP_GRAPH_API_VERSION
+    value: "v21.0"
+    availability:
+      - RUNTIME
