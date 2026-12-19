@@ -25,6 +25,8 @@ import {
   Globe,
   SlidersHorizontal,
   ChevronDown,
+  Download,
+  FileDown,
 } from 'lucide-react';
 import { EpaperPageDoc, EpaperElementType } from '../../../types';
 import { CanvasViewportState, GridColumnCount } from './types';
@@ -61,19 +63,22 @@ export interface EpaperDesignerHeaderProps {
   onOpenCoverImport?: () => void;
   onOpenAiAssistant?: () => void;
   onAddPrimitive?: (type: EpaperElementType) => void;
+  onExportPageJpg?: () => void;
+  onExportEditionPdf?: () => void;
+  isExportingPrint?: boolean;
   onClose: () => void;
 }
 
 const SECTION_OPTIONS = [
-  { key: 'FRONT_PAGE', label: 'प्रथम पृष्ठ (Front Page)' },
-  { key: 'STATE', label: 'मध्य प्रदेश राज्य (State)' },
-  { key: 'NATIONAL', label: 'राष्ट्रीय / देश (National)' },
-  { key: 'EDITORIAL', label: 'संपादकीय विमर्श (Editorial)' },
-  { key: 'DISTRICT_FOCUS', label: 'जिला समाचार (District)' },
-  { key: 'BUSINESS', label: 'व्यापार व मंडी (Business)' },
-  { key: 'SPORTS', label: 'खेल हलचल (Sports)' },
-  { key: 'ENTERTAINMENT', label: 'मनोरंजन (Culture)' },
-  { key: 'SPECIAL', label: 'विशेष परिशिष्ट (Special)' },
+  { key: 'FRONT_PAGE', label: 'प्रथम पृष्ठ' },
+  { key: 'STATE', label: 'मध्य प्रदेश राज्य' },
+  { key: 'NATIONAL', label: 'राष्ट्रीय / देश' },
+  { key: 'EDITORIAL', label: 'संपादकीय व विचार' },
+  { key: 'DISTRICT_FOCUS', label: 'शहर / जिला समाचार' },
+  { key: 'BUSINESS', label: 'व्यापार व बिज़नेस' },
+  { key: 'SPORTS', label: 'खेल संसार' },
+  { key: 'ENTERTAINMENT', label: 'धर्म-समाज-संस्था' },
+  { key: 'SPECIAL', label: 'विशेष परिशिष्ट' },
 ];
 
 export const EpaperDesignerHeader: React.FC<EpaperDesignerHeaderProps> = ({
@@ -107,6 +112,9 @@ export const EpaperDesignerHeader: React.FC<EpaperDesignerHeaderProps> = ({
   onOpenCoverImport,
   onOpenAiAssistant,
   onAddPrimitive,
+  onExportPageJpg,
+  onExportEditionPdf,
+  isExportingPrint = false,
   onClose,
 }) => {
   const [showBrushSettings, setShowBrushSettings] = useState<boolean>(false);
@@ -306,6 +314,30 @@ export const EpaperDesignerHeader: React.FC<EpaperDesignerHeaderProps> = ({
             >
               <Layers className="w-3 h-3 text-indigo-300" />
               <span className="hidden md:inline">संपूर्ण संस्करण</span>
+            </button>
+          )}
+
+          {/* Print-Quality JPG & PDF Export (खबरीदास की कलम) */}
+          {onExportPageJpg && (
+            <button
+              onClick={onExportPageJpg}
+              disabled={isExportingPrint}
+              className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-60 text-white font-bold text-xs flex items-center gap-1 shadow-xs transition-all cursor-pointer"
+              title="वर्तमान पृष्ठ को उच्च गुणवत्ता प्रिंट जेपीजी में डाउनलोड करें"
+            >
+              <Download className="w-3 h-3" />
+              <span className="hidden lg:inline">प्रिंट जेपीजी</span>
+            </button>
+          )}
+          {onExportEditionPdf && (
+            <button
+              onClick={onExportEditionPdf}
+              disabled={isExportingPrint}
+              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold text-xs flex items-center gap-1 shadow-xs transition-all cursor-pointer"
+              title="संपूर्ण खबरीदास की कलम संस्करण को प्रिंट-रेडी पीडीएफ में डाउनलोड करें"
+            >
+              <FileDown className="w-3 h-3" />
+              <span className="hidden lg:inline">{isExportingPrint ? 'निर्यात...' : 'प्रिंट पीडीएफ'}</span>
             </button>
           )}
 
@@ -651,7 +683,7 @@ export const EpaperDesignerHeader: React.FC<EpaperDesignerHeaderProps> = ({
             <button
               onClick={onOpenHeaderTemplates}
               className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 hover:text-purple-200 border border-purple-800/60 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-              title="हेडर एवं फुटर डिज़ाइनर व टेम्पलेट स्टूडियो (Header & Footer Studio)"
+              title="हेडर, फुटर एवं व्हाट्सएप संस्करण डिज़ाइन स्टूडियो"
             >
               <Layout className="w-3.5 h-3.5 text-purple-400" />
               <span className="hidden sm:inline">हेडर / फुटर स्टूडियो</span>

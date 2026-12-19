@@ -239,13 +239,13 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-2 text-blue-300 text-xs font-bold">
               <Newspaper className="w-4 h-4 shrink-0" />
-              <span>ई-पेपर प्रबंधन प्रणाली</span>
+              <span>ई-पेपर प्रबंधन प्रणाली • खबरीदास की कलम व ब्रेकिंग न्यूज़ वाला</span>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-white leading-snug">
-              डिजिटल समाचार पत्र एवं ब्रॉडशीट प्रकाशन केंद्र
+              खबरीदास की कलम पूर्ण ई-पेपर एवं व्हाट्सएप संस्करण केंद्र
             </h2>
-            <p className="text-xs text-slate-300 max-w-xl leading-relaxed">
-              मध्य प्रदेश के 55 ज़िलों एवं 10 संभागों हेतु 12-पृष्ठीय समाचार पत्र निर्माण, संपादकीय चयन डेस्क एवं स्वचालित लेआउट।
+            <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+              पूर्ण प्रिंट ई-पेपर (जेपीजी व उच्च गुणवत्ता पीडीएफ सहित) केवल <strong>खबरीदास की कलम (साप्ताहिक समाचार पत्र)</strong> के लिए है। <strong>ब्रेकिंग न्यूज़ वाला</strong> केवल एकल खबर व्हाट्सएप संस्करण (4:5, 1:1, 9:16) के रूप में संचालित होगा।
             </p>
           </div>
 
@@ -565,6 +565,7 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
           <StepAccordionHeader
             stepNumber={4}
             label="हेडर व फुटर स्टूडियो"
+            subtitle="श्रेणीवार हेडर, एकल पंक्ति फुटर एवं व्हाट्सएप संस्करण"
             icon={Newspaper}
             accent="red"
             isActive={activeSubView === 'header_templates'}
@@ -657,10 +658,11 @@ export const EpaperStudioTab: React.FC<EpaperStudioTabProps> = ({
             />
           )}
 
-          {/* 7. व्हाट्सएप स्टूडियो */}
+          {/* 7. व्हाट्सएप संस्करण */}
           <StepAccordionHeader
             stepNumber={7}
-            label="व्हाट्सएप स्टूडियो"
+            label="व्हाट्सएप संस्करण"
+            subtitle="ब्रेकिंग न्यूज़ वाला (मुख्य) व खबरीदास की कलम — 4:5, 1:1, 9:16"
             icon={Share2}
             accent="emerald"
             isActive={activeSubView === 'whatsapp_studio'}

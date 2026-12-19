@@ -336,7 +336,7 @@ export function setStoredUser(user: AuthUser): void {
 
 async function request<T>(
   endpoint: string,
-  options: RequestInit = {}
+  options: RequestInit & { timeoutMs?: number } = {}
 ): Promise<ApiResponse<T>> {
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
   const token = getStoredAccessToken();
@@ -354,13 +354,22 @@ async function request<T>(
     headers['Content-Type'] = 'application/json';
   }
 
-  // 8-second request timeout safeguard with AbortController
+  // Adaptive timeout: long-running extraction / RSS / AI / export routes get 60s, standard routes get 15s
+  const isLongRunning =
+    endpoint.includes('/rss/convert-url') ||
+    endpoint.includes('/rss/quick-extract') ||
+    endpoint.includes('/rss/sources/') && endpoint.includes('/sync') ||
+    endpoint.includes('/ai/') ||
+    endpoint.includes('/export');
+  const timeoutMs = options.timeoutMs ?? (isLongRunning ? 60000 : 15000);
+  const { timeoutMs: _ignoreTimeout, ...fetchOptions } = options;
+
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(url, {
-      ...options,
+      ...fetchOptions,
       headers,
       signal: options.signal || controller.signal,
     });
@@ -1515,6 +1524,7 @@ export const apiClient = {
       const res = await request<AiNewsWriterResponse>('/ai/extract-from-url', {
         method: 'POST',
         body: JSON.stringify(payload),
+        timeoutMs: 60000,
       });
       if (res.success && res.data) {
         return res.data;
@@ -1936,6 +1946,7 @@ export const apiClient = {
       const res = await request<any>('/rss/convert-url', {
         method: 'POST',
         body: JSON.stringify(payload),
+        timeoutMs: 65000,
       });
       if (res.success && res.data) return res.data;
       throw new Error(res.error?.message || 'URL को RSS में कनवर्ट करने में त्रुटि हुई।');
@@ -1952,6 +1963,7 @@ export const apiClient = {
       const res = await request<{ extracted: any; article: ArticleDetail | null; savedToRssSources: boolean }>('/rss/quick-extract', {
         method: 'POST',
         body: JSON.stringify(payload),
+        timeoutMs: 60000,
       });
       if (res.success && res.data) return res.data;
       throw new Error(res.error?.message || 'वेब लिंक से समाचार निकालने में त्रुटि हुई।');
@@ -3129,7 +3141,7 @@ export const apiClient = {
       return { templateId: id, totalEditions: 0, editions: [] };
     },
 
-    async generateWhatsAppCard(payload: { editionId?: string; format: '1:1' | '4:5'; headline: string; body: string; imageUrl?: string; articleId?: string; districtName?: string; category?: string }): Promise<EpaperWhatsAppGenerationDoc> {
+    async generateWhatsAppCard(payload: { editionId?: string; format: '1:1' | '4:5' | '9:16'; headline: string; body: string; imageUrl?: string; articleId?: string; districtName?: string; category?: string }): Promise<EpaperWhatsAppGenerationDoc> {
       const res = await request<EpaperWhatsAppGenerationDoc>('/epaper/whatsapp/generate', {
         method: 'POST',
         body: JSON.stringify(payload),

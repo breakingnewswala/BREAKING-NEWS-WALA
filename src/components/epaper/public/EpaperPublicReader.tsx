@@ -9,43 +9,50 @@
  * 4. Zoom & Pan (10% to 200%, Fit-to-screen, Reset, Mouse dragging)
  * 5. Fullscreen Toggle Mode
  * 6. 12-Page Thumbnail Strip & Quick Selector
- * 7. Clickable Story Overlays triggering Devanagari Reading Mode Modal
- * 8. 4:5 Social Clipping Generator with BNW Masthead
- * 9. Reader Actions: PDF Download (300 DPI), Page PNG Download, Web Share, Print
- * 10. Daily Edition (exactly 12 pages) & Special Edition (published page count)
+ * 7. Interactive Box-Tap Clipping Viewer (Nai Dunia Style) with Magenta Hover Outline
+ * 8. Authentic Cropped News Cuttings + Social Cards (4:5, 1:1, 9:16) with Viewer/Reporter Attribution
+ * 9. Devanagari Reading & Hindi TTS Mode + Right-Rail Story Switcher ("इस पृष्ठ की अन्य खबरें")
+ * 10. Reader Actions: PDF Download (300 DPI), Page PNG Download, Web Share, Print
  */
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { getEpaperShareUrl } from '../../../utils/domainConfig';
 import {
   BookOpen,
-  Calendar,
   CheckCircle,
   ChevronLeft,
   ChevronRight,
   Download,
-  Eye,
-  FileText,
+  Image as ImageIcon,
   Layers,
   Loader2,
   Maximize2,
+  MessageCircle,
   Minimize2,
   Printer,
   RotateCcw,
   Scissors,
   Share2,
+  Sparkles,
   Volume2,
   VolumeX,
   X,
   ZoomIn,
   ZoomOut,
-  Sparkles,
-  History,
 } from 'lucide-react';
-import { EpaperEditionDoc, EpaperPageDoc, EpaperPageElement } from '../../../types';
-import { GraphicRenderer, DevanagariTypographyEngine, BROADSHEET_CONSTANTS } from '../../../services/graphicRenderer';
+import {
+  EpaperEditionDoc,
+  EpaperHeaderTemplateDoc,
+  EpaperPageDoc,
+  EpaperPageElement,
+  WhatsAppBrandKey,
+  WhatsAppCardFormat,
+} from '../../../types';
+import { GraphicRenderer, BROADSHEET_CONSTANTS } from '../../../services/graphicRenderer';
 import { PublicReaderEngine } from '../../../server/epaper/publicReader.js';
-import { apiClient } from '../../../services/apiClient';
+import { apiClient, getStoredUser } from '../../../services/apiClient';
+import { DEFAULT_HEADER_TEMPLATES } from '../../../data/defaultHeaderTemplates';
+import { resolveClippingHeaderFooterAttribution } from '../../../utils/clippingAttribution';
 
 interface EpaperPublicReaderProps {
   editionId: string;
@@ -77,18 +84,25 @@ export const EpaperPublicReader: React.FC<EpaperPublicReaderProps> = ({
   const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const dragStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const pointerDownPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const didDragMoveRef = useRef<boolean>(false);
 
   // Fullscreen state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
-  // Reading Mode modal state
-  const [readingArticle, setReadingArticle] = useState<any | null>(null);
+  // Interactive Box-Tap Clipping Lightbox state (Nai Dunia style)
+  const [selectedElement, setSelectedElement] = useState<EpaperPageElement | null>(null);
+  const [clipViewMode, setClipViewMode] = useState<'crop' | 'card' | 'text'>('crop');
+  const [clipZoom, setClipZoom] = useState<number>(100);
+  const [clippingFormat, setClippingFormat] = useState<WhatsAppCardFormat>('4:5');
   const [readingFontSize, setReadingFontSize] = useState<number>(18);
   const [isPlayingAudio, setIsPlayingAudio] = useState<boolean>(false);
+  const [availableTemplates, setAvailableTemplates] = useState<EpaperHeaderTemplateDoc[]>(DEFAULT_HEADER_TEMPLATES);
+  const [cropError, setCropError] = useState<boolean>(false);
+  const [railThumbs, setRailThumbs] = useState<Record<string, string>>({});
+  const [pageCanvasVersion, setPageCanvasVersion] = useState<number>(0);
 
-  // Social Clipping modal state (Dual Formats: 4:5 Portrait & 1:1 Square)
-  const [socialClippingArticle, setSocialClippingArticle] = useState<any | null>(null);
-  const [clippingFormat, setClippingFormat] = useState<'4:5' | '1:1'>('4:5');
+  const cropCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const clippingCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   // Export & Action states
@@ -156,11 +170,109 @@ export const EpaperPublicReader: React.FC<EpaperPublicReaderProps> = ({
     };
   }, [editionId, selectedVersion, initialPageNumber]);
 
+  // 1b. Load active Header/Footer templates for attribution rules (graceful fallback to defaults)
+  useEffect(() => {
+    let isMounted = true;
+    apiClient.epaper
+      .getHeaderTemplates({ activeOnly: true })
+      .then((tpls) => {
+        if (isMounted && Array.isArray(tpls) && tpls.length > 0) {
+          setAvailableTemplates(tpls);
+        }
+      })
+      .catch(() => {
+        // Keep DEFAULT_HEADER_TEMPLATES fallback
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   // Current page
   const currentPage = pages[currentPageIndex] || pages[0];
   const totalPagesCount = edition?.editionType === 'SPECIAL'
     ? (edition.totalPages || pages.length || 4)
     : 12; // Mandatory: Daily edition always displays exactly 12 pages
+
+  // Compute story elements on current page for interactive overlays & right-rail switcher
+  const pageStoryElements = useMemo(() => {
+    if (!currentPage?.elements) return [];
+    return currentPage.elements.filter(
+      (el) => Boolean(el.bounds) && ['STORY', 'HEADLINE', 'COLUMN'].includes(el.elementType)
+    );
+  }, [currentPage]);
+
+  // Determine brand for clipping header/footer (full e-paper belongs to Khabridas Ki Kalam unless title explicitly marks BNW)
+  const editionBrand: WhatsAppBrandKey = useMemo(() => {
+    const titleStr = String(edition?.title || edition?.editionName || '');
+    if (/ब्रेकिंग\s*न्यूज़\s*वाला|breaking\s*news\s*wala|\bbnw\b/i.test(titleStr) && !/खबरीदास|khabridas/i.test(titleStr)) {
+      return 'BNW';
+    }
+    return 'KHABRIDAS';
+  }, [edition]);
+
+  // Helper to resolve bounding box offset matching broadsheet canvas coordinates
+  const getElementPixelRect = useCallback((el: EpaperPageElement) => {
+    const left = el.bounds.x >= BROADSHEET_CONSTANTS.MARGIN_LEFT_PT
+      ? el.bounds.x
+      : BROADSHEET_CONSTANTS.MARGIN_LEFT_PT + (el.bounds.x || 0);
+    const top = el.bounds.y >= BROADSHEET_CONSTANTS.MARGIN_TOP_PT
+      ? el.bounds.y
+      : BROADSHEET_CONSTANTS.MARGIN_TOP_PT + (el.bounds.y || 0);
+    return {
+      left,
+      top,
+      width: Math.max(20, el.bounds.width || 120),
+      height: Math.max(20, el.bounds.height || 80),
+    };
+  }, []);
+
+  // Format selected article for Reading / Clipping / Attribution
+  const selectedFormattedArticle = useMemo(() => {
+    if (!selectedElement) return null;
+    const formatted = PublicReaderEngine.formatReadingModeArticle(selectedElement, { fontSize: readingFontSize });
+    return {
+      ...formatted,
+      id: selectedElement.articleId || selectedElement.id,
+      subheadline: selectedElement.customSubheadline || '',
+      reporterId: (selectedElement as any).reporterId || (selectedElement as any).authorId || undefined,
+      authorId: (selectedElement as any).authorId || (selectedElement as any).reporterId || undefined,
+      reporterName: selectedElement.byline || formatted.byline,
+      authorName: selectedElement.byline || formatted.byline,
+      reporterBadge: (selectedElement as any).reporterBadge || undefined,
+      reporterAvatar: (selectedElement as any).reporterAvatar || undefined,
+      districtName: edition?.districtName || 'भोपाल',
+    };
+  }, [selectedElement, readingFontSize, edition]);
+
+  // Resolve Viewer (USER_FINAL) vs Reporter-Own (REPORTER_OWN) header/footer attribution
+  const resolvedAttribution = useMemo(() => {
+    const stored = getStoredUser();
+    const mappedUser = stored
+      ? {
+          id: stored.id,
+          role: Array.isArray(stored.roles) && stored.roles.length > 0 ? stored.roles[0] : undefined,
+          fullName: stored.fullName,
+          name: stored.fullName,
+          badgeNumber: stored.badgeNumber,
+        }
+      : null;
+
+    // If user has multiple roles, prioritize matching a reporter role when present
+    const reporterRole = stored?.roles?.find((r) =>
+      ['REPORTER', 'FIELD_REPORTER', 'STRINGER', 'DISTRICT_REPORTER', 'BUREAU_CHIEF'].includes(String(r).toUpperCase())
+    );
+    const currentUser = mappedUser
+      ? { ...mappedUser, role: reporterRole || mappedUser.role }
+      : null;
+
+    return resolveClippingHeaderFooterAttribution({
+      story: selectedFormattedArticle,
+      currentUser,
+      brand: editionBrand,
+      availableTemplates,
+    });
+  }, [selectedFormattedArticle, editionBrand, availableTemplates]);
 
   // 2. Render Broadsheet Canvas with Asset Preload
   useEffect(() => {
@@ -177,9 +289,13 @@ export const EpaperPublicReader: React.FC<EpaperPublicReaderProps> = ({
         showMargins: false,
         totalPages: totalPagesCount,
         onImageLoaded: () => {
-          if (isSubscribed) render();
+          if (isSubscribed) {
+            render();
+            setPageCanvasVersion((v) => v + 1);
+          }
         },
       });
+      setPageCanvasVersion((v) => v + 1);
     };
 
     render();
@@ -194,24 +310,237 @@ export const EpaperPublicReader: React.FC<EpaperPublicReaderProps> = ({
     return () => {
       isSubscribed = false;
     };
-  }, [currentPage]);
+  }, [currentPage, totalPagesCount]);
 
-  // 3. Render Social Clipping Modal Canvas (Supports 4:5 Portrait & 1:1 Square)
+  // 3a. Generate cropped thumbnails for "इस पृष्ठ की अन्य खबरें" sidebar when lightbox opens
   useEffect(() => {
-    if (socialClippingArticle && clippingCanvasRef.current) {
+    if (!selectedElement || !canvasRef.current || pageStoryElements.length === 0) return;
+    const source = canvasRef.current;
+    const scaleX = source.width / BROADSHEET_CONSTANTS.PAGE_WIDTH_PT;
+    const scaleY = source.height / BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT;
+    const nextThumbs: Record<string, string> = {};
+
+    for (const el of pageStoryElements) {
+      try {
+        const rect = getElementPixelRect(el);
+        const sx = Math.max(0, rect.left * scaleX);
+        const sy = Math.max(0, rect.top * scaleY);
+        const sw = Math.max(10, Math.min(source.width - sx, rect.width * scaleX));
+        const sh = Math.max(10, Math.min(source.height - sy, rect.height * scaleY));
+        const tCanvas = document.createElement('canvas');
+        const tw = 160;
+        const th = Math.min(180, Math.max(96, Math.round((sh / sw) * tw)));
+        tCanvas.width = tw;
+        tCanvas.height = th;
+        const tCtx = tCanvas.getContext('2d');
+        if (tCtx) {
+          tCtx.fillStyle = '#FFFFFF';
+          tCtx.fillRect(0, 0, tw, th);
+          tCtx.drawImage(source, sx, sy, sw, sh, 0, 0, tw, th);
+          nextThumbs[el.id] = tCanvas.toDataURL('image/jpeg', 0.72);
+        }
+      } catch {
+        // Ignore tainted canvas thumbnails; cards gracefully show Hindi headline
+      }
+    }
+    setRailThumbs(nextThumbs);
+  }, [selectedElement, pageStoryElements, pageCanvasVersion, getElementPixelRect]);
+
+  // 3b. Render Authentic Cropped Broadsheet Cutting with Fixed Brand / Reporter Attribution Bands
+  useEffect(() => {
+    if (!selectedElement || clipViewMode !== 'crop' || !cropCanvasRef.current || !canvasRef.current) return;
+
+    let cancelled = false;
+    setCropError(false);
+
+    const drawCroppedCutting = async () => {
+      try {
+        const source = canvasRef.current!;
+        const target = cropCanvasRef.current!;
+        const rect = getElementPixelRect(selectedElement);
+        const pad = 8;
+        const scaleX = source.width / BROADSHEET_CONSTANTS.PAGE_WIDTH_PT;
+        const scaleY = source.height / BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT;
+
+        const sx = Math.max(0, (rect.left - pad) * scaleX);
+        const sy = Math.max(0, (rect.top - pad) * scaleY);
+        const sw = Math.max(20, Math.min(source.width - sx, (rect.width + pad * 2) * scaleX));
+        const sh = Math.max(20, Math.min(source.height - sy, (rect.height + pad * 2) * scaleY));
+
+        const outW = 1080;
+        const contentPadX = 36;
+        const contentPadY = 28;
+        const innerW = outW - contentPadX * 2;
+        const drawH = Math.round((sh / sw) * innerW);
+        const headerH = 112;
+        const footerH = resolvedAttribution.showReporterPersonalCard ? 98 : 68;
+        const outH = headerH + contentPadY + drawH + contentPadY + footerH;
+
+        target.width = outW;
+        target.height = outH;
+        const ctx = target.getContext('2d');
+        if (!ctx || cancelled) return;
+
+        // Clean paper background
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, outW, outH);
+
+        const isKhabridas = editionBrand === 'KHABRIDAS';
+        const headerBg = resolvedAttribution.selectedHeaderTemplate?.backgroundColor || (isKhabridas ? '#7F1D1D' : '#0F172A');
+        const headerText = isKhabridas ? '#FFFFFF' : '#FFFFFF';
+        const accentColor = resolvedAttribution.selectedHeaderTemplate?.accentColor || (isKhabridas ? '#FDE047' : '#ED1727');
+        const footerBg = resolvedAttribution.selectedFooterTemplate?.backgroundColor || (isKhabridas ? '#450A0A' : '#0F172A');
+        const footerText = '#FDE047';
+
+        // Brand Header Band
+        ctx.fillStyle = headerBg;
+        ctx.fillRect(0, 0, outW, headerH);
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(0, headerH - 6, outW, 6);
+
+        // Load brand logo safely
+        const logoSrc = isKhabridas ? '/brand/khabridas-logo.png' : '/brand/bnw-logo-transparent.png';
+        const loadImg = (src: string) =>
+          new Promise<HTMLImageElement | null>((resolve) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => resolve(img);
+            img.onerror = () => resolve(null);
+            img.src = src;
+          });
+
+        const logoImg = await loadImg(logoSrc);
+        if (cancelled) return;
+
+        let textStartX = 36;
+        if (logoImg) {
+          const lh = 72;
+          const lw = Math.min(180, Math.round((logoImg.width / Math.max(1, logoImg.height)) * lh));
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.roundRect(30, 18, lw + 16, lh + 4, 10);
+          ctx.fill();
+          ctx.drawImage(logoImg, 38, 20, lw, lh);
+          textStartX = 30 + lw + 34;
+        }
+
+        const brandTitle = isKhabridas ? 'खबरीदास की कलम' : 'ब्रेकिंग न्यूज़ वाला';
+        const brandSub = isKhabridas
+          ? 'पंजीकृत साप्ताहिक समाचार पत्र • ई-पेपर कटिंग'
+          : 'डिजिटल समाचार नेटवर्क • ई-पेपर कटिंग';
+
+        ctx.fillStyle = headerText;
+        ctx.font = 'bold 38px "Rozha One", "Noto Sans Devanagari", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(brandTitle, textStartX, 20);
+
+        ctx.fillStyle = '#FEF08A';
+        ctx.font = '600 18px "Noto Sans Devanagari", sans-serif';
+        ctx.fillText(brandSub, textStartX, 68);
+
+        // Right-aligned Edition Date & Page Badge
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 20px "Noto Sans Devanagari", sans-serif';
+        ctx.fillText(formatHindiDate(edition?.publicationDate) || '', outW - 36, 26);
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.font = '600 17px "Noto Sans Devanagari", sans-serif';
+        ctx.fillText(
+          `${edition?.districtName || 'मध्य प्रदेश'} • पृष्ठ ${currentPage?.pageNumber || currentPageIndex + 1}`,
+          outW - 36,
+          60
+        );
+
+        // Draw authentic broadsheet news crop
+        ctx.save();
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(contentPadX - 1, headerH + contentPadY - 1, innerW + 2, drawH + 2);
+        ctx.drawImage(source, sx, sy, sw, sh, contentPadX, headerH + contentPadY, innerW, drawH);
+        ctx.restore();
+
+        // Bottom Attribution Footer Band (Viewer Fixed vs Reporter Own)
+        const fy = outH - footerH;
+        ctx.fillStyle = footerBg;
+        ctx.fillRect(0, fy, outW, footerH);
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(0, fy, outW, 4);
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        if (resolvedAttribution.showReporterPersonalCard) {
+          ctx.fillStyle = footerText;
+          ctx.font = 'bold 24px "Noto Sans Devanagari", sans-serif';
+          ctx.fillText(`प्रस्तुति: ${resolvedAttribution.reporterName}`, 36, fy + 36);
+          ctx.fillStyle = '#E2E8F0';
+          ctx.font = '600 17px "Noto Sans Devanagari", sans-serif';
+          ctx.fillText(
+            `${resolvedAttribution.reporterBadge} • ${edition?.districtName || 'मध्य प्रदेश'} • संवाददाता विशेष क्रेडिट`,
+            36,
+            fy + 68
+          );
+        } else {
+          ctx.fillStyle = footerText;
+          ctx.font = 'bold 20px "Noto Sans Devanagari", sans-serif';
+          ctx.fillText(
+            isKhabridas
+              ? 'खबरीदास की कलम • आधिकारिक ई-पेपर संस्करण'
+              : 'ब्रेकिंग न्यूज़ वाला • आधिकारिक ई-पेपर संस्करण',
+            36,
+            fy + footerH / 2
+          );
+        }
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '600 16px "Noto Sans Devanagari", sans-serif';
+        ctx.fillText(
+          isKhabridas ? 'www.khabridaskikalam.in' : 'www.breakingnewswala.in',
+          outW - 36,
+          fy + (resolvedAttribution.showReporterPersonalCard ? 52 : footerH / 2)
+        );
+      } catch (err) {
+        console.warn('Broadsheet crop failed:', err);
+        if (!cancelled) {
+          setCropError(true);
+          setClipViewMode('card');
+        }
+      }
+    };
+
+    drawCroppedCutting();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedElement, clipViewMode, pageCanvasVersion, edition, editionBrand, currentPage, currentPageIndex, resolvedAttribution, getElementPixelRect]);
+
+  // 3c. Render Digital Social Clipping Modal Canvas (4:5, 1:1, 9:16 with Viewer/Reporter Attribution)
+  useEffect(() => {
+    if (selectedFormattedArticle && clipViewMode === 'card' && clippingCanvasRef.current) {
       GraphicRenderer.renderArticleClipping(clippingCanvasRef.current, {
-        headline: socialClippingArticle.headline || socialClippingArticle.title || 'प्रमुख समाचार',
-        body: socialClippingArticle.body || socialClippingArticle.customBodyText || socialClippingArticle.content || '',
-        reporterName: socialClippingArticle.byline || 'अधिकृत संवाददाता',
-        reporterBadge: socialClippingArticle.reporterBadge || 'BNW-REP-0101',
+        headline: selectedFormattedArticle.headline || 'प्रमुख समाचार',
+        subheadline: selectedFormattedArticle.subheadline || '',
+        body: selectedFormattedArticle.body || '',
+        reporterName: resolvedAttribution.reporterName,
+        reporterBadge: resolvedAttribution.reporterBadge,
+        reporterAvatar: resolvedAttribution.reporterAvatar,
         date: edition?.publicationDate || new Date().toISOString().split('T')[0],
         district: edition?.districtName || 'भोपाल',
-        editionTitle: edition?.title || 'दैनिक ई-पेपर',
-        photoUrl: socialClippingArticle.imageUrl,
+        editionTitle: edition?.title || (editionBrand === 'KHABRIDAS' ? 'खबरीदास की कलम' : 'ब्रेकिंग न्यूज़ वाला'),
+        photoUrl: selectedFormattedArticle.imageUrl,
         format: clippingFormat,
+        brand: editionBrand,
+        templateStyle: editionBrand === 'KHABRIDAS' ? 'weekly' : 'classic',
+        showReporterPersonalCard: resolvedAttribution.showReporterPersonalCard,
+        attributionLabel: resolvedAttribution.attributionLabel,
+        headerBgColor: resolvedAttribution.selectedHeaderTemplate?.backgroundColor,
+        footerBgColor: resolvedAttribution.selectedFooterTemplate?.backgroundColor,
+        accentColor: resolvedAttribution.selectedHeaderTemplate?.accentColor,
       });
     }
-  }, [socialClippingArticle, edition, clippingFormat]);
+  }, [selectedFormattedArticle, clipViewMode, edition, editionBrand, clippingFormat, resolvedAttribution]);
 
   // 4. TTS Audio cleanup
   const stopAudio = useCallback(() => {
@@ -227,15 +556,48 @@ export const EpaperPublicReader: React.FC<EpaperPublicReaderProps> = ({
     };
   }, [stopAudio]);
 
+  // Close Clipping Lightbox helper
+  const closeClippingModal = useCallback(() => {
+    setSelectedElement(null);
+    setClipZoom(100);
+    setCropError(false);
+    stopAudio();
+  }, [stopAudio]);
+
+  // Switch to previous / next story on the same page
+  const handleSwitchStory = useCallback(
+    (direction: -1 | 1) => {
+      if (!selectedElement || pageStoryElements.length <= 1) return;
+      const idx = pageStoryElements.findIndex((s) => s.id === selectedElement.id);
+      if (idx === -1) return;
+      const nextIdx = (idx + direction + pageStoryElements.length) % pageStoryElements.length;
+      setSelectedElement(pageStoryElements[nextIdx]);
+      setClipZoom(100);
+      setCropError(false);
+      stopAudio();
+    },
+    [selectedElement, pageStoryElements, stopAudio]
+  );
+
   // 5. Desktop Keyboard Navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore if user is inside an input or modal is open
-      if (readingArticle || socialClippingArticle) {
+      // Ignore if lightbox modal is open
+      if (selectedElement) {
         if (e.key === 'Escape') {
-          setReadingArticle(null);
-          setSocialClippingArticle(null);
-          stopAudio();
+          closeClippingModal();
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          handleSwitchStory(-1);
+        } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          handleSwitchStory(1);
+        } else if (e.key === '+' || e.key === '=') {
+          e.preventDefault();
+          setClipZoom((z) => Math.min(180, z + 15));
+        } else if (e.key === '-' || e.key === '_') {
+          e.preventDefault();
+          setClipZoom((z) => Math.max(50, z - 15));
         }
         return;
       }
@@ -286,7 +648,7 @@ export const EpaperPublicReader: React.FC<EpaperPublicReaderProps> = ({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [currentPageIndex, pages.length, isFullscreen, readingArticle, socialClippingArticle, stopAudio]);
+  }, [currentPageIndex, pages.length, isFullscreen, selectedElement, closeClippingModal, handleSwitchStory, stopAudio]);
 
   // 6. Mobile Touch Swipe Handlers
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -367,15 +729,23 @@ export const EpaperPublicReader: React.FC<EpaperPublicReaderProps> = ({
     }
   };
 
-  // Mouse pan drag handlers
+  // Mouse pan drag handlers (distinguish drag from story-box tap)
   const handleMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
     setIsDragging(true);
+    didDragMoveRef.current = false;
+    pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
     dragStartRef.current = { x: e.clientX - panOffset.x, y: e.clientY - panOffset.y };
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
     if (!isDragging) return;
+    if (
+      Math.abs(e.clientX - pointerDownPosRef.current.x) > 6 ||
+      Math.abs(e.clientY - pointerDownPosRef.current.y) > 6
+    ) {
+      didDragMoveRef.current = true;
+    }
     setPanOffset({
       x: e.clientX - dragStartRef.current.x,
       y: e.clientY - dragStartRef.current.y,
@@ -470,17 +840,77 @@ export const EpaperPublicReader: React.FC<EpaperPublicReaderProps> = ({
     window.print();
   };
 
-  // Click on a broadsheet story element
+  // Click on a broadsheet story element -> Open independent Nai Dunia-style clipping viewer
   const handleElementClick = (el: EpaperPageElement) => {
+    if (didDragMoveRef.current) {
+      didDragMoveRef.current = false;
+      return;
+    }
     if (el.elementType === 'AD') return;
-    const formatted = PublicReaderEngine.formatReadingModeArticle(el, { fontSize: readingFontSize });
-    setReadingArticle(formatted);
+    stopAudio();
+    setClipViewMode('crop');
+    setClipZoom(100);
+    setCropError(false);
+    setSelectedElement(el);
   };
 
-  // Trigger social clipping for a story
-  const handleTriggerSocialClipping = (el: any, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setSocialClippingArticle(el);
+  // Download active clipping (JPG or PNG) with Attribution Header/Footer
+  const handleDownloadActiveClipping = (format: 'jpeg' | 'png' = 'jpeg') => {
+    const activeCanvas = clipViewMode === 'card' ? clippingCanvasRef.current : cropCanvasRef.current;
+    if (!activeCanvas) {
+      showToast('पहले कटिंग दृश्य खोलें।');
+      return;
+    }
+    try {
+      const mime = format === 'png' ? 'image/png' : 'image/jpeg';
+      const ext = format === 'png' ? 'png' : 'jpg';
+      const brandPrefix = editionBrand === 'KHABRIDAS' ? 'KK' : 'BNW';
+      const modeTag = resolvedAttribution.mode === 'REPORTER_OWN' ? 'Reporter' : 'Official';
+      const fileName = `${brandPrefix}_Clip_P${currentPage?.pageNumber || currentPageIndex + 1}_${modeTag}_${Date.now()}.${ext}`;
+      activeCanvas.toBlob(
+        (blob) => {
+          if (blob) {
+            GraphicRenderer.downloadImage(blob, fileName);
+            showToast(
+              resolvedAttribution.mode === 'REPORTER_OWN'
+                ? 'संवाददाता विशेष क्रेडिट सहित कटिंग डाउनलोड हो गई!'
+                : 'आधिकारिक ई-पेपर कटिंग डाउनलोड हो गई!'
+            );
+          } else {
+            showToast('कटिंग डाउनलोड में त्रुटि आई।');
+          }
+        },
+        mime,
+        format === 'jpeg' ? 0.94 : undefined
+      );
+    } catch {
+      showToast('अन्य स्रोत फ़ोटो के कारण डिजिटल कार्ड से डाउनलोड करें।');
+      setClipViewMode('card');
+    }
+  };
+
+  // WhatsApp share active story clipping link
+  const handleWhatsAppShareStory = () => {
+    const url = getEpaperShareUrl(editionId, currentPageIndex + 1);
+    const headline = selectedFormattedArticle?.headline || 'प्रमुख समाचार';
+    const brandName = editionBrand === 'KHABRIDAS' ? 'खबरीदास की कलम' : 'ब्रेकिंग न्यूज़ वाला';
+    const credit = resolvedAttribution.showReporterPersonalCard
+      ? `\nसंवाददाता: ${resolvedAttribution.reporterName}`
+      : '';
+    const msg = `*${headline}*${credit}\n\n${brandName} • पूरा ई-पेपर पढ़ें:\n${url}`;
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
+  };
+
+  // Share active story clipping link
+  const handleShareStoryLink = () => {
+    const url = getEpaperShareUrl(editionId, currentPageIndex + 1);
+    const headline = selectedFormattedArticle?.headline || 'प्रमुख समाचार';
+    if (navigator.share) {
+      navigator.share({ title: headline, text: headline, url }).catch(() => {});
+    } else {
+      navigator.clipboard.writeText(url);
+      showToast('खबर का ई-पेपर लिंक कॉपी हो गया!');
+    }
   };
 
   const formatHindiDate = (dateStr?: string) => {
@@ -724,36 +1154,33 @@ export const EpaperPublicReader: React.FC<EpaperPublicReaderProps> = ({
               className="w-full h-full block"
             />
 
-            {/* Clickable Story Bounding Overlays */}
-            {currentPage && currentPage.elements && currentPage.elements.map((el) => {
-              if (!el.bounds) return null;
-              const isStory = ['STORY', 'HEADLINE', 'COLUMN'].includes(el.elementType);
-              if (!isStory) return null;
-
-              const left = el.bounds.x >= BROADSHEET_CONSTANTS.MARGIN_LEFT_PT
-                ? el.bounds.x
-                : BROADSHEET_CONSTANTS.MARGIN_LEFT_PT + (el.bounds.x || 0);
-              const top = el.bounds.y >= BROADSHEET_CONSTANTS.MARGIN_TOP_PT
-                ? el.bounds.y
-                : BROADSHEET_CONSTANTS.MARGIN_TOP_PT + (el.bounds.y || 0);
+            {/* Clickable Story Bounding Overlays — Magenta Outline (Nai Dunia Style) */}
+            {pageStoryElements.map((el) => {
+              const rect = getElementPixelRect(el);
+              const isSelected = selectedElement?.id === el.id;
 
               return (
                 <div
                   key={el.id}
                   style={{
                     position: 'absolute',
-                    left: `${left}px`,
-                    top: `${top}px`,
-                    width: `${el.bounds.width}px`,
-                    height: `${el.bounds.height}px`,
+                    left: `${rect.left}px`,
+                    top: `${rect.top}px`,
+                    width: `${rect.width}px`,
+                    height: `${rect.height}px`,
                   }}
                   onClick={() => handleElementClick(el)}
-                  className="group cursor-pointer hover:bg-blue-600/10 hover:ring-2 hover:ring-blue-600/50 hover:shadow-md transition-all"
-                  title="क्लिक करके समाचार विस्तार से पढ़ें"
+                  className={`group cursor-pointer transition-all duration-150 ${
+                    isSelected
+                      ? 'ring-[3px] ring-[#DB2777] bg-pink-500/10 z-10'
+                      : 'hover:ring-[3px] hover:ring-[#DB2777] hover:bg-pink-500/[0.07] active:ring-[3px] active:ring-[#DB2777]'
+                  }`}
+                  title="खबर की अलग कटिंग देखने, पढ़ने और डाउनलोड करने हेतु टच करें"
+                  aria-label={el.customHeadline || 'समाचार कटिंग खोलें'}
                 >
-                  <div className="hidden group-hover:flex absolute top-1 right-1 bg-blue-600 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow items-center gap-1 z-10 pointer-events-none">
-                    <BookOpen className="w-3 h-3" />
-                    <span>पठन मोड</span>
+                  <div className="hidden group-hover:flex absolute top-1.5 right-1.5 bg-[#DB2777] text-white text-[10px] font-bold px-2 py-0.5 rounded shadow-md items-center gap-1 z-10 pointer-events-none">
+                    <Scissors className="w-3 h-3" />
+                    <span>क्लिप देखें</span>
                   </div>
                 </div>
               );
@@ -820,222 +1247,425 @@ export const EpaperPublicReader: React.FC<EpaperPublicReaderProps> = ({
         </footer>
       )}
 
-      {/* 4. READING MODE MODAL (पठन मोड) */}
-      {readingArticle && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-150">
-          <div className="bg-white text-slate-900 rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
-            {/* Modal Header */}
-            <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <span className="bg-[#ED1727] text-white text-[10px] font-black uppercase px-2 py-0.5 rounded">
-                  पठन मोड
-                </span>
-                <span className="text-xs font-bold text-slate-300">
-                  {readingArticle.readingTimeMinutes} मिनट पठन • {readingArticle.wordCount} शब्द
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {/* Font Scaling A- / A+ */}
-                <div className="flex items-center gap-1 bg-slate-800 rounded px-2 py-0.5 border border-slate-700">
-                  <button
-                    onClick={() => setReadingFontSize((s) => Math.max(14, s - 2))}
-                    className="text-xs font-bold text-slate-300 hover:text-white px-1 cursor-pointer"
-                    title="फॉन्ट छोटा करें"
-                  >
-                    A-
-                  </button>
-                  <span className="text-[10px] font-mono text-amber-300">{readingFontSize}px</span>
-                  <button
-                    onClick={() => setReadingFontSize((s) => Math.min(28, s + 2))}
-                    className="text-xs font-bold text-slate-300 hover:text-white px-1 cursor-pointer"
-                    title="फॉन्ट बड़ा करें"
-                  >
-                    A+
-                  </button>
-                </div>
-
-                {/* Audio TTS Button */}
-                <button
-                  onClick={() => handleToggleAudio(readingArticle.headline + '। ' + readingArticle.body)}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold transition-colors cursor-pointer ${
-                    isPlayingAudio
-                      ? 'bg-amber-500 text-slate-950 animate-pulse'
-                      : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
-                  }`}
-                  title={isPlayingAudio ? 'वाचन रोकें' : 'खबर सुनें (ऑडियो)'}
-                >
-                  {isPlayingAudio ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                  <span className="hidden sm:inline">{isPlayingAudio ? 'रोकें' : 'खबर सुनें'}</span>
-                </button>
-
-                {/* 4:5 Clipping Modal Trigger */}
-                <button
-                  onClick={(e) => handleTriggerSocialClipping(readingArticle, e)}
-                  className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold transition-colors cursor-pointer"
-                  title="सोशल मीडिया क्लिपिंग बनाएं"
-                >
+      {/* 4. INDEPENDENT NEWS CLIPPING LIGHTBOX (Nai Dunia Style — Pure Hindi) */}
+      {selectedElement && selectedFormattedArticle && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-stretch justify-center sm:p-4 animate-in fade-in duration-150"
+          role="dialog"
+          aria-modal="true"
+          aria-label="समाचार कटिंग व्यूअर"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeClippingModal();
+          }}
+        >
+          <div className="bg-white text-slate-900 w-full max-w-[1440px] sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col border border-slate-200 max-h-screen sm:max-h-[94vh]">
+            {/* Lightbox Top Toolbar */}
+            <div className="bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              {/* Left: Brand & View Mode Switcher */}
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="hidden md:inline-flex items-center gap-1.5 bg-[#7F1D1D] text-white text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0">
                   <Scissors className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">क्लिपिंग</span>
-                </button>
+                  {editionBrand === 'KHABRIDAS' ? 'खबरीदास की कलम' : 'ब्रेकिंग न्यूज़ वाला'}
+                </span>
+                <span className="hidden lg:inline text-xs font-semibold text-slate-500 shrink-0">
+                  पृष्ठ {currentPage?.pageNumber || currentPageIndex + 1}
+                </span>
 
-                {/* Close Button */}
-                <button
-                  onClick={() => {
-                    setReadingArticle(null);
-                    stopAudio();
-                  }}
-                  className="p-1 hover:bg-slate-800 rounded text-slate-400 hover:text-white transition-colors cursor-pointer"
-                  title="बंद करें (Esc)"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Modal Scrollable Content */}
-            <div className="p-6 overflow-y-auto space-y-4">
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 leading-snug">
-                {readingArticle.headline}
-              </h2>
-
-              {/* Attribution */}
-              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 border-y border-slate-100 py-2">
-                <span>साभार: <strong className="text-slate-800">{readingArticle.byline}</strong></span>
-                <span>•</span>
-                <span>छायाचित्र: <strong className="text-slate-800">{readingArticle.photographer}</strong></span>
-                <span>•</span>
-                <span>{edition.districtName || 'भोपाल'}</span>
-              </div>
-
-              {/* Optional Photo */}
-              {readingArticle.imageUrl && (
-                <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-100 my-3">
-                  <img
-                    src={readingArticle.imageUrl}
-                    alt={readingArticle.headline}
-                    className="w-full max-h-72 object-cover"
-                  />
+                {/* Mode Tabs (Pure Hindi) */}
+                <div className="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setClipViewMode('crop')}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                      clipViewMode === 'crop'
+                        ? 'bg-white text-[#DB2777] shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>असली कटिंग</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClipViewMode('card')}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                      clipViewMode === 'card'
+                        ? 'bg-white text-[#ED1727] shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>डिजिटल कार्ड</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClipViewMode('text')}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                      clipViewMode === 'text'
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>टेक्स्ट व ऑडियो</span>
+                  </button>
                 </div>
-              )}
+              </div>
 
-              {/* Body Text with Dynamic Font Size */}
-              <div
-                style={{ fontSize: `${readingFontSize}px`, lineHeight: 1.7 }}
-                className="text-slate-800 font-normal whitespace-pre-line text-justify"
-              >
-                {readingArticle.body}
+              {/* Right: Zoom, Download, WhatsApp, Share, Close */}
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {clipViewMode !== 'text' ? (
+                  <>
+                    {/* Zoom Controls */}
+                    <div className="hidden sm:flex items-center gap-0.5 bg-slate-100 rounded-lg px-1.5 py-1 border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setClipZoom((z) => Math.max(50, z - 15))}
+                        disabled={clipZoom <= 50}
+                        className="p-1 text-slate-600 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
+                        title="ज़ूम घटाएं"
+                      >
+                        <ZoomOut className="w-4 h-4" />
+                      </button>
+                      <span className="text-[11px] font-bold text-slate-700 min-w-[38px] text-center">
+                        {clipZoom}%
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setClipZoom((z) => Math.min(180, z + 15))}
+                        disabled={clipZoom >= 180}
+                        className="p-1 text-slate-600 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
+                        title="ज़ूम बढ़ाएं"
+                      >
+                        <ZoomIn className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Download JPG */}
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadActiveClipping('jpeg')}
+                      className="flex items-center gap-1 px-2.5 py-1.5 bg-[#ED1727] hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                      title="ब्रांड हेडर व फुटर सहित कटिंग डाउनलोड करें"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">डाउनलोड</span>
+                    </button>
+
+                    {/* Download PNG (desktop) */}
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadActiveClipping('png')}
+                      className="hidden lg:flex items-center gap-1 px-2 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold border border-slate-200 transition-colors cursor-pointer"
+                      title="उच्च गुणवत्ता पीएनजी डाउनलोड करें"
+                    >
+                      <span>पीएनजी</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {/* Font Scaling A- / A+ */}
+                    <div className="flex items-center gap-1 bg-slate-100 rounded-lg px-2 py-1 border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setReadingFontSize((s) => Math.max(14, s - 2))}
+                        className="text-xs font-bold text-slate-700 hover:text-slate-900 px-1 cursor-pointer"
+                        title="अक्षर छोटा करें"
+                      >
+                        अ-
+                      </button>
+                      <span className="text-[10px] font-bold text-slate-600">{readingFontSize}</span>
+                      <button
+                        type="button"
+                        onClick={() => setReadingFontSize((s) => Math.min(28, s + 2))}
+                        className="text-xs font-bold text-slate-700 hover:text-slate-900 px-1 cursor-pointer"
+                        title="अक्षर बड़ा करें"
+                      >
+                        अ+
+                      </button>
+                    </div>
+
+                    {/* Hindi TTS Audio */}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleToggleAudio(
+                          `${selectedFormattedArticle.headline}। ${selectedFormattedArticle.body}`
+                        )
+                      }
+                      className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        isPlayingAudio
+                          ? 'bg-amber-500 text-slate-950 animate-pulse'
+                          : 'bg-slate-900 hover:bg-slate-800 text-white'
+                      }`}
+                      title={isPlayingAudio ? 'वाचन रोकें' : 'खबर सुनें'}
+                    >
+                      {isPlayingAudio ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                      <span className="hidden sm:inline">{isPlayingAudio ? 'रोकें' : 'सुनें'}</span>
+                    </button>
+                  </>
+                )}
+
+                {/* WhatsApp Share */}
+                <button
+                  type="button"
+                  onClick={handleWhatsAppShareStory}
+                  className="p-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors cursor-pointer"
+                  title="व्हाट्सएप पर शेयर करें"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                </button>
+
+                {/* Copy / Native Share */}
+                <button
+                  type="button"
+                  onClick={handleShareStoryLink}
+                  className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 transition-colors cursor-pointer"
+                  title="लिंक शेयर करें"
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
+
+                {/* Close */}
+                <button
+                  type="button"
+                  onClick={closeClippingModal}
+                  className="p-1.5 bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 rounded-lg border border-slate-200 transition-colors cursor-pointer"
+                  title="बंद करें"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
             </div>
 
-            {/* Modal Footer */}
-            <div className="bg-slate-50 px-6 py-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
-              <span>ब्रेकिंग न्यूज़ वाला • दैनिक डिजिटल ई-पेपर</span>
-              <button
-                onClick={() => {
-                  setReadingArticle(null);
-                  stopAudio();
-                }}
-                className="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-lg transition-colors cursor-pointer"
-              >
-                बंद करें
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            {/* Body: Main Stage + Right Sidebar ("इस पृष्ठ की अन्य खबरें") */}
+            <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden bg-slate-50">
+              {/* Center Clipping Stage */}
+              <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+                {/* Digital Card Format Bar */}
+                {clipViewMode === 'card' && (
+                  <div className="bg-white border-b border-slate-200 px-4 py-2 flex items-center justify-center gap-2 shrink-0">
+                    {(['4:5', '1:1', '9:16'] as WhatsAppCardFormat[]).map((fmt) => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() => setClippingFormat(fmt)}
+                        className={`px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                          clippingFormat === fmt
+                            ? 'bg-[#ED1727] text-white border-[#ED1727] shadow-2xs'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {fmt === '4:5' ? '4:5 पोर्ट्रेट' : fmt === '1:1' ? '1:1 वर्ग' : '9:16 स्टोरी'}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
-      {/* 5. SOCIAL CLIPPING MODAL (Dual Ratios: 4:5 & 1:1) */}
-      {socialClippingArticle && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 text-slate-900 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <h3 className="text-xs font-black text-slate-800 flex items-center gap-1.5 uppercase">
-                <Scissors className="w-4 h-4 text-[#ED1727]" />
-                सोशल मीडिया क्लिपिंग कार्ड
-              </h3>
-              <button
-                onClick={() => setSocialClippingArticle(null)}
-                className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+                {/* Attribution Rule Info Banner */}
+                <div className="bg-white/90 border-b border-slate-100 px-4 py-1.5 flex items-center justify-between gap-2 text-[11px] shrink-0">
+                  <div className="flex items-center gap-1.5 truncate">
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full font-bold ${
+                        resolvedAttribution.showReporterPersonalCard
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-900'
+                      }`}
+                    >
+                      {resolvedAttribution.showReporterPersonalCard
+                        ? 'संवाददाता विशेष हेडर-फुटर'
+                        : 'आधिकारिक दर्शक हेडर-फुटर'}
+                    </span>
+                    <span className="text-slate-500 truncate hidden sm:inline">
+                      {resolvedAttribution.showReporterPersonalCard
+                        ? `${resolvedAttribution.reporterName} • ${resolvedAttribution.reporterBadge}`
+                        : 'डाउनलोड में फिक्स ब्रांड हेडर व फुटर स्वतः जुड़ेगा'}
+                    </span>
+                  </div>
 
-            {/* Format Selector Pills (4:5 Portrait vs 1:1 Square) */}
-            <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-lg">
-              <button
-                type="button"
-                onClick={() => setClippingFormat('4:5')}
-                className={`flex-1 py-1 px-2 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                  clippingFormat === '4:5'
-                    ? 'bg-white text-red-600 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                4:5 पोर्ट्रेट (1080×1350)
-              </button>
-              <button
-                type="button"
-                onClick={() => setClippingFormat('1:1')}
-                className={`flex-1 py-1 px-2 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                  clippingFormat === '1:1'
-                    ? 'bg-white text-red-600 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                1:1 स्क्वायर (1080×1080)
-              </button>
-            </div>
+                  {/* Prev / Next Story buttons */}
+                  {pageStoryElements.length > 1 && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchStory(-1)}
+                        className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer flex items-center gap-0.5"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">पिछली</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchStory(1)}
+                        className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer flex items-center gap-0.5"
+                      >
+                        <span className="hidden sm:inline">अगली</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
 
-            {/* Dynamic Canvas Display */}
-            <div className="flex justify-center bg-slate-100 p-2 rounded-xl border border-slate-200">
-              <canvas
-                ref={clippingCanvasRef}
-                width={400}
-                height={clippingFormat === '1:1' ? 400 : 500}
-                className={`w-full max-w-[280px] ${clippingFormat === '1:1' ? 'aspect-square' : 'aspect-[4/5]'} rounded shadow-md block bg-white`}
-              />
-            </div>
+                {/* Scrollable Content View */}
+                <div className="flex-1 overflow-auto p-3 sm:p-6 flex items-start justify-center">
+                  {clipViewMode === 'crop' && (
+                    <div className="w-full flex flex-col items-center">
+                      {cropError && (
+                        <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">
+                          असली कटिंग तैयार नहीं हो सकी — डिजिटल कार्ड दृश्य दिखाया जा रहा है।
+                        </p>
+                      )}
+                      <div
+                        style={{
+                          width: `${Math.min(100, Math.round(clipZoom * 0.72))}%`,
+                          maxWidth: `${Math.round(780 * (clipZoom / 100))}px`,
+                          minWidth: '280px',
+                        }}
+                        className="bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden transition-all duration-150"
+                      >
+                        <canvas
+                          ref={cropCanvasRef}
+                          className="w-full h-auto block bg-white"
+                        />
+                      </div>
+                    </div>
+                  )}
 
-            <p className="text-[11px] text-slate-500 text-center">
-              {clippingFormat === '1:1'
-                ? 'व्हाट्सएप एवं इंस्टाग्राम पोस्ट हेतु अनुकूलित 1:1 वर्गाकार न्यूज़ कार्ड'
-                : 'व्हाट्सएप, फेसबुक एवं इंस्टाग्राम स्टोरी हेतु अनुकूलित 4:5 पोर्ट्रेट न्यूज़ कार्ड'}
-            </p>
+                  {clipViewMode === 'card' && (
+                    <div className="w-full flex justify-center">
+                      <div
+                        style={{
+                          width: `${Math.round(
+                            (clippingFormat === '9:16' ? 340 : 480) * (clipZoom / 100)
+                          )}px`,
+                          maxWidth: '100%',
+                          minWidth: '260px',
+                        }}
+                        className="transition-all duration-150"
+                      >
+                        <canvas
+                          ref={clippingCanvasRef}
+                          width={1080}
+                          height={clippingFormat === '1:1' ? 1080 : clippingFormat === '9:16' ? 1920 : 1350}
+                          className={`w-full h-auto ${
+                            clippingFormat === '1:1'
+                              ? 'aspect-square'
+                              : clippingFormat === '9:16'
+                              ? 'aspect-[9/16]'
+                              : 'aspect-[4/5]'
+                          } rounded-xl shadow-xl border border-slate-200 block bg-white`}
+                        />
+                      </div>
+                    </div>
+                  )}
 
-            <div className="flex items-center gap-2 pt-2">
-              <button
-                onClick={() => {
-                  if (clippingCanvasRef.current) {
-                    clippingCanvasRef.current.toBlob((blob) => {
-                      if (blob) {
-                        GraphicRenderer.downloadImage(blob, `BNW_Clipping_${clippingFormat === '1:1' ? '1x1' : '4x5'}_${Date.now()}.png`);
-                        showToast('न्यूज़ कार्ड डाउनलोड हो गया!');
-                      }
-                    });
-                  }
-                }}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-[#ED1727] hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer"
-              >
-                <Download className="w-4 h-4" />
-                <span>PNG डाउनलोड</span>
-              </button>
+                  {clipViewMode === 'text' && (
+                    <article className="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-8 shadow-sm border border-slate-200 space-y-4">
+                      <div className="flex items-center gap-2 text-xs text-slate-500">
+                        <span className="bg-red-50 text-[#ED1727] font-bold px-2 py-0.5 rounded">
+                          पृष्ठ {currentPage?.pageNumber || currentPageIndex + 1}
+                        </span>
+                        <span>{selectedFormattedArticle.readingTimeMinutes} मिनट पठन</span>
+                        <span>•</span>
+                        <span>{selectedFormattedArticle.wordCount} शब्द</span>
+                      </div>
 
-              <button
-                onClick={() => {
-                  const url = `${window.location.origin}/epaper?editionId=${encodeURIComponent(editionId)}`;
-                  const headline = socialClippingArticle.headline || 'प्रमुख समाचार';
-                  window.open(
-                    `https://api.whatsapp.com/send?text=${encodeURIComponent(`*${headline}*\n\nपूरा ई-पेपर पढ़ें: ${url}`)}`,
-                    '_blank'
-                  );
-                }}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer"
-              >
-                <Share2 className="w-4 h-4" />
-                <span>व्हाट्सएप शेयर</span>
-              </button>
+                      <h2 className="text-xl sm:text-3xl font-black text-slate-900 leading-snug">
+                        {selectedFormattedArticle.headline}
+                      </h2>
+
+                      {selectedFormattedArticle.subheadline && (
+                        <p className="text-base sm:text-lg font-bold text-[#7F1D1D] leading-snug">
+                          {selectedFormattedArticle.subheadline}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 border-y border-slate-100 py-2">
+                        <span>साभार: <strong className="text-slate-800">{selectedFormattedArticle.byline}</strong></span>
+                        <span>•</span>
+                        <span>छायाचित्र: <strong className="text-slate-800">{selectedFormattedArticle.photographer}</strong></span>
+                        <span>•</span>
+                        <span>{edition?.districtName || 'भोपाल'}</span>
+                      </div>
+
+                      {selectedFormattedArticle.imageUrl && (
+                        <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                          <img
+                            src={selectedFormattedArticle.imageUrl}
+                            alt={selectedFormattedArticle.headline}
+                            className="w-full max-h-80 object-cover"
+                          />
+                        </div>
+                      )}
+
+                      <div
+                        style={{ fontSize: `${readingFontSize}px`, lineHeight: 1.75 }}
+                        className="text-slate-800 font-normal whitespace-pre-line text-justify"
+                      >
+                        {selectedFormattedArticle.body}
+                      </div>
+                    </article>
+                  )}
+                </div>
+              </div>
+
+              {/* Right Sidebar: "इस पृष्ठ की अन्य खबरें" (Desktop Rail / Mobile Horizontal Strip) */}
+              {pageStoryElements.length > 0 && (
+                <aside className="bg-white border-t md:border-t-0 md:border-l border-slate-200 md:w-52 lg:w-60 shrink-0 flex flex-col max-h-36 md:max-h-none">
+                  <div className="px-3 py-2 border-b border-slate-100 shrink-0 flex items-center justify-between">
+                    <h3 className="text-xs font-black text-slate-800">
+                      इस पृष्ठ की अन्य खबरें
+                    </h3>
+                    <span className="text-[10px] font-bold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-full">
+                      {pageStoryElements.length}
+                    </span>
+                  </div>
+
+                  <div className="flex-1 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto p-2 flex flex-row md:flex-col gap-2">
+                    {pageStoryElements.map((item, idx) => {
+                      const isActive = item.id === selectedElement.id;
+                      const thumbUrl = railThumbs[item.id];
+                      const title =
+                        item.customHeadline ||
+                        (item as any).headline ||
+                        (item as any).title ||
+                        `समाचार ${idx + 1}`;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            stopAudio();
+                            setSelectedElement(item);
+                            setClipZoom(100);
+                            setCropError(false);
+                          }}
+                          className={`shrink-0 w-36 md:w-full text-left rounded-xl border-2 overflow-hidden transition-all cursor-pointer bg-white ${
+                            isActive
+                              ? 'border-[#DB2777] ring-2 ring-pink-200 shadow-sm'
+                              : 'border-slate-200 hover:border-[#DB2777]/60'
+                          }`}
+                        >
+                          {thumbUrl && (
+                            <div className="h-16 md:h-24 w-full bg-slate-100 overflow-hidden border-b border-slate-100">
+                              <img
+                                src={thumbUrl}
+                                alt={title}
+                                className="w-full h-full object-cover object-top"
+                              />
+                            </div>
+                          )}
+                          <div className="p-2">
+                            <p className="text-[11px] font-bold text-slate-800 line-clamp-2 leading-tight">
+                              {title}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </aside>
+              )}
             </div>
           </div>
         </div>

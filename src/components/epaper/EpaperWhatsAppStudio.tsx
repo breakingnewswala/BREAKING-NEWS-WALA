@@ -28,16 +28,20 @@ import {
   Sparkles,
   Smartphone,
   Square,
+  RectangleVertical,
   Search,
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
   FileText,
 } from 'lucide-react';
-import { apiClient } from '../../services/apiClient';
+import { apiClient, getStoredUser } from '../../services/apiClient';
 import { GraphicRenderer } from '../../services/graphicRenderer';
+import { resolveClippingHeaderFooterAttribution } from '../../utils/clippingAttribution';
 import {
   WhatsAppCardFormat,
+  WhatsAppBrandKey,
+  WhatsAppTemplateStyle,
   WhatsAppEligibleArticleItem,
   EpaperWhatsAppEditionPackageDoc,
   EpaperWhatsAppEditionCardItem,
@@ -68,8 +72,10 @@ export const EpaperWhatsAppStudio: React.FC<EpaperWhatsAppStudioProps> = ({
 
   // 3. Multi-Story Selection & Modes
   const [studioMode, setStudioMode] = useState<'stories' | 'raw_script'>('stories');
+  const [brand, setBrand] = useState<WhatsAppBrandKey>('BNW');
+  const [templateStyle, setTemplateStyle] = useState<WhatsAppTemplateStyle>('classic');
   const [selectedStories, setSelectedStories] = useState<WhatsAppEligibleArticleItem[]>([]);
-  const [editionTitle, setEditionTitle] = useState<string>('दैनिक डिजिटल बुलेटिन');
+  const [editionTitle, setEditionTitle] = useState<string>('व्हाट्सएप एकल खबर बुलेटिन');
   const [cardFormat, setCardFormat] = useState<WhatsAppCardFormat>('4:5');
   const [activePreviewIndex, setActivePreviewIndex] = useState<number>(0);
 
@@ -164,12 +170,14 @@ export const EpaperWhatsAppStudio: React.FC<EpaperWhatsAppStudioProps> = ({
           headline: rawHeadline || 'कच्ची स्क्रिप्ट समाचार शीर्षक',
           body: rawScript || 'संपादक अथवा संवाददाता द्वारा दर्ज की गई कच्ची स्क्रिप्ट यहाँ प्रदर्शित होगी...',
           reporterName: 'अधिकृत संवाददाता',
-          reporterBadge: 'BNW-REP-0101',
+          reporterBadge: brand === 'KHABRIDAS' ? 'खबरीदास ब्यूरो' : 'ब्रेकिंग न्यूज़ वाला',
           photoUrl: rawPhotos[0] || undefined,
           district: rawDistrict || 'मध्य प्रदेश',
           category: rawCategory || undefined,
-          editionTitle: editionTitle || 'दैनिक डिजिटल बुलेटिन',
+          editionTitle: editionTitle || (brand === 'KHABRIDAS' ? 'खबरीदास साप्ताहिक संस्करण' : 'व्हाट्सएप एकल खबर बुलेटिन'),
           format: cardFormat,
+          brand,
+          templateStyle,
         });
       } catch (err) {
         console.warn('[EpaperWhatsAppStudio] Canvas preview render failed:', err);
@@ -188,23 +196,48 @@ export const EpaperWhatsAppStudio: React.FC<EpaperWhatsAppStudioProps> = ({
       return;
     }
 
+    const storedUser = getStoredUser();
+    const effectiveUser = reporterId && !isAdminMode
+      ? { id: reporterId, role: 'REPORTER', fullName: storedUser?.fullName }
+      : storedUser;
+    const attribution = resolveClippingHeaderFooterAttribution({
+      story: {
+        id: currentStory.id,
+        reporterId: currentStory.reporterId || currentStory.authorId,
+        authorId: currentStory.authorId || currentStory.reporterId,
+        reporterName: currentStory.reporterName || currentStory.authorName,
+        authorName: currentStory.authorName || currentStory.reporterName,
+        reporterBadge: currentStory.reporterBadge,
+        districtName: currentStory.districtName || currentStory.district,
+      },
+      currentUser: isAdminMode ? { role: 'MASTER_ADMIN' } : effectiveUser,
+      brand,
+    });
+
     try {
       await GraphicRenderer.renderArticleClipping(canvas, {
         headline: currentStory.title,
         body: currentStory.summary || currentStory.content || '',
-        reporterName: currentStory.reporterName || currentStory.authorName || 'अधिकृत संवाददाता',
-        reporterBadge: currentStory.reporterBadge || 'BNW-REP-0101',
+        reporterName: attribution.reporterName,
+        reporterBadge: attribution.reporterBadge,
+        reporterAvatar: attribution.reporterAvatar,
+        showReporterPersonalCard: attribution.showReporterPersonalCard,
+        attributionLabel: attribution.attributionLabel,
         photoUrl: currentStory.featuredImage || currentStory.imageUrl || undefined,
         district: currentStory.districtName || currentStory.district || 'मध्य प्रदेश',
         category: currentStory.category || undefined,
-        editionTitle: editionTitle || 'दैनिक डिजिटल बुलेटिन',
+        editionTitle: editionTitle || (brand === 'KHABRIDAS' ? 'खबरीदास साप्ताहिक संस्करण' : 'व्हाट्सएप एकल खबर बुलेटिन'),
         format: cardFormat,
+        brand,
+        templateStyle,
       });
     } catch (err) {
       console.warn('[EpaperWhatsAppStudio] Canvas preview render failed:', err);
     }
   }, [
     studioMode,
+    brand,
+    templateStyle,
     rawHeadline,
     rawScript,
     rawPhotos,
@@ -411,18 +444,20 @@ export const EpaperWhatsAppStudio: React.FC<EpaperWhatsAppStudioProps> = ({
     }
   };
 
-  // Download Action for Canvas
-  const handleDownloadActiveCard = () => {
+  // Download Action for Canvas (PNG / JPG)
+  const handleDownloadActiveCard = (mimeType: 'image/png' | 'image/jpeg' = 'image/png') => {
     const canvas = previewCanvasRef.current;
     if (!canvas) return;
     try {
-      const dataUrl = canvas.toDataURL('image/png', 0.95);
+      const ext = mimeType === 'image/jpeg' ? 'jpg' : 'png';
+      const brandSlug = brand === 'KHABRIDAS' ? 'khabridas' : 'bnw';
+      const dataUrl = canvas.toDataURL(mimeType, 0.95);
       const link = document.createElement('a');
-      link.download = `BNW-WhatsApp-${cardFormat.replace(':', 'x')}-${Date.now()}.png`;
+      link.download = `${brandSlug}-whatsapp-${cardFormat.replace(':', 'x')}-${Date.now()}.${ext}`;
       link.href = dataUrl;
       link.click();
-      setStatusMessage({ type: 'success', text: 'कार्ड सफलतापूर्वक डाउनलोड हो गया।' });
-    } catch (err) {
+      setStatusMessage({ type: 'success', text: `कार्ड (${ext.toUpperCase()}) सफलतापूर्वक डाउनलोड हो गया।` });
+    } catch {
       setStatusMessage({ type: 'error', text: 'डाउनलोड विफल रहा।' });
     }
   };
@@ -475,19 +510,16 @@ export const EpaperWhatsAppStudio: React.FC<EpaperWhatsAppStudioProps> = ({
               ब
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-lg text-white">व्हाट्सएप एडिशन व कार्ड स्टूडियो</h3>
-                <span className="text-[10px] bg-red-600 text-white font-semibold px-2 py-0.5 rounded uppercase tracking-wider">
-                  स्टेप 8
-                </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-bold text-lg text-white">व्हाट्सएप संस्करण एवं एकल खबर कार्ड स्टूडियो</h3>
                 {isAdminMode && (
                   <span className="text-[10px] bg-amber-500 text-slate-950 font-bold px-2 py-0.5 rounded">
                     मास्टर एडमिन मोड
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-400">
-                वितरण हेतु तैयार 1:1 और 4:5 अनुपात के पेशेवर डिजिटल न्यूज़ कार्ड व एडिशन पैकेज
+              <p className="text-xs text-slate-300">
+                ब्रेकिंग न्यूज़ वाला (मुख्य) व खबरीदास की कलम (साप्ताहिक सेगमेंट) हेतु 4:5, 1:1 एवं 9:16 एकल खबर कार्ड
               </p>
             </div>
           </div>
@@ -573,7 +605,7 @@ export const EpaperWhatsAppStudio: React.FC<EpaperWhatsAppStudioProps> = ({
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>स्वीकृत समाचारों से बनाएं (From Stories)</span>
+              <span>स्वीकृत समाचारों से बनाएं</span>
             </button>
             <button
               type="button"
@@ -585,7 +617,7 @@ export const EpaperWhatsAppStudio: React.FC<EpaperWhatsAppStudioProps> = ({
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>त्वरित स्क्रिप्ट व फोटो इनपुट (Raw Script & Photos)</span>
+              <span>त्वरित स्क्रिप्ट व फोटो इनपुट</span>
             </button>
           </div>
 
@@ -596,29 +628,84 @@ export const EpaperWhatsAppStudio: React.FC<EpaperWhatsAppStudioProps> = ({
               1. एडिशन व कार्ड प्रारूप चयन
             </h4>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  एडिशन शीर्षक (हेडर रिबन):
-                </label>
-                <input
-                  type="text"
-                  value={editionTitle}
-                  onChange={(e) => setEditionTitle(e.target.value)}
-                  placeholder="उदा. दैनिक डिजिटल बुलेटिन • विशेष रिपोर्ट"
-                  className="w-full text-xs border border-slate-300 rounded px-3 py-2 text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-600"
-                />
+            <div className="space-y-3 pt-1">
+              {/* Brand Segment Selection */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBrand('BNW');
+                    setTemplateStyle('classic');
+                    setEditionTitle('व्हाट्सएप एकल खबर बुलेटिन');
+                  }}
+                  className={`flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-extrabold border-2 transition cursor-pointer ${
+                    brand === 'BNW'
+                      ? 'bg-red-50 border-[#ED1727] text-red-900 shadow-2xs'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <img src="/brand/bnw-logo-transparent.png" alt="ब्रेकिंग न्यूज़ वाला" className="h-5 w-auto object-contain" />
+                  <span>ब्रेकिंग न्यूज़ वाला</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBrand('KHABRIDAS');
+                    setTemplateStyle('weekly');
+                    setEditionTitle('खबरीदास साप्ताहिक संस्करण');
+                  }}
+                  className={`flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-extrabold border-2 transition cursor-pointer ${
+                    brand === 'KHABRIDAS'
+                      ? 'bg-amber-50 border-amber-600 text-amber-950 shadow-2xs'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <img src="/brand/khabridas-logo.png" alt="खबरीदास की कलम" className="h-5 w-auto object-contain" />
+                  <span>खबरीदास की कलम</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    संस्करण शीर्षक (हेडर पट्टी):
+                  </label>
+                  <input
+                    type="text"
+                    value={editionTitle}
+                    onChange={(e) => setEditionTitle(e.target.value)}
+                    placeholder="उदा. विशेष रिपोर्ट • एकल खबर"
+                    className="w-full text-xs border border-slate-300 rounded px-3 py-2 text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    कार्ड शैली चुनें:
+                  </label>
+                  <select
+                    value={templateStyle}
+                    onChange={(e) => setTemplateStyle(e.target.value as WhatsAppTemplateStyle)}
+                    className="w-full text-xs border border-slate-300 rounded px-3 py-2 bg-white text-slate-900 font-bold focus:outline-none focus:ring-1 focus:ring-teal-600"
+                  >
+                    <option value="classic">पारंपरिक रिपोर्ट</option>
+                    <option value="breaking">बड़ी खबर अलर्ट</option>
+                    <option value="modern">आधुनिक विश्लेषण</option>
+                    <option value="weekly">खबरीदास साप्ताहिक विशेष</option>
+                    <option value="minimal">स्वच्छ संपादकीय</option>
+                    <option value="photo_story">फोटो स्टोरी (गहरा थीम)</option>
+                  </select>
+                </div>
               </div>
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  पहलू अनुपात (Aspect Ratio):
+                  आकार अनुपात चुनें:
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setCardFormat('4:5')}
-                    className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded text-xs font-semibold border transition ${
+                    className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded text-xs font-semibold border transition cursor-pointer ${
                       cardFormat === '4:5'
                         ? 'bg-teal-50 border-teal-600 text-teal-800 shadow-sm'
                         : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -630,7 +717,7 @@ export const EpaperWhatsAppStudio: React.FC<EpaperWhatsAppStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => setCardFormat('1:1')}
-                    className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded text-xs font-semibold border transition ${
+                    className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded text-xs font-semibold border transition cursor-pointer ${
                       cardFormat === '1:1'
                         ? 'bg-teal-50 border-teal-600 text-teal-800 shadow-sm'
                         : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -638,6 +725,18 @@ export const EpaperWhatsAppStudio: React.FC<EpaperWhatsAppStudioProps> = ({
                   >
                     <Square className="w-3.5 h-3.5" />
                     1:1 वर्गाकार
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCardFormat('9:16')}
+                    className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded text-xs font-semibold border transition cursor-pointer ${
+                      cardFormat === '9:16'
+                        ? 'bg-teal-50 border-teal-600 text-teal-800 shadow-sm'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <RectangleVertical className="w-3.5 h-3.5" />
+                    9:16 स्टोरी
                   </button>
                 </div>
               </div>
@@ -1014,7 +1113,7 @@ export const EpaperWhatsAppStudio: React.FC<EpaperWhatsAppStudioProps> = ({
 
             {/* Live Canvas View */}
             <div className="relative bg-slate-100 rounded-lg overflow-hidden border border-slate-300 flex items-center justify-center p-2 min-h-[360px]">
-              {selectedStories.length === 0 ? (
+              {studioMode === 'stories' && selectedStories.length === 0 ? (
                 <div className="text-center p-6 text-slate-400 space-y-2">
                   <Smartphone className="w-10 h-10 mx-auto opacity-40" />
                   <p className="text-xs font-medium">कोई खबर चयनित नहीं है</p>
@@ -1042,25 +1141,35 @@ export const EpaperWhatsAppStudio: React.FC<EpaperWhatsAppStudioProps> = ({
             )}
 
             {/* User-Controlled Download & Sharing Actions */}
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
-                disabled={selectedStories.length === 0}
-                onClick={handleDownloadActiveCard}
-                className="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 transition disabled:opacity-40"
+                disabled={studioMode === 'stories' && selectedStories.length === 0}
+                onClick={() => handleDownloadActiveCard('image/jpeg')}
+                className="px-2.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded text-xs font-bold flex items-center justify-center gap-1 transition disabled:opacity-40 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                PNG डाउनलोड करें
+                जेपीजी
               </button>
 
               <button
                 type="button"
-                disabled={selectedStories.length === 0}
+                disabled={studioMode === 'stories' && selectedStories.length === 0}
+                onClick={() => handleDownloadActiveCard('image/png')}
+                className="px-2.5 py-2 bg-indigo-700 hover:bg-indigo-800 text-white rounded text-xs font-bold flex items-center justify-center gap-1 transition disabled:opacity-40 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                पीएनजी
+              </button>
+
+              <button
+                type="button"
+                disabled={studioMode === 'stories' && selectedStories.length === 0}
                 onClick={handleShareActiveCard}
-                className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 transition disabled:opacity-40"
+                className="px-2.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold flex items-center justify-center gap-1 transition disabled:opacity-40 cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5" />
-                व्हाट्सएप शेयर करें
+                शेयर
               </button>
             </div>
           </div>

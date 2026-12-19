@@ -58,9 +58,9 @@ const CATEGORY_TABS = [
 
 const STATUS_TABS = [
   { id: 'all', label: 'सभी स्थितियां' },
-  { id: 'ACTIVE', label: 'सक्रिय (Active)' },
-  { id: 'DRAFT', label: 'प्रारूप (Draft)' },
-  { id: 'ARCHIVED', label: 'अभिलेखागार (Archived)' },
+  { id: 'ACTIVE', label: 'सक्रिय' },
+  { id: 'DRAFT', label: 'प्रारूप' },
+  { id: 'ARCHIVED', label: 'अभिलेखागार' },
 ];
 
 export const EpaperTemplateManager: React.FC<EpaperTemplateManagerProps> = ({

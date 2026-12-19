@@ -66,17 +66,18 @@ export class RssManager {
     );
   }
 
-  static async fetchExternalDocument(url, accept = 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, text/html;q=0.8') {
+  static async fetchExternalDocument(url, accept = 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, text/html;q=0.8', timeoutMs = 12000) {
     const ssrf = SsrfValidator.validateUrl(url);
     if (!ssrf.isSafe) {
       throw new Error(`SSRF Blocked: ${ssrf.reason}`);
     }
     const res = await fetch(url, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; BreakingNewsWalaBot/1.0; +https://breakingnewswala.com)',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
         Accept: accept,
+        'Accept-Language': 'hi,en-US;q=0.9,en;q=0.8',
       },
-      signal: AbortSignal.timeout(9000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await res.text();
     return {

@@ -2587,6 +2587,9 @@ export async function handleApiRequest(req, res) {
       templateKind: query.get('templateKind') || query.get('kind') || undefined,
       targetPageRole: query.get('targetPageRole') || query.get('role') || undefined,
       type: query.get('type') || undefined,
+      brand: query.get('brand') || undefined,
+      category: query.get('category') || undefined,
+      isSingleLine: query.get('isSingleLine') === 'true' ? true : undefined,
       activeOnly: query.get('activeOnly') === 'true',
       search: query.get('search') || undefined,
     });
@@ -3192,8 +3195,8 @@ export async function handleApiRequest(req, res) {
     const body = await parseRequestBody(req);
 
     // Validate format strictly '1:1' or '4:5'
-    if (!body.format || !['1:1', '4:5'].includes(body.format)) {
-      return sendError(res, 400, 'ERR_VALIDATION', 'format (1:1 या 4:5) अनिवार्य और मान्य होना चाहिए।');
+    if (!body.format || !['1:1', '4:5', '9:16'].includes(body.format)) {
+      return sendError(res, 400, 'ERR_VALIDATION', 'प्रारूप (1:1, 4:5 या 9:16) अनिवार्य और मान्य होना चाहिए।');
     }
 
     let headline = body.headline;
@@ -3308,8 +3311,8 @@ export async function handleApiRequest(req, res) {
     }
     const body = await parseRequestBody(req);
 
-    if (!body.format || !['1:1', '4:5'].includes(body.format)) {
-      return sendError(res, 400, 'ERR_VALIDATION', 'format (1:1 या 4:5) अनिवार्य और मान्य होना चाहिए।');
+    if (!body.format || !['1:1', '4:5', '9:16'].includes(body.format)) {
+      return sendError(res, 400, 'ERR_VALIDATION', 'प्रारूप (1:1, 4:5 या 9:16) अनिवार्य और मान्य होना चाहिए।');
     }
     if (!body.articleIds || !Array.isArray(body.articleIds) || body.articleIds.length === 0) {
       return sendError(res, 400, 'ERR_VALIDATION', 'एडिशन पैकेज हेतु कम से कम एक समाचार (articleId) चुनना अनिवार्य है।');
@@ -7199,28 +7202,40 @@ export async function handleApiRequest(req, res) {
         const hasMultiHtmlArticles = Array.isArray(htmlMeta.articles) && htmlMeta.articles.length >= 2;
         let parsedFromDiscoveredRss = false;
         if (!hasMultiHtmlArticles) {
-          for (const candidateUrl of [...new Set(rssCandidates)]) {
-            try {
-              if (!SsrfValidator.validateUrl(candidateUrl).isSafe) continue;
-              const subDoc = await RssManager.fetchExternalDocument(candidateUrl);
-              if (subDoc.ok && RssManager.isXmlFeed(subDoc.text)) {
-                const parsedFeed = SafeXmlParser.parseFeed(subDoc.text);
-                if (parsedFeed.items && parsedFeed.items.length > 0) {
-                  discoveredRssUrl = subDoc.finalUrl || candidateUrl;
-                  articles = await mapFeedItemsToArticles(parsedFeed, discoveredRssUrl);
-                  parsedFromDiscoveredRss = true;
-                  break;
-                }
+          // Probe RSS candidates in parallel with short 4.5s timeout so slow sites never hang
+          const uniqueCandidates = [...new Set(rssCandidates)]
+            .slice(0, 4)
+            .filter((c) => {
+              try {
+                return SsrfValidator.validateUrl(c).isSafe;
+              } catch {
+                return false;
               }
-            } catch {
-              // Try next candidate
+            });
+          const probeResults = await Promise.allSettled(
+            uniqueCandidates.map((candidateUrl) =>
+              RssManager.fetchExternalDocument(candidateUrl, undefined, 4500).then((subDoc) => ({
+                candidateUrl,
+                subDoc,
+              }))
+            )
+          );
+          for (const pr of probeResults) {
+            if (pr.status === 'fulfilled' && pr.value.subDoc.ok && RssManager.isXmlFeed(pr.value.subDoc.text)) {
+              const parsedFeed = SafeXmlParser.parseFeed(pr.value.subDoc.text);
+              if (parsedFeed.items && parsedFeed.items.length > 0) {
+                discoveredRssUrl = pr.value.subDoc.finalUrl || pr.value.candidateUrl;
+                articles = await mapFeedItemsToArticles(parsedFeed, discoveredRssUrl);
+                parsedFromDiscoveredRss = true;
+                break;
+              }
             }
           }
         }
 
         if (!parsedFromDiscoveredRss) {
           discoveredRssUrl = htmlMeta.discoveredRssUrls?.[0] || targetUrl;
-          articles = await RssManager.enrichHtmlArticles(htmlMeta.articles || [], hasMultiHtmlArticles ? 10 : 1, {
+          articles = await RssManager.enrichHtmlArticles(htmlMeta.articles || [], hasMultiHtmlArticles ? 6 : 1, {
             stateName: defaultState,
             districtId: defaultDistrictId,
             districtName: defaultDistrict,

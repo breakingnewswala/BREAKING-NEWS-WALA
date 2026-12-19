@@ -105,8 +105,10 @@ export const EpaperEditionGrid: React.FC<EpaperEditionGridProps> = ({
               </div>
 
               <div className="relative z-10">
-                <span className="text-[10px] text-blue-300 font-bold uppercase tracking-wider block">
-                  {edition.editionType === 'SPECIAL' ? '⭐ विशेष परिशिष्ट' : '📰 दैनिक ब्रॉडशीट (32.9 × 52 सेमी)'}
+                <span className="text-[10px] text-amber-300 font-bold tracking-wide block">
+                  {edition.editionType === 'SPECIAL'
+                    ? 'खबरीदास की कलम • विशेष परिशिष्ट'
+                    : 'खबरीदास की कलम • साप्ताहिक प्रिंट संस्करण (32.9 × 52 सेमी)'}
                 </span>
                 <h4 className="text-sm font-bold text-white line-clamp-1 group-hover:text-blue-200 transition-colors">
                   {edition.title}
@@ -160,7 +162,7 @@ export const EpaperEditionGrid: React.FC<EpaperEditionGridProps> = ({
                   title={edition.status === 'DRAFT' ? 'प्रारूप संपादन जारी रखें' : 'समाचार चयन व पृष्ठ विन्यास देखें'}
                 >
                   <BookOpen className="w-3.5 h-3.5" />
-                  <span>{edition.status === 'DRAFT' ? 'संपादन जारी रखें (Continue Editing)' : 'समाचार चयन डेस्क'}</span>
+                  <span>{edition.status === 'DRAFT' ? 'संपादन जारी रखें' : 'समाचार चयन डेस्क'}</span>
                 </button>
 
                 {onOpenDesigner && (
@@ -177,7 +179,7 @@ export const EpaperEditionGrid: React.FC<EpaperEditionGridProps> = ({
                   <button
                     onClick={() => onOpenQualityChecker(edition)}
                     className="p-2 rounded-xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 transition-colors cursor-pointer"
-                    title="गुणवत्ता परीक्षक एवं प्रकाशन द्वार (Quality Checker & Publish)"
+                    title="गुणवत्ता परीक्षक एवं प्रकाशन द्वार"
                   >
                     <ShieldCheck className="w-4 h-4 text-emerald-600" />
                   </button>

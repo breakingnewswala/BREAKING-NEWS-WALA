@@ -39,6 +39,39 @@ function extractFirstJsonObject(rawText = '') {
   }
 }
 
+export function stripAllUrlsAndDomains(rawText = '') {
+  const inlineTokens = [];
+  const shielded = String(rawText || '').replace(/\[INLINE_IMAGE:[^\]]+\]/g, (match) => {
+    const token = `__BNW_INLINE_IMG_${inlineTokens.length}__`;
+    inlineTokens.push(match);
+    return token;
+  });
+  let cleaned = shielded
+    // Convert markdown links [label](url) -> label (unless label itself is a url)
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/gi, (_m, label) =>
+      /^https?:\/\//i.test(label.trim()) ? ' ' : label
+    )
+    // Remove full http/https/ftp URLs
+    .replace(/\b(?:https?|ftp):\/\/[^\s"'<>)\]]+/gi, ' ')
+    // Remove www. URLs
+    .replace(/\bwww\.[a-z0-9\-]+(?:\.[a-z0-9\-]+)+(?:\/[^\s"'<>)\]]*)?/gi, ' ')
+    // Remove bare known news domains & shortlinks with or without paths
+    .replace(
+      /\b(?:naidunia|dainikbhaskar|bhaskar|patrika|amarujala|jagran|livehindustan|ndtv|news18|aajtak|abplive|indiatvnews|zeenews|bbc|navbharattimes|timesofindia|hindustantimes|indianexpress|bit\.ly|tinyurl\.com|t\.co|goo\.gl|youtu\.be)\.(?:com|in|co\.in|org|net)(?:\/[^\s"'<>)\]]*)?/gi,
+      ' '
+    )
+    // Remove remaining generic bare domain URLs containing a slash path (e.g. site.com/news/abc)
+    .replace(/\b[a-z0-9\-]{2,}\.(?:com|in|co\.in|org|net|info|news|live|tv)\/[^\s"'<>)\]]+/gi, ' ')
+    // Clean dangling empty brackets left after URL removal
+    .replace(/\(\s*\)|\[\s*\]/g, ' ')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+  inlineTokens.forEach((orig, idx) => {
+    cleaned = cleaned.replace(`__BNW_INLINE_IMG_${idx}__`, orig);
+  });
+  return cleaned;
+}
+
 export function stripLeadingNonePrefix(text = '') {
   return String(text || '')
     .replace(/^(?:\s*(?:NONE|none|null|undefined|कोई\s*नहीं)\s*[:\-–—]\s*)+/u, '')
@@ -153,7 +186,10 @@ export function stripCompetitorAndNoise(rawText = '', fallbackPlace = '') {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-  return { text: stripLeadingNonePrefix(text), detectedPlace: sanitizePlaceLabel(detectedPlace) };
+  return {
+    text: stripAllUrlsAndDomains(stripLeadingNonePrefix(text)),
+    detectedPlace: sanitizePlaceLabel(detectedPlace),
+  };
 }
 
 function splitCleanParagraphs(bodyText = '') {
@@ -185,11 +221,11 @@ function splitCleanParagraphs(bodyText = '') {
 }
 
 function paraphraseSentenceTone(sentence = '') {
-  let s = String(sentence || '').trim();
+  let s = stripAllUrlsAndDomains(String(sentence || '').trim());
   if (!s) return '';
   const swaps = [
     [/मामले के तूल पकड़ने के बाद/g, 'प्रकरण सुर्खियों में आने के बाद'],
-    [/मामले में अब शोर मचने के बाद सामने आया है कि/g, 'इस घटनाक्रम के तूल पकड़ने पर यह तथ्य भी उजागर हुआ है कि'],
+    [/मामले में अब शोर मचने के बाद सामने आया है कि/g, 'इस घटनाक्रम के तूल पकड़ने पर यह तथ्य उजागर हुआ है कि'],
     [/फर्जीवाड़ा कर रहा है/g, 'फर्जीवाड़े के गंभीर आरोपों से घिर गया है'],
     [/बाहर कर दिया गया है/g, 'प्रतियोगिता से निष्कासित कर दिया गया है'],
     [/बाहर कर दिया गया/g, 'स्पर्धा से बाहर कर दिया गया'],
@@ -202,49 +238,103 @@ function paraphraseSentenceTone(sentence = '') {
     [/बताया जा रहा है कि/g, 'प्राथमिक जानकारी में सामने आया है कि'],
     [/अधिकारियों ने कहा कि/g, 'संबंधित अधिकारियों के अनुसार'],
     [/सूत्रों के अनुसार/g, 'विश्वस्त सूत्रों से मिली जानकारी के मुताबिक'],
+    [/मिली जानकारी के अनुसार/g, 'प्राप्त विवरण के मुताबिक'],
+    [/जानकारी के अनुसार/g, 'प्रारंभिक रिपोर्ट के मुताबिक'],
+    [/पता चला है कि/g, 'यह बात सामने आई है कि'],
+    [/शुरू हो गया है/g, 'प्रारंभ हो चुका है'],
+    [/शुरू हो गई है/g, 'आरंभ हो चुकी है'],
+    [/शुरू किया गया है/g, 'प्रारंभ किया गया है'],
+    [/किया गया है/g, 'संपन्न किया गया है'],
+    [/कहा है कि/g, 'स्पष्ट किया है कि'],
+    [/बताया है कि/g, 'जानकारी दी है कि'],
+    [/दिया है कि/g, 'जारी किया है कि'],
+    [/लगातार हो रही/g, 'निरंतर जारी'],
+    [/बड़ी संख्या में/g, 'व्यापक तादाद में'],
+    [/जल्द ही/g, 'शीघ्र ही'],
+    [/अब तक/g, 'फिलहाल'],
+    [/के लिए/g, 'हेतु'],
+    [/की वजह से/g, 'के कारण'],
+    [/की ओर से/g, 'द्वारा'],
+    [/मौके पर पहुंची/g, 'घटनास्थल पर पहुंची'],
+    [/मौके पर/g, 'घटनास्थल पर'],
+    [/तैयार किया जा रहा है/g, 'निर्माणाधीन है'],
+    [/बनकर तैयार/g, 'निर्माण पूर्ण'],
+    [/आम लोगों को/g, 'स्थानीय नागरिकों को'],
+    [/राहत मिलेगी/g, 'बड़ी सुविधा प्राप्त होगी'],
+    [/परेशानी हो रही थी/g, 'असुविधा का सामना करना पड़ रहा था'],
+    [/गंभीर रूप से घायल/g, 'गंभीर अवस्था में ज़ख्मी'],
+    [/जांच की जा रही है/g, 'मामले की विस्तृत पड़ताल जारी है'],
+    [/आदेश जारी किए/g, 'आधिकारिक निर्देश दिए'],
+    [/मांग की है/g, 'प्रमुख मांग उठाई है'],
+    [/विरोध प्रदर्शन/g, 'जमकर विरोध'],
+    [/सफलता मिली/g, 'अहम कामयाबी हासिल हुई'],
+    [/फैसला लिया गया/g, 'महत्वपूर्ण निर्णय लिया गया'],
+    [/लगभग/g, 'तकरीबन'],
+    [/सिर्फ/g, 'केवल'],
+    [/ज्यादा/g, 'अधिक'],
   ];
   for (const [pattern, replacement] of swaps) {
     s = s.replace(pattern, replacement);
   }
-  return s.replace(/\s+/g, ' ').trim();
+  return stripAllUrlsAndDomains(s.replace(/\s+/g, ' ').trim());
 }
 
 export function paraphraseHeadline(rawTitle = '', placeLabel = '') {
   const safePlace = sanitizePlaceLabel(placeLabel);
   let { text } = stripCompetitorAndNoise(rawTitle, safePlace);
-  text = stripLeadingNonePrefix(text)
+  text = stripAllUrlsAndDomains(stripLeadingNonePrefix(text))
     .replace(/[।.\s!?,;:\-]+$/u, '')
     .replace(/\s*[-–—|]\s*[^-–—|]{2,35}$/, (suffix) =>
-      /news|hindi|samachar|mp|india/i.test(suffix) ? '' : suffix
+      /news|hindi|samachar|mp|india|live|latest|update/i.test(suffix) ? '' : suffix
     )
     .trim();
 
   if (!text || text.length < 8) {
-    return `${safePlace || 'मध्य प्रदेश'}: प्रमुख घटनाक्रम व प्रशासनिक हलचल पर ताज़ा रिपोर्ट`;
+    return `${safePlace || 'मध्य प्रदेश'}: प्रमुख घटनाक्रम व प्रशासनिक हलचल पर विशेष रिपोर्ट`;
   }
 
+  // Genuine headline rewriting & restructuring (avoid verbatim copy-paste)
   text = paraphraseSentenceTone(text)
     .replace(/\bकी टीम\b/g, 'दल')
     .replace(/\bबनाने का आरोप\b/g, 'तैयार करने के गंभीर आरोप')
     .replace(/\bसे बाहर,/g, 'से निष्कासित;')
+    .replace(/\s+:\s+/g, ' — ')
+    .replace(/\bबड़ी खबर\b/g, 'अहम अपडेट')
+    .replace(/\bहुआ बड़ा हादसा\b/g, 'भीषण दुर्घटना से हड़कंप')
+    .replace(/\bलगेगी\b/g, 'की स्थापना होगी')
+    .replace(/\bडाला जाएगा\b/g, 'का कार्य प्रारंभ')
     .trim();
 
   const effectivePlace = sanitizePlaceLabel(detectLocationFromText(text, safePlace));
   if (effectivePlace && !text.startsWith(effectivePlace) && !text.includes(`${effectivePlace}:`)) {
     text = `${effectivePlace}: ${text}`;
+  } else if (text.split(',').length === 2 && text.length > 40) {
+    // Flip subtle lead clause if it's a long comma-separated headline
+    const [p1, p2] = text.split(',').map((s) => s.trim());
+    if (p1.length >= 12 && p2.length >= 16 && !p1.includes(':')) {
+      text = `${p1} — ${p2}`;
+    }
   }
-  return stripLeadingNonePrefix(text).replace(/[।.\s!?,;:\-]+$/u, '').slice(0, 175).trim();
+  return stripAllUrlsAndDomains(stripLeadingNonePrefix(text))
+    .replace(/[।.\s!?,;:\-]+$/u, '')
+    .slice(0, 175)
+    .trim();
 }
 
 export function paraphraseSubheadline(rawSub = '', leadPara = '', placeLabel = '') {
   const safePlace = sanitizePlaceLabel(placeLabel);
   const { text: cleanSub } = stripCompetitorAndNoise(rawSub || leadPara, safePlace);
-  const firstSentence = stripLeadingNonePrefix(cleanSub).split(/[।?!]\s+/)[0]?.trim() || '';
-  if (firstSentence.length >= 24) {
-    const rewritten = paraphraseSentenceTone(firstSentence);
-    return rewritten.slice(0, 170);
+  const sentences = stripAllUrlsAndDomains(stripLeadingNonePrefix(cleanSub))
+    .split(/[।?!]\s+/)
+    .map((x) => x.trim())
+    .filter((x) => x.length >= 18);
+  const chosen = sentences[0] || '';
+  if (chosen.length >= 20) {
+    const rewritten = paraphraseSentenceTone(chosen);
+    const prefix = safePlace && !rewritten.includes(safePlace) ? `${safePlace} — ` : '';
+    return stripAllUrlsAndDomains(`${prefix}${rewritten}`).slice(0, 175);
   }
-  return `${safePlace || 'मध्य प्रदेश'} से ताज़ा घटनाक्रम का संपादकीय सारांश व आधिकारिक अपडेट`;
+  return `${safePlace || 'मध्य प्रदेश'} से प्रमुख घटनाक्रम का संक्षिप्त संपादकीय सार एवं ताज़ा विवरण।`;
 }
 
 export function evaluateEditorialSignals({ headline = '', content = '', sourceText = '' }) {
@@ -352,15 +442,15 @@ export async function rewriteExtractedNewsItem(item = {}, options = {}) {
 
   if (hasRealAi && (cleanRawTitle.length >= 6 || sourceBodyForPrompt.length >= 18)) {
     try {
-      const systemPrompt = `आप "ब्रेकिंग न्यूज़ वाला (Breaking News Wala)" के वरिष्ठ मुख्य समाचार संपादक (Senior News Editor) हैं।
-आपका कार्य किसी बाहरी वेब लिंक या RSS फ़ीड से प्राप्त कच्ची सामग्री में से केवल असली, सत्यापित समाचार और उपयोगी तथ्य चुनना तथा अनावश्यक विज्ञापन, "यह भी पढ़ें", वीडियो पॉपअप, मंडी/राशिफल विजेट और बाहरी अखबार/चैनल के नाम (जैसे नईदुनिया, दैनिक भास्कर, जागरण, पत्रिका, अमर उजाला, प्रतिनिधि आदि) पूरी तरह हटाना है।
-कड़े संपादकीय नियम:
-1. मुख्य शीर्षक (headline) को अपने मौलिक, प्रभावशाली व सटीक पत्रकारिता शब्दों में पूरी तरह रीराइट करें (अंत में पूर्ण विराम न लगाएं, कभी भी "NONE:" न लिखें)।
-2. उप-शीर्षक (subheadline) 1-2 पंक्तियों में खबर का स्पष्ट संपादकीय सार दे।
-3. लीड पैराग्राफ (5W1H: क्या, कब, कहाँ, कौन, क्यों, कैसे) और पूरे लेख (bodyParagraphs) को नए, प्रवाहपूर्ण, तटस्थ व विश्वसनीय देवनागरी समाचार लेखन में रीराइट करें।
-4. मूल घटना के सभी तथ्य — स्थान, थाना, उम्र, नाम, धाराएं/अधिनियम, तारीख, समय, संख्याएं — 100% सटीक रखें। कोई भी मनगढ़ंत बात या काल्पनिक प्रशासनिक बयान न जोड़ें।
-5. यदि खबर में कई स्पष्ट हिस्से हैं तभी बीच में छोटे स्वाभाविक उप-शीर्षक ("## उप-शीर्षक") जोड़ें; किसी वाक्य को बीच से न तोड़ें।
-6. उपयुक्त हिंदी Tags, #Hashtags, SEO Title (अधिकतम 65 अक्षर) और Meta Description (अधिकतम 155 अक्षर) भी तैयार करें।
+      const systemPrompt = `आप "ब्रेकिंग न्यूज़ वाला (Breaking News Wala)" के मास्टर न्यूज़ एडिटर, अनुभवी कंटेंट राइटर और वरिष्ठ संवाददाता हैं।
+आपकी लेखन शैली नवभारत टाइम्स और ब्रेकिंग न्यूज़ वाला के मानक हिंदी समाचार फॉर्मेट जैसी सटीक, पठनीय, तटस्थ, सक्रिय और मौलिक होनी चाहिए।
+कड़े एवं अनिवार्य संपादकीय नियम:
+1. बिल्कुल भी कॉपी-पेस्ट न करें! मुख्य शीर्षक (headline), उप-शीर्षक (subheadline), लीड पैराग्राफ और संपूर्ण समाचार बॉडी को पूरी तरह नए शब्दों व वाक्य संरचना में पैराफ्रेज़/रीराइट करें।
+2. खबर के शीर्षक, उप-शीर्षक, सारांश या बॉडी के अंदर **कोई भी वेब लिंक, URL, http/https, www., डोमेन नाम (जैसे naidunia.com, bhaskar.com) या किसी बाहरी अखबार/चैनल का नाम कभी न डालें**।
+3. अनावश्यक विज्ञापन, "यह भी पढ़ें", वीडियो पॉपअप, मंडी/राशिफल विजेट और बाहरी रिपोर्टर बायलाइन पूरी तरह हटा दें।
+4. मूल घटना के तथ्य — स्थान, थाना, उम्र, नाम, धाराएं/अधिनियम, तारीख, समय, संख्याएं — 100% सटीक रखें। कोई मनगढ़ंत तथ्य न जोड़ें।
+5. 5W1H (क्या, कब, कहाँ, कौन, क्यों, कैसे) के साथ प्रभावी लीड पैराग्राफ लिखें और मुख्य बिंदुओं के लिए स्वाभाविक हिंदी उप-शीर्षक ("## उप-शीर्षक") जोड़ें।
+6. अंत में हिंदी Tags, #Hashtags, SEO Title (अधिकतम 65 अक्षर) और Meta Description (अधिकतम 155 अक्षर) भी तैयार करें।
 7. केवल मान्य JSON लौटायें।`;
 
       const rawMediaCandidates = (Array.isArray(item.mediaUrls) ? item.mediaUrls : item.imageUrl ? [item.imageUrl] : []).slice(0, 5);
@@ -591,15 +681,15 @@ ${sourceBodyForPrompt}
 
   return {
     ...item,
-    title: rewrittenTitle,
-    subheadline: rewrittenSubheadline,
-    summary: summary.slice(0, 220),
-    content: rewrittenBody,
-    officialStatement: aiOfficialStatement || item.officialStatement || '',
+    title: stripAllUrlsAndDomains(rewrittenTitle),
+    subheadline: stripAllUrlsAndDomains(rewrittenSubheadline),
+    summary: stripAllUrlsAndDomains(summary.slice(0, 220)),
+    content: stripAllUrlsAndDomains(rewrittenBody),
+    officialStatement: stripAllUrlsAndDomains(aiOfficialStatement || item.officialStatement || ''),
     tags: resolvedTags,
     hashtags: aiHashtags || item.hashtags || fallbackSeo.hashtags,
-    seoTitle: aiSeoTitle || item.seoTitle || fallbackSeo.seoTitle,
-    seoDescription: aiSeoDescription || item.seoDescription || fallbackSeo.seoDescription,
+    seoTitle: stripAllUrlsAndDomains(aiSeoTitle || item.seoTitle || fallbackSeo.seoTitle),
+    seoDescription: stripAllUrlsAndDomains(aiSeoDescription || item.seoDescription || fallbackSeo.seoDescription),
     stateName: safeStateName,
     districtId: normalizedDistrictId,
     districtName: resolvedDistrictName,

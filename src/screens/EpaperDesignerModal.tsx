@@ -16,6 +16,7 @@ import {
   GridColumnCount,
 } from '../utils/epaperLayout';
 import { apiClient } from '../services/apiClient';
+import { GraphicRenderer } from '../services/graphicRenderer';
 import { EpaperDesignerHeader } from '../components/epaper/designer/EpaperDesignerHeader';
 import { EpaperToolboxPanel } from '../components/epaper/designer/EpaperToolboxPanel';
 import { EpaperCanvasPanel } from '../components/epaper/designer/EpaperCanvasPanel';
@@ -58,6 +59,7 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [isExportingPrint, setIsExportingPrint] = useState<boolean>(false);
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [hasCollision, setHasCollision] = useState<boolean>(false);
 
@@ -726,8 +728,9 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
       if (!matchesScope(p)) return p;
       touchedIds.add(p.id);
       if (isFooter) {
-        const footerH = Math.min(72, Math.max(44, template.heightPt || 52));
-        const footerY = BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT - footerH - 16;
+        const isSingle = Boolean(template.isSingleLine);
+        const footerH = Math.min(72, Math.max(isSingle ? 24 : 30, template.heightPt || (isSingle ? 28 : 48)));
+        const footerY = BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT - footerH - 12;
         const nextElements = (p.elements || []).map((el) =>
           el.elementType === 'FOOTER'
             ? {
@@ -750,7 +753,7 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
           customFooterConfig: template,
         };
       } else {
-        const hdrH = Math.min(94, Math.max(44, template.heightPt || template.config?.heightPt || 88));
+        const hdrH = Math.min(126, Math.max(44, template.heightPt || template.config?.heightPt || 88));
         const existingIdx = (p.elements || []).findIndex(
           (el) => el.elementType === 'MASTHEAD' || el.elementType === 'HEADER'
         );
@@ -807,12 +810,59 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
         : `पृष्ठ ${activePage.pageNumber} पर`;
 
     showToast(
-      `${isFooter ? 'फुटर' : 'हेडर'} "${template.nameHi || template.name}" ${scopeLabel} लागू हुआ! (सहेजने हेतु Save दबाएं)`,
+      `${isFooter ? 'फुटर' : 'हेडर'} "${template.nameHi || template.name}" ${scopeLabel} लागू हुआ! (सहेजने हेतु पृष्ठ सहेजें दबाएं)`,
       'success'
     );
     setIsDirty(true);
     pushHistory();
     setShowHeaderTemplateModal(false);
+  };
+
+  // Print-Quality JPG Export for Active Page (खबरीदास की कलम)
+  const handleExportActivePageJpg = async () => {
+    if (!activePage || isExportingPrint) return;
+    setIsExportingPrint(true);
+    showToast(`पृष्ठ ${activePage.pageNumber} उच्च गुणवत्ता प्रिंट जेपीजी में तैयार हो रहा है...`, 'info');
+    try {
+      const code = edition?.editionCode || 'khabridas-epaper';
+      await GraphicRenderer.exportBroadsheetPageAsJpg(activePage, {
+        scale: 3.0,
+        quality: 0.95,
+        totalPages: edition?.totalPages || pages.length || 12,
+        showTrimAndBleedMarks: true,
+        filename: `${code}-page-${activePage.pageNumber}-print.jpg`,
+      });
+      showToast(`पृष्ठ ${activePage.pageNumber} की प्रिंट-रेडी जेपीजी डाउनलोड हो गई!`, 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'जेपीजी निर्यात विफल रहा।', 'error');
+    } finally {
+      setIsExportingPrint(false);
+    }
+  };
+
+  // High-Quality Print PDF Export for Entire Edition (खबरीदास की कलम)
+  const handleExportEditionPrintPdf = async () => {
+    if (!pages.length || isExportingPrint) return;
+    setIsExportingPrint(true);
+    showToast(`संपूर्ण संस्करण (${pages.length} पृष्ठ) प्रिंट-रेडी पीडीएफ में तैयार हो रहा है...`, 'info');
+    try {
+      const code = edition?.editionCode || 'khabridas-epaper';
+      await GraphicRenderer.exportEditionAsPrintPdf(pages, {
+        editionTitle: edition?.title || 'खबरीदास की कलम साप्ताहिक समाचार पत्र',
+        scale: 2.5,
+        quality: 0.92,
+        showTrimAndBleedMarks: true,
+        filename: `${code}-print-ready.pdf`,
+        onProgress: (curr, total) => {
+          showToast(`पीडीएफ निर्माण प्रगति: पृष्ठ ${curr} / ${total}...`, 'info');
+        },
+      });
+      showToast('खबरीदास की कलम की प्रिंट-रेडी पीडीएफ सफलतापूर्वक डाउनलोड हो गई!', 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'पीडीएफ निर्यात विफल रहा।', 'error');
+    } finally {
+      setIsExportingPrint(false);
+    }
   };
 
   // Insert Cover URL Story onto canvas
@@ -1433,6 +1483,9 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
             onSave={handleSavePage}
             onSaveDraft={handleSaveDraft}
             onSaveEntireEdition={handleSaveEntireEdition}
+            onExportPageJpg={handleExportActivePageJpg}
+            onExportEditionPdf={handleExportEditionPrintPdf}
+            isExportingPrint={isExportingPrint}
             onSaveAsTemplate={() => setShowSaveTplModal(true)}
             onAutoArrange={handleAutoArrange}
             onPreviewEdition={() => setViewportState((prev) => ({ ...prev, previewMode: !prev.previewMode }))}
@@ -1560,7 +1613,7 @@ export const EpaperDesignerModal: React.FC<EpaperDesignerModalProps> = ({
             <div className="p-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between text-white shrink-0">
               <div className="flex items-center gap-2">
                 <Layout className="w-4 h-4 text-purple-400" />
-                <span className="text-xs font-bold text-white">हेडर एवं फुटर डिज़ाइन स्टूडियो (Header & Footer Studio)</span>
+                <span className="text-xs font-bold text-white">ई-पेपर हेडर एवं फुटर डिज़ाइन स्टूडियो</span>
               </div>
               <button
                 onClick={() => setShowHeaderTemplateModal(false)}

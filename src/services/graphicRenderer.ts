@@ -33,6 +33,12 @@ import type {
   CollisionReport,
   ResizeHandleType,
 } from '../utils/epaperLayout.ts';
+import {
+  buildPrintPdfBlobFromJpegs,
+  dataUrlToUint8Array,
+  triggerBlobDownload,
+} from '../utils/pdfExport.ts';
+import type { PdfJpegPage } from '../utils/pdfExport.ts';
 
 export {
   BroadsheetGridEngine,
@@ -51,6 +57,7 @@ export interface RenderOptions {
 
 export interface ArticleClippingRenderOptions {
   headline: string;
+  subheadline?: string;
   body: string;
   reporterName: string;
   reporterBadge?: string;
@@ -59,8 +66,20 @@ export interface ArticleClippingRenderOptions {
   date?: string;
   district?: string;
   editionTitle?: string;
-  format?: '1:1' | '4:5';
+  format?: '1:1' | '4:5' | '9:16';
   category?: string;
+  brand?: 'BNW' | 'KHABRIDAS';
+  templateStyle?: 'classic' | 'breaking' | 'modern' | 'weekly' | 'minimal' | 'photo_story';
+  headerBgColor?: string;
+  headerTextColor?: string;
+  footerBgColor?: string;
+  footerTextColor?: string;
+  accentColor?: string;
+  tagline?: string;
+  website?: string;
+  logoUrl?: string;
+  showReporterPersonalCard?: boolean;
+  attributionLabel?: string;
 }
 
 export const ASPECT_RATIO_DIMENSIONS: Record<
@@ -891,7 +910,7 @@ export class GraphicRenderer {
     // 3a. Top Header Band (when no explicit MASTHEAD/HEADER element is placed)
     if (!hasExplicitHeaderEl) {
       if (page.customHeaderConfig && Array.isArray(page.customHeaderConfig.elements) && page.customHeaderConfig.elements.length > 0) {
-        const hdrHeight = Math.min(92, Math.max(44, Number(page.customHeaderConfig.heightPt) || (isFirstPage ? 88 : 56)));
+        const hdrHeight = Math.min(126, Math.max(44, Number(page.customHeaderConfig.heightPt) || (isFirstPage ? 96 : 62)));
         this.renderTemplateBand(
           ctx,
           page.customHeaderConfig,
@@ -902,7 +921,8 @@ export class GraphicRenderer {
             height: hdrHeight,
           },
           page,
-          totalPages
+          totalPages,
+          options.onImageLoaded
         );
       } else if (isLastPage) {
         // Distinct Last Page Closing Header at the VERY TOP
@@ -982,9 +1002,19 @@ export class GraphicRenderer {
 
     // 3b. Bottom Footer Band (when no explicit FOOTER element is placed)
     if (!hasExplicitFooterEl) {
-      const footerTopY = pageHeight - BROADSHEET_CONSTANTS.MARGIN_BOTTOM_PT + 16;
-      const footerH = Math.min(72, Math.max(44, Number(page.customFooterConfig?.heightPt) || (pageRole === 'LAST_PAGE' ? 60 : pageRole === 'FIRST_PAGE' ? 52 : 46)));
-      if (page.customFooterConfig && Array.isArray(page.customFooterConfig.elements) && page.customFooterConfig.elements.length > 0) {
+      const isSingleLineFtr = Boolean(page.customFooterConfig?.isSingleLine);
+      const hasCustomFooter = Boolean(page.customFooterConfig && Array.isArray(page.customFooterConfig.elements) && page.customFooterConfig.elements.length > 0);
+      const footerH = hasCustomFooter
+        ? Math.min(72, Math.max(isSingleLineFtr ? 24 : 30, Number(page.customFooterConfig?.heightPt) || 46))
+        : pageRole === 'LAST_PAGE'
+        ? 60
+        : pageRole === 'FIRST_PAGE'
+        ? 52
+        : 46;
+      const footerTopY = hasCustomFooter
+        ? pageHeight - Math.max(16, footerH + 12)
+        : pageHeight - BROADSHEET_CONSTANTS.MARGIN_BOTTOM_PT + 16;
+      if (hasCustomFooter) {
         this.renderTemplateBand(
           ctx,
           page.customFooterConfig,
@@ -995,7 +1025,8 @@ export class GraphicRenderer {
             height: footerH,
           },
           page,
-          totalPages
+          totalPages,
+          options.onImageLoaded
         );
       } else if (isFirstPage) {
         ctx.save();
@@ -1284,16 +1315,30 @@ export class GraphicRenderer {
    * instant, flicker-free canvas rendering.
    */
   public static async preloadPageImages(page: EpaperPageDoc): Promise<void> {
-    if (!page || !Array.isArray(page.elements)) return;
+    if (!page) return;
     const urls: string[] = [];
-    for (const el of page.elements) {
-      if ((el.elementType === 'IMAGE' || el.elementType === 'AD' || el.elementType === 'STORY') && el.imageUrl) {
-        urls.push(el.imageUrl);
+    const collectFromConfig = (cfg: any) => {
+      if (cfg && Array.isArray(cfg.elements)) {
+        for (const item of cfg.elements) {
+          if (item?.logoUrl) urls.push(item.logoUrl);
+        }
+      }
+    };
+    collectFromConfig(page.customHeaderConfig);
+    collectFromConfig(page.customFooterConfig);
+    if (Array.isArray(page.elements)) {
+      for (const el of page.elements) {
+        if ((el.elementType === 'IMAGE' || el.elementType === 'AD' || el.elementType === 'STORY') && el.imageUrl) {
+          urls.push(el.imageUrl);
+        }
+        collectFromConfig(el.headerConfig);
+        collectFromConfig(el.footerConfig);
       }
     }
-    if (urls.length === 0) return;
+    const uniqueUrls = Array.from(new Set(urls.filter(Boolean)));
+    if (uniqueUrls.length === 0) return;
     await Promise.all(
-      urls.map((url) => loadImage(url).catch(() => null))
+      uniqueUrls.map((url) => loadImage(url).catch(() => null))
     );
   }
 
@@ -1399,11 +1444,13 @@ export class GraphicRenderer {
     config: any,
     b: EpaperPageElementBounds,
     page?: EpaperPageDoc,
-    totalPages?: number
+    totalPages?: number,
+    onImageLoaded?: () => void
   ): void {
     const bgColor = config.backgroundColor || '#FFFFFF';
     const textColor = config.color || '#0F172A';
-    const hasTricolor = config.hasTricolorRibbon !== false;
+    const hasTricolor = config.hasTricolorRibbon === true;
+    const isSingleLine = Boolean(config.isSingleLine);
 
     ctx.save();
     ctx.fillStyle = bgColor;
@@ -1432,10 +1479,11 @@ export class GraphicRenderer {
       const scaleY = b.height / templateH;
       const scaleX = b.width / 848;
 
-      for (const item of config.elements) {
+      const sortedItems = [...config.elements].sort((a, z) => (a.zIndex || 1) - (z.zIndex || 1));
+      for (const item of sortedItems) {
         if (item.type === 'DIVIDER') {
           ctx.fillStyle = item.backgroundColor || config.borderColor || '#0F172A';
-          ctx.fillRect(b.x + item.x * scaleX, b.y + item.y * scaleY, item.width * scaleX, Math.max(1, (item.height || 2) * scaleY));
+          ctx.fillRect(b.x + item.x * scaleX, b.y + item.y * scaleY, item.width * scaleX, Math.max(0.8, (item.height || 2) * scaleY));
           continue;
         }
 
@@ -1446,32 +1494,75 @@ export class GraphicRenderer {
         const itemH = item.height * scaleY;
 
         if (item.type === 'LOGO') {
+          if (item.logoUrl) {
+            const cachedLogo = imageElementCache.get(item.logoUrl);
+            if (item.backgroundColor && item.backgroundColor !== 'transparent') {
+              this.roundRect(ctx, itemX, itemY, itemW, itemH, 6);
+              ctx.fillStyle = item.backgroundColor;
+              ctx.fill();
+            }
+            if (cachedLogo && cachedLogo.complete && cachedLogo.naturalWidth > 0) {
+              const aspect = cachedLogo.naturalWidth / cachedLogo.naturalHeight;
+              const boxAspect = itemW / itemH;
+              let drawW = itemW;
+              let drawH = itemH;
+              if (aspect > boxAspect) {
+                drawH = itemW / aspect;
+              } else {
+                drawW = itemH * aspect;
+              }
+              ctx.drawImage(cachedLogo, itemX + (itemW - drawW) / 2, itemY + (itemH - drawH) / 2, drawW, drawH);
+              ctx.restore();
+              continue;
+            } else {
+              triggerImageLoad(item.logoUrl, onImageLoaded);
+            }
+          }
           const lSize = Math.min(itemW, itemH);
           this.roundRect(ctx, itemX, itemY, Math.max(24, itemW), lSize, 6);
-          ctx.fillStyle = item.backgroundColor || '#ED1727';
+          ctx.fillStyle = item.backgroundColor && item.backgroundColor !== 'transparent' ? item.backgroundColor : '#ED1727';
           ctx.fill();
           ctx.fillStyle = item.color || '#FFFFFF';
           const logoFontSize = Math.max(10, Math.round(Math.min(itemH * 0.56, (item.fontSize || 16) * Math.min(scaleX, scaleY))));
           ctx.font = `900 ${logoFontSize}px "Noto Sans Devanagari", sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(replaceVars(item.text || 'ब'), itemX + Math.max(24, itemW) / 2, itemY + lSize / 2);
+          ctx.fillText(replaceVars(item.text || 'ख'), itemX + Math.max(24, itemW) / 2, itemY + lSize / 2);
         } else {
+          // Optional badge/pill background rectangle
+          if (item.backgroundColor && item.backgroundColor !== 'transparent') {
+            this.roundRect(ctx, itemX, itemY, itemW, itemH, 3);
+            ctx.fillStyle = item.backgroundColor;
+            ctx.fill();
+          }
           ctx.fillStyle = item.color || textColor;
-          const fSize = Math.max(8.5, Math.round((item.fontSize || 11) * Math.min(scaleX, scaleY)));
+          const minFont = isSingleLine ? 6.2 : 7.5;
+          let fSize = Math.max(minFont, (item.fontSize || 11) * Math.min(scaleX, scaleY));
           ctx.font = `${item.fontWeight || '700'} ${fSize}px ${item.fontFamily || '"Noto Sans Devanagari", sans-serif'}`;
+          const contentText = replaceVars(item.text || item.label || '');
+          // Shrink single-line imprint text gracefully if wider than available box
+          if (isSingleLine && ctx.measureText && contentText) {
+            let measured = ctx.measureText(contentText).width;
+            while (measured > itemW - 4 && fSize > 5.2) {
+              fSize -= 0.3;
+              ctx.font = `${item.fontWeight || '700'} ${fSize}px ${item.fontFamily || '"Noto Sans Devanagari", sans-serif'}`;
+              measured = ctx.measureText(contentText).width;
+            }
+          }
           ctx.textAlign = (item.textAlign as any) || 'left';
           ctx.textBaseline = 'middle';
-          const drawX = item.textAlign === 'center' ? itemX + itemW / 2 : item.textAlign === 'right' ? itemX + itemW : itemX;
-          ctx.fillText(replaceVars(item.text || item.label || ''), drawX, itemY + itemH / 2);
+          const drawX = item.textAlign === 'center' ? itemX + itemW / 2 : item.textAlign === 'right' ? itemX + itemW - 4 : itemX + 2;
+          ctx.fillText(contentText, drawX, itemY + itemH / 2);
         }
         ctx.restore();
       }
     }
 
-    ctx.strokeStyle = config.borderColor || '#0F172A';
-    ctx.lineWidth = 1.25;
-    ctx.strokeRect(b.x, b.y, b.width, b.height);
+    if (!isSingleLine) {
+      ctx.strokeStyle = config.borderColor || '#0F172A';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(b.x, b.y, b.width, b.height);
+    }
     ctx.restore();
   }
 
@@ -1587,55 +1678,9 @@ export class GraphicRenderer {
       ctx.fillRect(b.x + b.width * 0.66, b.y, b.width * 0.34, 4);
     }
 
-    // If template has specific structured elements, render them proportionally
+    // If template has specific structured elements, delegate to unified renderTemplateBand
     if (el.headerConfig && Array.isArray(el.headerConfig.elements) && el.headerConfig.elements.length > 0) {
-      const templateH = el.headerConfig.heightPt || b.height;
-      const scaleY = b.height / templateH;
-      const scaleX = b.width / 848;
-
-      for (const item of el.headerConfig.elements) {
-        if (item.type === 'DIVIDER') {
-          ctx.fillStyle = item.backgroundColor || '#0F172A';
-          ctx.fillRect(b.x + item.x * scaleX, b.y + item.y * scaleY, item.width * scaleX, Math.max(1, (item.height || 2) * scaleY));
-          continue;
-        }
-
-        ctx.save();
-        const itemX = b.x + item.x * scaleX;
-        const itemY = b.y + item.y * scaleY;
-        const itemW = item.width * scaleX;
-        const itemH = item.height * scaleY;
-
-        if (item.type === 'LOGO') {
-          const lSize = Math.min(itemW, itemH);
-          this.roundRect(ctx, itemX, itemY, lSize, lSize, 6);
-          ctx.fillStyle = item.backgroundColor || '#ED1727';
-          ctx.fill();
-          ctx.fillStyle = item.color || '#FFFFFF';
-          ctx.font = `900 ${Math.round(lSize * 0.6)}px sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(item.text || 'ब', itemX + lSize / 2, itemY + lSize / 2);
-        } else {
-          ctx.fillStyle = item.color || textColor;
-          const fSize = Math.max(9, Math.round((item.fontSize || 12) * Math.min(scaleX, scaleY)));
-          ctx.font = `${item.fontWeight || '700'} ${fSize}px ${item.fontFamily || '"Noto Sans Devanagari", sans-serif'}`;
-          ctx.textAlign = (item.textAlign as any) || 'left';
-          ctx.textBaseline = 'middle';
-
-          const drawX = item.textAlign === 'center' ? itemX + itemW / 2 : item.textAlign === 'right' ? itemX + itemW : itemX;
-          ctx.fillText(item.text || item.label || '', drawX, itemY + itemH / 2);
-        }
-        ctx.restore();
-      }
-
-      // Imprint bottom border
-      ctx.strokeStyle = el.borderColor || '#0F172A';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(b.x, b.y + b.height - 1);
-      ctx.lineTo(b.x + b.width, b.y + b.height - 1);
-      ctx.stroke();
+      this.renderTemplateBand(ctx, { ...el.headerConfig, backgroundColor: el.backgroundColor || el.headerConfig.backgroundColor }, b);
       return;
     }
 
@@ -2257,9 +2302,145 @@ export class GraphicRenderer {
     canvas: HTMLCanvasElement,
     options: ArticleClippingRenderOptions
   ): Promise<void> {
-    const isSquare = options.format === '1:1';
+    const fmt = options.format || '4:5';
+    const isSquare = fmt === '1:1';
+    const isStory = fmt === '9:16';
     const W = 1080;
-    const H = isSquare ? 1080 : 1350;
+    const H = isSquare ? 1080 : isStory ? 1920 : 1350;
+
+    const isKhabridas = options.brand === 'KHABRIDAS';
+    const style = options.templateStyle || (isKhabridas ? 'weekly' : 'classic');
+
+    // Theme palettes per template style
+    const palettes: Record<
+      string,
+      {
+        bg: string;
+        headerBg: string;
+        headerText: string;
+        headerSub: string;
+        accent: string;
+        pillBg: string;
+        pillText: string;
+        bodyText: string;
+        headlineText: string;
+        footerBg: string;
+        footerText: string;
+        ribbonText: string;
+        border: string;
+      }
+    > = {
+      classic: {
+        bg: '#FFFFFF',
+        headerBg: '#0F172A',
+        headerText: '#FFFFFF',
+        headerSub: '#CBD5E1',
+        accent: '#ED1727',
+        pillBg: '#FDE900',
+        pillText: '#0F172A',
+        bodyText: '#1E293B',
+        headlineText: '#0F172A',
+        footerBg: '#0F172A',
+        footerText: '#FDE900',
+        ribbonText: '#DC2626',
+        border: '#E2E8F0',
+      },
+      breaking: {
+        bg: '#0F172A',
+        headerBg: '#B91C1C',
+        headerText: '#FFFFFF',
+        headerSub: '#FEF08A',
+        accent: '#FDE900',
+        pillBg: '#FDE900',
+        pillText: '#0F172A',
+        bodyText: '#E2E8F0',
+        headlineText: '#FFFFFF',
+        footerBg: '#7F1D1D',
+        footerText: '#FDE900',
+        ribbonText: '#FDE900',
+        border: '#DC2626',
+      },
+      modern: {
+        bg: '#F8FAFC',
+        headerBg: '#1E3A8A',
+        headerText: '#FFFFFF',
+        headerSub: '#BFDBFE',
+        accent: '#2563EB',
+        pillBg: '#FFFFFF',
+        pillText: '#1E3A8A',
+        bodyText: '#334155',
+        headlineText: '#0F172A',
+        footerBg: '#0F172A',
+        footerText: '#38BDF8',
+        ribbonText: '#1D4ED8',
+        border: '#CBD5E1',
+      },
+      weekly: {
+        bg: '#FFFDF7',
+        headerBg: '#7F1D1D',
+        headerText: '#FFFFFF',
+        headerSub: '#FEF08A',
+        accent: '#B45309',
+        pillBg: '#FEF08A',
+        pillText: '#7F1D1D',
+        bodyText: '#292524',
+        headlineText: '#1C1917',
+        footerBg: '#7F1D1D',
+        footerText: '#FEF08A',
+        ribbonText: '#991B1B',
+        border: '#D97706',
+      },
+      minimal: {
+        bg: '#FFFFFF',
+        headerBg: '#FFFFFF',
+        headerText: '#0F172A',
+        headerSub: '#64748B',
+        accent: '#0F172A',
+        pillBg: '#ED1727',
+        pillText: '#FFFFFF',
+        bodyText: '#334155',
+        headlineText: '#0F172A',
+        footerBg: '#F1F5F9',
+        footerText: '#0F172A',
+        ribbonText: '#ED1727',
+        border: '#0F172A',
+      },
+      photo_story: {
+        bg: '#09090B',
+        headerBg: '#09090B',
+        headerText: '#FFFFFF',
+        headerSub: '#FDE047',
+        accent: '#ED1727',
+        pillBg: '#ED1727',
+        pillText: '#FFFFFF',
+        bodyText: '#E4E4E7',
+        headlineText: '#FFFFFF',
+        footerBg: '#09090B',
+        footerText: '#FDE047',
+        ribbonText: '#FDE047',
+        border: '#27272A',
+      },
+    };
+
+    const basePalette = palettes[style] || palettes.classic;
+    const theme = {
+      ...basePalette,
+      headerBg: options.headerBgColor || basePalette.headerBg,
+      headerText: options.headerTextColor || basePalette.headerText,
+      footerBg: options.footerBgColor || basePalette.footerBg,
+      footerText: options.footerTextColor || basePalette.footerText,
+      accent: options.accentColor || basePalette.accent,
+    };
+
+    const brandTitle = isKhabridas ? 'खबरीदास की कलम' : 'ब्रेकिंग न्यूज़ वाला';
+    const brandSubtitle =
+      options.tagline ||
+      (isKhabridas
+        ? 'हिन्दी साप्ताहिक समाचार पत्र • खबरों का बेबाक पहरेदार'
+        : 'व्हाट्सएप संस्करण • भारत के जिलों से, आपके दिलों तक');
+    const brandWebsite = options.website || (isKhabridas ? 'www.khabridas.com' : 'www.breakingnewswala.in');
+    const brandLogoUrl =
+      options.logoUrl || (isKhabridas ? '/brand/khabridas-logo.png' : '/brand/bnw-logo-transparent.png');
 
     canvas.width = W;
     canvas.height = H;
@@ -2270,129 +2451,157 @@ export class GraphicRenderer {
     ctx.save();
 
     // 1. Base card background
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = theme.bg;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle paper border
-    ctx.strokeStyle = '#E2E8F0';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, W - 2, H - 2);
+    // Subtle outer border
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
 
-    // 2. Top Tri-Color Stripe (8px)
-    ctx.fillStyle = '#ED1727';
-    ctx.fillRect(0, 0, W * 0.33, 8);
-    ctx.fillStyle = '#FDE900';
-    ctx.fillRect(W * 0.33, 0, W * 0.33, 8);
-    ctx.fillStyle = '#344FD6';
-    ctx.fillRect(W * 0.66, 0, W * 0.34, 8);
-
-    // 3. Elegant Top Masthead Bar
-    const mastheadH = isSquare ? 110 : 120;
-    const mastheadGrad = ctx.createLinearGradient(0, 8, W, 8);
-    mastheadGrad.addColorStop(0, '#0F172A');
-    mastheadGrad.addColorStop(1, '#1E293B');
-    ctx.fillStyle = mastheadGrad;
-    ctx.fillRect(0, 8, W, mastheadH);
-
-    // Logo icon box
-    const logoX = 40;
-    const logoY = isSquare ? 20 : 24;
-    const logoSize = isSquare ? 58 : 64;
-    ctx.fillStyle = '#ED1727';
-    ctx.beginPath();
-    ctx.roundRect(logoX, logoY, logoSize, logoSize, 12);
-    ctx.fill();
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `bold ${isSquare ? 36 : 40}px "Rozha One", "Noto Sans Devanagari", serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('ब', logoX + logoSize / 2, logoY + logoSize / 2 + 2);
-
-    // Masthead brand title
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `bold ${isSquare ? 28 : 32}px "Noto Sans Devanagari", sans-serif`;
-    ctx.fillText('ब्रेकिंग न्यूज़ वाला', logoX + logoSize + 18, isSquare ? 48 : 54);
-
-    ctx.fillStyle = '#94A3B8';
-    ctx.font = '700 11px "Inter", sans-serif';
-    ctx.fillText('BREAKING NEWS WALA • MADHYA PRADESH', logoX + logoSize + 18, isSquare ? 68 : 74);
-
-    // District Tag & Date on Right Side
-    const rightMargin = W - 40;
-    const districtText = options.district || 'मध्य प्रदेश';
-    const dateText = options.date || new Date().toLocaleDateString('hi-IN', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-
-    // District Tag Pill
-    ctx.font = 'bold 15px "Noto Sans Devanagari", sans-serif';
-    const distMetrics = ctx.measureText(districtText);
-    const pillW = distMetrics.width + 24;
-    const pillH = 30;
-    const pillX = rightMargin - pillW;
-    const pillY = isSquare ? 26 : 32;
-
-    ctx.fillStyle = '#FDE900';
-    ctx.beginPath();
-    ctx.roundRect(pillX, pillY, pillW, pillH, 15);
-    ctx.fill();
-
-    ctx.fillStyle = '#0F172A';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(districtText, pillX + pillW / 2, pillY + pillH / 2);
-
-    // Date text below pill
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#94A3B8';
-    ctx.font = '13px "Noto Sans Devanagari", sans-serif';
-    ctx.fillText(dateText, rightMargin, isSquare ? 78 : 86);
-
-    // Masthead bottom tri-color accent line (4px)
-    ctx.fillStyle = '#ED1727';
-    ctx.fillRect(0, 8 + mastheadH - 4, W * 0.33, 4);
-    ctx.fillStyle = '#FDE900';
-    ctx.fillRect(W * 0.33, 8 + mastheadH - 4, W * 0.33, 4);
-    ctx.fillStyle = '#344FD6';
-    ctx.fillRect(W * 0.66, 8 + mastheadH - 4, W * 0.34, 4);
-
-    // 4. Edition Ribbon & Category Tag
-    const contentMarginX = 50;
-    const contentW = W - contentMarginX * 2;
-    let currentY = 8 + mastheadH + (isSquare ? 18 : 24);
-
-    const editionTitle = options.editionTitle || 'अख़बार कतरन • विशेष ग्राउंड रिपोर्ट';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#DC2626';
-    ctx.font = 'bold 14px "Noto Sans Devanagari", sans-serif';
-    
-    let ribbonText = `📰 ${editionTitle}`;
-    if (options.category) {
-      ribbonText = `📰 [${options.category}] • ${editionTitle}`;
+    // 2. Top Brand Accent Stripe (8px)
+    const stripeH = 10;
+    if (isKhabridas) {
+      ctx.fillStyle = '#991B1B';
+      ctx.fillRect(0, 0, W * 0.6, stripeH);
+      ctx.fillStyle = '#D97706';
+      ctx.fillRect(W * 0.6, 0, W * 0.4, stripeH);
+    } else {
+      ctx.fillStyle = '#ED1727';
+      ctx.fillRect(0, 0, W * 0.33, stripeH);
+      ctx.fillStyle = '#FDE900';
+      ctx.fillRect(W * 0.33, 0, W * 0.33, stripeH);
+      ctx.fillStyle = '#344FD6';
+      ctx.fillRect(W * 0.66, 0, W * 0.34, stripeH);
     }
-    ctx.fillText(ribbonText, contentMarginX, currentY);
-    currentY += 12;
 
-    // 5. Headline Rendering (Anti-Clipping line height)
-    ctx.fillStyle = '#0F172A';
-    const headlineFontSize = isSquare ? 30 : 34;
-    const headlineLineHeight = isSquare ? 42 : 48;
-    ctx.font = `bold ${headlineFontSize}px "Noto Sans Devanagari", sans-serif`;
+    // 3. Top Masthead Bar
+    const mastheadH = isSquare ? 114 : isStory ? 148 : 126;
+    ctx.fillStyle = theme.headerBg;
+    ctx.fillRect(0, stripeH, W, mastheadH);
+
+    // Real Brand Logo (with graceful glyph fallback)
+    const logoX = 36;
+    const logoBoxW = isKhabridas ? (isStory ? 124 : 108) : (isStory ? 132 : 114);
+    const logoBoxH = isSquare ? 72 : isStory ? 92 : 80;
+    const logoY = stripeH + Math.round((mastheadH - logoBoxH) / 2);
+
+    let logoDrawn = false;
+    try {
+      const logoImg = await loadImage(brandLogoUrl);
+      if (logoImg && logoImg.naturalWidth > 0) {
+        if (isKhabridas && (style === 'weekly' || style === 'breaking')) {
+          this.roundRect(ctx, logoX - 4, logoY - 4, logoBoxW + 8, logoBoxH + 8, 12);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+        }
+        const imgAspect = logoImg.naturalWidth / logoImg.naturalHeight;
+        const boxAspect = logoBoxW / logoBoxH;
+        let dw = logoBoxW;
+        let dh = logoBoxH;
+        if (imgAspect > boxAspect) dh = logoBoxW / imgAspect;
+        else dw = logoBoxH * imgAspect;
+        ctx.drawImage(logoImg, logoX + (logoBoxW - dw) / 2, logoY + (logoBoxH - dh) / 2, dw, dh);
+        logoDrawn = true;
+      }
+    } catch {
+      logoDrawn = false;
+    }
+
+    if (!logoDrawn) {
+      const glyphSize = Math.min(logoBoxW, logoBoxH);
+      ctx.fillStyle = isKhabridas ? '#991B1B' : '#ED1727';
+      this.roundRect(ctx, logoX, logoY + (logoBoxH - glyphSize) / 2, glyphSize, glyphSize, 12);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 ${Math.round(glyphSize * 0.56)}px "Rozha One", "Noto Sans Devanagari", serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(isKhabridas ? 'ख' : 'ब', logoX + glyphSize / 2, logoY + logoBoxH / 2 + 2);
+    }
+
+    // Masthead Brand Title & Subtitle
+    const brandTextX = logoX + logoBoxW + 18;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `900 ${isStory ? 42 : isSquare ? 34 : 38}px "Rozha One", "Noto Sans Devanagari", serif`;
+    ctx.fillText(brandTitle, brandTextX, stripeH + (isStory ? 66 : isSquare ? 52 : 56));
+
+    ctx.fillStyle = theme.headerSub;
+    ctx.font = `700 ${isStory ? 16 : 13.5}px "Noto Sans Devanagari", sans-serif`;
+    ctx.fillText(brandSubtitle, brandTextX, stripeH + (isStory ? 98 : isSquare ? 78 : 84));
+
+    // District Pill & Date on Right Side
+    const rightMargin = W - 36;
+    const districtText = options.district || 'मध्य प्रदेश';
+    const dateText =
+      options.date ||
+      new Date().toLocaleDateString('hi-IN', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      });
+
+    ctx.font = `800 ${isStory ? 20 : 16}px "Noto Sans Devanagari", sans-serif`;
+    const distMetrics = ctx.measureText(districtText);
+    const pillW = Math.min(280, distMetrics.width + 32);
+    const pillH = isStory ? 38 : 32;
+    const pillX = rightMargin - pillW;
+    const pillY = stripeH + (isStory ? 36 : 24);
+
+    ctx.fillStyle = theme.pillBg;
+    this.roundRect(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+    ctx.fill();
+
+    ctx.fillStyle = theme.pillText;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(districtText, pillX + pillW / 2, pillY + pillH / 2 + 1);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = theme.headerSub;
+    ctx.font = `600 ${isStory ? 16 : 13.5}px "Noto Sans Devanagari", sans-serif`;
+    ctx.fillText(dateText, rightMargin, stripeH + (isStory ? 102 : isSquare ? 82 : 86));
+
+    // Bottom accent divider under masthead
+    ctx.fillStyle = theme.accent;
+    ctx.fillRect(0, stripeH + mastheadH - 4, W, 4);
+
+    // 4. Edition Ribbon & Category Badge
+    const contentMarginX = 48;
+    const contentW = W - contentMarginX * 2;
+    let currentY = stripeH + mastheadH + (isStory ? 44 : isSquare ? 28 : 34);
+
+    const editionTitle = options.editionTitle || (isKhabridas ? 'साप्ताहिक विशेष खबर' : 'व्हाट्सएप एकल खबर');
+    const ribbonText = options.category ? `${options.category}  •  ${editionTitle}` : editionTitle;
+
+    ctx.save();
+    ctx.font = `800 ${isStory ? 20 : 16}px "Noto Sans Devanagari", sans-serif`;
+    const ribW = Math.min(contentW, ctx.measureText(ribbonText).width + 34);
+    const ribH = isStory ? 40 : 32;
+    ctx.fillStyle = style === 'breaking' || style === 'photo_story' ? theme.accent : style === 'weekly' ? '#FEF3C7' : '#FEE2E2';
+    this.roundRect(ctx, contentMarginX, currentY - ribH + 10, ribW, ribH, 6);
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = style === 'breaking' || style === 'photo_story' ? '#0F172A' : theme.ribbonText;
+    ctx.fillText(ribbonText, contentMarginX + 16, currentY - ribH / 2 + 10);
+    ctx.restore();
+    currentY += isStory ? 34 : 24;
+
+    // 5. Headline Rendering (Anti-Clipping Devanagari line height)
+    ctx.fillStyle = theme.headlineText;
+    const headlineFontSize = isStory ? 54 : isSquare ? 36 : 42;
+    const headlineLineHeight = isStory ? 72 : isSquare ? 48 : 56;
+    ctx.font = `900 ${headlineFontSize}px "Rozha One", "Noto Sans Devanagari", serif`;
 
     const headlineWords = (options.headline || '').split(/\s+/).filter(Boolean);
     let headLine = '';
     const headlineLines: string[] = [];
-
     for (const word of headlineWords) {
       const testLine = headLine ? `${headLine} ${word}` : word;
-      const testW = ctx.measureText(testLine).width;
-      if (testW > contentW && headLine) {
+      if (ctx.measureText(testLine).width > contentW && headLine) {
         headlineLines.push(headLine);
         headLine = word;
       } else {
@@ -2402,50 +2611,66 @@ export class GraphicRenderer {
     if (headLine) headlineLines.push(headLine);
 
     currentY += headlineFontSize;
-    const maxHeadlineLines = isSquare ? 2 : 3;
+    const maxHeadlineLines = isStory ? 4 : isSquare ? 3 : 3;
     for (let i = 0; i < Math.min(headlineLines.length, maxHeadlineLines); i++) {
       ctx.fillText(headlineLines[i], contentMarginX, currentY);
       currentY += headlineLineHeight;
     }
-    currentY += 8;
 
-    // 6. Optional Featured Photo with Aspect Crop or Graceful Missing-Image Divider
+    // Optional Subheadline
+    if (options.subheadline && options.subheadline.trim()) {
+      ctx.fillStyle = theme.accent;
+      ctx.font = `700 ${isStory ? 26 : 20}px "Noto Sans Devanagari", sans-serif`;
+      const subLines = this.wrapTextToLines(ctx, options.subheadline.trim(), contentW);
+      for (const sLine of subLines.slice(0, 2)) {
+        ctx.fillText(sLine, contentMarginX, currentY);
+        currentY += isStory ? 36 : 28;
+      }
+      currentY += 10;
+    } else {
+      currentY += 10;
+    }
+
+    // 6. Featured Photo or Editorial Divider
+    const attributionCardH = isSquare ? 122 : isStory ? 168 : 138;
+    const attributionCardY = H - attributionCardH;
+
     let photoDrawn = false;
     if (options.photoUrl) {
       try {
         const photo = await loadImage(options.photoUrl);
-        if (photo && photo.width > 0) {
-          const photoH = isSquare ? 260 : 340;
+        if (photo && photo.naturalWidth > 0) {
+          const photoH = isStory ? 620 : isSquare ? 280 : 380;
+          const maxPhotoH = Math.max(180, attributionCardY - currentY - 190);
+          const finalPhotoH = Math.min(photoH, maxPhotoH);
           const photoY = currentY;
 
           ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(contentMarginX, photoY, contentW, photoH, 12);
+          this.roundRect(ctx, contentMarginX, photoY, contentW, finalPhotoH, 16);
           ctx.clip();
 
-          const photoAspect = photo.width / photo.height;
-          const targetAspect = contentW / photoH;
-          let sx = 0, sy = 0, sw = photo.width, sh = photo.height;
-
+          const photoAspect = photo.naturalWidth / photo.naturalHeight;
+          const targetAspect = contentW / finalPhotoH;
+          let sx = 0;
+          let sy = 0;
+          let sw = photo.naturalWidth;
+          let sh = photo.naturalHeight;
           if (photoAspect > targetAspect) {
-            sw = photo.height * targetAspect;
-            sx = (photo.width - sw) / 2;
+            sw = photo.naturalHeight * targetAspect;
+            sx = (photo.naturalWidth - sw) / 2;
           } else {
-            sh = photo.width / targetAspect;
-            sy = (photo.height - sh) / 2;
+            sh = photo.naturalWidth / targetAspect;
+            sy = (photo.naturalHeight - sh) / 2;
           }
-
-          ctx.drawImage(photo, sx, sy, sw, sh, contentMarginX, photoY, contentW, photoH);
+          ctx.drawImage(photo, sx, sy, sw, sh, contentMarginX, photoY, contentW, finalPhotoH);
           ctx.restore();
 
-          // Border around photo
-          ctx.strokeStyle = '#CBD5E1';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.roundRect(contentMarginX, photoY, contentW, photoH, 12);
+          ctx.strokeStyle = theme.accent;
+          ctx.lineWidth = 2;
+          this.roundRect(ctx, contentMarginX, photoY, contentW, finalPhotoH, 16);
           ctx.stroke();
 
-          currentY += photoH + (isSquare ? 14 : 20);
+          currentY += finalPhotoH + (isStory ? 32 : 20);
           photoDrawn = true;
         }
       } catch (err) {
@@ -2454,30 +2679,28 @@ export class GraphicRenderer {
     }
 
     if (!photoDrawn) {
-      // Missing photo graceful fallback (editorial divider, never fabricated image)
       ctx.save();
-      ctx.strokeStyle = '#E2E8F0';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = theme.border;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(contentMarginX, currentY);
       ctx.lineTo(contentMarginX + contentW, currentY);
       ctx.stroke();
-
-      // Red accent in center
-      ctx.fillStyle = '#ED1727';
-      ctx.fillRect(contentMarginX + (contentW - 80) / 2, currentY - 1, 80, 3);
+      ctx.fillStyle = theme.accent;
+      ctx.fillRect(contentMarginX + (contentW - 110) / 2, currentY - 2, 110, 4);
       ctx.restore();
-      currentY += isSquare ? 14 : 18;
+      currentY += isStory ? 30 : 18;
     }
 
     // 7. Justified Devanagari Body Text
-    const attributionCardH = isSquare ? 130 : 150;
-    const attributionCardY = H - attributionCardH;
-    const bodyMaxHeight = attributionCardY - currentY - 16;
-
+    const bodyMaxHeight = attributionCardY - currentY - 20;
     if (bodyMaxHeight > 60 && options.body) {
-      const bodyFontSize = photoDrawn ? (isSquare ? 18 : 20) : (isSquare ? 21 : 23);
-      const bodyLineHeight = photoDrawn ? (isSquare ? 28 : 32) : (isSquare ? 32 : 36);
+      const bodyFontSize = isStory
+        ? photoDrawn ? 28 : 32
+        : photoDrawn
+        ? isSquare ? 19 : 21
+        : isSquare ? 22 : 25;
+      const bodyLineHeight = Math.round(bodyFontSize * 1.52);
 
       DevanagariTypographyEngine.renderJustifiedText(
         ctx,
@@ -2489,104 +2712,112 @@ export class GraphicRenderer {
         bodyFontSize,
         '"Noto Sans Devanagari", sans-serif',
         bodyMaxHeight,
-        '#1E293B'
+        theme.bodyText
       );
     }
 
-    // 8. Bottom Reporter Attribution Card
-    // Container background
-    const footerGrad = ctx.createLinearGradient(0, attributionCardY, W, attributionCardY);
-    footerGrad.addColorStop(0, '#0F172A');
-    footerGrad.addColorStop(1, '#1E293B');
-    ctx.fillStyle = footerGrad;
+    // 8. Bottom Attribution Footer Bar
+    ctx.fillStyle = theme.footerBg;
     ctx.fillRect(0, attributionCardY, W, attributionCardH);
 
-    // Top border accent on card
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(0, attributionCardY, W, 2);
+    ctx.fillStyle = theme.accent;
+    ctx.fillRect(0, attributionCardY, W, 4);
 
-    // Avatar
-    const avatarR = isSquare ? 36 : 42;
-    const avatarX = 50 + avatarR;
-    const avatarY = attributionCardY + attributionCardH / 2;
+    // Reporter Avatar (shown only for reporter-owned stories; fixed brand desk emblem otherwise)
+    const showPersonalReporter = options.showReporterPersonalCard !== false;
+    const avatarR = isStory ? 44 : isSquare ? 34 : 38;
+    const avatarX = 48 + avatarR;
+    const avatarY = attributionCardY + attributionCardH / 2 + 2;
 
-    let avatarDrawn = false;
-    if (options.reporterAvatar) {
-      try {
-        const avatarImg = await loadImage(options.reporterAvatar);
-        if (avatarImg && avatarImg.width > 0) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(avatarX, avatarY, avatarR, 0, Math.PI * 2);
-          ctx.clip();
-          ctx.drawImage(avatarImg, avatarX - avatarR, avatarY - avatarR, avatarR * 2, avatarR * 2);
-          ctx.restore();
-          avatarDrawn = true;
+    if (showPersonalReporter) {
+      let avatarDrawn = false;
+      if (options.reporterAvatar) {
+        try {
+          const avatarImg = await loadImage(options.reporterAvatar);
+          if (avatarImg && avatarImg.naturalWidth > 0) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(avatarX, avatarY, avatarR, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(avatarImg, avatarX - avatarR, avatarY - avatarR, avatarR * 2, avatarR * 2);
+            ctx.restore();
+            avatarDrawn = true;
+          }
+        } catch {
+          avatarDrawn = false;
         }
-      } catch (err) {
-        console.warn('[renderArticleClipping] Avatar load error:', err);
       }
-    }
 
-    if (!avatarDrawn) {
-      // Fallback stylized initials avatar
-      ctx.fillStyle = '#3B82F6';
+      if (!avatarDrawn) {
+        ctx.fillStyle = isKhabridas ? '#D97706' : '#ED1727';
+        ctx.beginPath();
+        ctx.arc(avatarX, avatarY, avatarR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `900 ${Math.round(avatarR * 0.72)}px "Noto Sans Devanagari", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText((options.reporterName || 'सं')[0], avatarX, avatarY + 2);
+      }
+
+      // Verified dot
+      ctx.fillStyle = '#10B981';
       ctx.beginPath();
-      ctx.arc(avatarX, avatarY, avatarR, 0, Math.PI * 2);
+      ctx.arc(avatarX + avatarR * 0.72, avatarY + avatarR * 0.72, isStory ? 12 : 10, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = theme.footerBg;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
 
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = `bold ${isSquare ? 26 : 30}px "Noto Sans Devanagari", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const initial = (options.reporterName || 'सं')[0];
-      ctx.fillText(initial, avatarX, avatarY);
+      const textStartX = avatarX + avatarR + 18;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = style === 'minimal' ? '#0F172A' : '#FFFFFF';
+      ctx.font = `800 ${isStory ? 26 : isSquare ? 21 : 23}px "Noto Sans Devanagari", sans-serif`;
+      ctx.fillText(options.reporterName || 'अधिकृत संवाददाता', textStartX, avatarY - (isStory ? 8 : 5));
+
+      const badgeNumber = options.reporterBadge || (isKhabridas ? 'खबरीदास ब्यूरो' : 'ब्रेकिंग न्यूज़ वाला');
+      ctx.fillStyle = style === 'minimal' ? '#475569' : '#E2E8F0';
+      ctx.font = `600 ${isStory ? 16 : 13}px "Noto Sans Devanagari", sans-serif`;
+      ctx.fillText(
+        isKhabridas ? `साप्ताहिक प्रतिनिधि • ${badgeNumber}` : `संवाददाता • ${badgeNumber}`,
+        textStartX,
+        avatarY + (isStory ? 20 : 16)
+      );
+    } else {
+      // Fixed official viewer / e-paper final brand footer (NO personal reporter details)
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = style === 'minimal' ? '#0F172A' : '#FFFFFF';
+      ctx.font = `900 ${isStory ? 28 : isSquare ? 22 : 24}px "Rozha One", "Noto Sans Devanagari", serif`;
+      ctx.fillText(
+        isKhabridas ? 'खबरीदास की कलम' : 'ब्रेकिंग न्यूज़ वाला',
+        48,
+        avatarY - (isStory ? 8 : 5)
+      );
+      ctx.fillStyle = style === 'minimal' ? '#475569' : '#E2E8F0';
+      ctx.font = `700 ${isStory ? 16 : 13}px "Noto Sans Devanagari", sans-serif`;
+      ctx.fillText(
+        options.attributionLabel ||
+          (isKhabridas ? 'आधिकारिक साप्ताहिक ई-पेपर कटिंग' : 'आधिकारिक डिजिटल संस्करण कटिंग'),
+        48,
+        avatarY + (isStory ? 20 : 16)
+      );
     }
 
-    // Green verification badge on avatar
-    ctx.fillStyle = '#10B981';
-    ctx.beginPath();
-    ctx.arc(avatarX + (isSquare ? 22 : 26), avatarY + (isSquare ? 22 : 26), isSquare ? 10 : 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `bold ${isSquare ? 10 : 12}px "Inter", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('✓', avatarX + (isSquare ? 22 : 26), avatarY + (isSquare ? 22 : 26));
-
-    // Reporter Details
-    const textStartX = avatarX + avatarR + (isSquare ? 16 : 20);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-
-    // Reporter Name
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `bold ${isSquare ? 21 : 24}px "Noto Sans Devanagari", sans-serif`;
-    ctx.fillText(options.reporterName || 'अधिकृत संवाददाता', textStartX, avatarY - (isSquare ? 6 : 8));
-
-    // Accreditation Badge Pill
-    const badgeNumber = options.reporterBadge || 'BNW-REP-0101';
-    ctx.fillStyle = '#38BDF8';
-    ctx.font = `600 ${isSquare ? 12 : 13}px "Inter", "Noto Sans Devanagari", sans-serif`;
-    ctx.fillText(`अधिकृत रिपोर्टर • ${badgeNumber}`, textStartX, avatarY + (isSquare ? 14 : 16));
-
-    ctx.fillStyle = '#94A3B8';
-    ctx.font = `${isSquare ? 11 : 12}px "Noto Sans Devanagari", sans-serif`;
-    ctx.fillText('मध्य प्रदेश के 55 जिलों का विश्वसनीय डिजिटल नेटवर्क', textStartX, avatarY + (isSquare ? 32 : 36));
-
-    // Right-aligned branding & domain
+    // Right website & share line
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#FDE900';
-    ctx.font = `bold ${isSquare ? 15 : 17}px "Inter", sans-serif`;
-    ctx.fillText('breakingnewswala.com', W - 50, avatarY - 6);
+    ctx.fillStyle = theme.footerText;
+    ctx.font = `800 ${isStory ? 22 : 18}px "Inter", sans-serif`;
+    ctx.fillText(brandWebsite, W - 48, avatarY - (isStory ? 6 : 4));
 
-    ctx.fillStyle = '#94A3B8';
-    ctx.font = `${isSquare ? 11 : 12}px "Noto Sans Devanagari", sans-serif`;
-    ctx.fillText('ई-पेपर डिजिटल संस्करण • जन-जन की आवाज', W - 50, avatarY + 18);
+    ctx.fillStyle = style === 'minimal' ? '#475569' : '#CBD5E1';
+    ctx.font = `700 ${isStory ? 16 : 12.5}px "Noto Sans Devanagari", sans-serif`;
+    ctx.fillText(
+      isKhabridas ? 'सच्ची बात, बेधड़क • साझा करें' : 'सटीक खबर • व्हाट्सएप पर साझा करें',
+      W - 48,
+      avatarY + (isStory ? 22 : 16)
+    );
 
     ctx.restore();
   }
@@ -2643,5 +2874,98 @@ export class GraphicRenderer {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
+  }
+
+  /**
+   * खबरीदास की कलम — प्रिंट गुणवत्ता JPG (उच्च DPI) निर्यात एवं डाउनलोड।
+   */
+  public static async exportBroadsheetPageAsJpg(
+    page: EpaperPageDoc,
+    options: {
+      scale?: number; // 2.0 = डिजिटल उच्च, 3.0 = प्रिंट उच्च, 4.1667 = पूर्ण 300 DPI
+      quality?: number;
+      totalPages?: number;
+      showTrimAndBleedMarks?: boolean;
+      filename?: string;
+    } = {}
+  ): Promise<{ blob: Blob; dataUrl: string; width: number; height: number }> {
+    const scale = options.scale || 3.0;
+    const quality = options.quality ?? 0.95;
+    await this.preloadPageImages(page);
+
+    const offscreen = document.createElement('canvas');
+    this.renderBroadsheetPage(offscreen, page, {
+      scale,
+      totalPages: options.totalPages,
+      renderTarget: 'export_print',
+      showTrimAndBleedMarks: options.showTrimAndBleedMarks ?? true,
+      showGrid: false,
+      showGuidelines: false,
+      showMargins: false,
+    });
+
+    const dataUrl = offscreen.toDataURL('image/jpeg', quality);
+    const bytes = await dataUrlToUint8Array(dataUrl);
+    const blob = new Blob([bytes as unknown as BlobPart], { type: 'image/jpeg' });
+    if (options.filename) {
+      triggerBlobDownload(blob, options.filename);
+    }
+    return { blob, dataUrl, width: offscreen.width, height: offscreen.height };
+  }
+
+  /**
+   * खबरीदास की कलम — संपूर्ण ई-पेपर को वास्तविक उच्च गुणवत्ता प्रिंट PDF में निर्यात करता है।
+   * प्रत्येक पृष्ठ 100% शुद्ध देवनागरी फॉन्ट, खबरीदास लोगो और एकल पंक्ति फुटर सहित एम्बेड होता है।
+   */
+  public static async exportEditionAsPrintPdf(
+    pages: EpaperPageDoc[],
+    options: {
+      editionTitle?: string;
+      filename?: string;
+      scale?: number; // 2.2 (~160 DPI तेज़) | 3.0 (~216 DPI उच्च) | 3.5 (~252 DPI प्रेस)
+      quality?: number;
+      showTrimAndBleedMarks?: boolean;
+      onProgress?: (current: number, total: number) => void;
+    } = {}
+  ): Promise<Blob> {
+    const sorted = [...pages].sort((a, b) => (a.pageNumber || 1) - (b.pageNumber || 1));
+    const scale = options.scale || 2.6;
+    const quality = options.quality ?? 0.92;
+    const jpegPages: PdfJpegPage[] = [];
+
+    for (let i = 0; i < sorted.length; i++) {
+      const pg = sorted[i];
+      options.onProgress?.(i + 1, sorted.length);
+      await this.preloadPageImages(pg);
+      const offscreen = document.createElement('canvas');
+      this.renderBroadsheetPage(offscreen, pg, {
+        scale,
+        totalPages: sorted.length,
+        renderTarget: 'export_print',
+        showTrimAndBleedMarks: options.showTrimAndBleedMarks ?? true,
+        showGrid: false,
+        showGuidelines: false,
+        showMargins: false,
+      });
+      const dataUrl = offscreen.toDataURL('image/jpeg', quality);
+      const jpegBytes = await dataUrlToUint8Array(dataUrl);
+      jpegPages.push({
+        jpegBytes,
+        widthPx: offscreen.width,
+        heightPx: offscreen.height,
+        pageWidthPt: BROADSHEET_CONSTANTS.PAGE_WIDTH_PT,
+        pageHeightPt: BROADSHEET_CONSTANTS.PAGE_HEIGHT_PT,
+      });
+    }
+
+    const pdfBlob = buildPrintPdfBlobFromJpegs(jpegPages, {
+      title: options.editionTitle || 'Khabridas Ki Kalam Weekly Print Edition',
+      author: 'Khabridas Ki Kalam',
+    });
+
+    if (options.filename) {
+      triggerBlobDownload(pdfBlob, options.filename);
+    }
+    return pdfBlob;
   }
 }

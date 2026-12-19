@@ -316,7 +316,22 @@ export type EpaperElementType =
   | 'TEXT';
 
 export type EpaperTemplateKind = 'HEADER' | 'FOOTER';
-export type EpaperTargetPageRole = 'FIRST_PAGE' | 'INNER_PAGES' | 'LAST_PAGE' | 'ALL';
+export type EpaperTargetPageRole = 'FIRST_PAGE' | 'INNER_PAGES' | 'LAST_PAGE' | 'WHATSAPP' | 'ALL';
+export type EpaperBrandKey = 'KHABRIDAS' | 'BNW' | 'SHARED';
+export type EpaperHeaderCategory =
+  | 'MASTHEAD'
+  | 'BUSINESS'
+  | 'GOVERNANCE'
+  | 'CITY'
+  | 'DIVISION'
+  | 'DHARMA_SAMAJ'
+  | 'YUVA_SHIKSHA'
+  | 'SPORTS'
+  | 'EDITORIAL'
+  | 'SPECIAL'
+  | 'IMPRINT_SINGLE'
+  | 'WHATSAPP'
+  | 'CUSTOM';
 
 export type EpaperAdSlotType =
   | 'FULL_PAGE'
@@ -472,6 +487,15 @@ export interface EpaperHeaderTemplateDoc {
   type: 'CLASSIC' | 'MODERN' | 'MINIMAL' | 'BOLD' | 'SPECIAL' | 'CUSTOM';
   templateKind?: EpaperTemplateKind;
   targetPageRole?: EpaperTargetPageRole;
+  brand?: EpaperBrandKey;
+  category?: EpaperHeaderCategory;
+  audienceType?: 'USER_FINAL' | 'REPORTER_OWN' | 'BOTH';
+  isSingleLine?: boolean;
+  aspectRatio?: '4:5' | '1:1' | '9:16' | 'BROADSHEET';
+  accentColor?: string;
+  marginTopPt?: number;
+  marginBottomPt?: number;
+  marginHorizontalPt?: number;
   description?: string;
   heightPt: number;
   backgroundColor: string;
@@ -811,10 +835,21 @@ export interface TemplateAnalysisResult {
   };
 }
 
-export type WhatsAppCardFormat = '1:1' | '4:5';
+export type WhatsAppCardFormat = '1:1' | '4:5' | '9:16';
+
+export type WhatsAppBrandKey = 'BNW' | 'KHABRIDAS';
+
+export type WhatsAppTemplateStyle =
+  | 'classic'
+  | 'breaking'
+  | 'modern'
+  | 'weekly'
+  | 'minimal'
+  | 'photo_story';
 
 export interface ArticleClippingRenderOptions {
   headline: string;
+  subheadline?: string;
   body: string;
   reporterName: string;
   reporterBadge?: string;
@@ -825,6 +860,18 @@ export interface ArticleClippingRenderOptions {
   editionTitle?: string;
   format?: WhatsAppCardFormat;
   category?: string;
+  brand?: WhatsAppBrandKey;
+  templateStyle?: WhatsAppTemplateStyle;
+  headerBgColor?: string;
+  headerTextColor?: string;
+  footerBgColor?: string;
+  footerTextColor?: string;
+  accentColor?: string;
+  tagline?: string;
+  website?: string;
+  logoUrl?: string;
+  showReporterPersonalCard?: boolean;
+  attributionLabel?: string;
 }
 
 export interface EpaperWhatsAppEditionCardItem {

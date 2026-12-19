@@ -1367,17 +1367,17 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
         </div>
       )}
 
-      {/* Multi-Queue Tabs & Source Channel Strip (Wraps cleanly on mobile — zero clipped tabs) */}
+      {/* Streamlined Single-Row Status Tabs (Clean, Zero Redundant Stacked Bars) */}
       <div className="bg-white border-b border-slate-200 shadow-2xs">
         <div className="max-w-7xl mx-auto px-3 sm:px-4">
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 py-2 sm:overflow-x-auto no-scrollbar text-xs font-bold">
+          <div className="flex items-center gap-1.5 py-2 overflow-x-auto no-scrollbar text-xs font-bold">
             {(
               [
-                { tab: 'ALL', label: 'समस्त खबरें' },
-                { tab: 'PENDING_REVIEW', label: 'लंबित समीक्षा' },
+                { tab: 'ALL', label: 'सभी खबरें' },
+                { tab: 'PENDING_REVIEW', label: 'लंबित' },
                 { tab: 'ASSIGNED', label: 'असाइंड' },
                 { tab: 'UNDER_REVIEW', label: 'जांच जारी' },
-                { tab: 'REVISION_REQUESTED', label: 'संशोधन अपेक्षित' },
+                { tab: 'REVISION_REQUESTED', label: 'संशोधन' },
                 { tab: 'APPROVED', label: 'स्वीकृत' },
                 { tab: 'PUBLISHED', label: 'प्रकाशित' },
                 { tab: 'REJECTED', label: 'अस्वीकृत' },
@@ -1388,6 +1388,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
               return (
                 <button
                   key={tab}
+                  type="button"
                   onClick={() => {
                     setActiveQueueTab(tab);
                     setIsCreatingNew(false);
@@ -1410,119 +1411,52 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
               );
             })}
           </div>
-
-          {/* Source Origin Channel Separation Tabs + Live Category Breakdown Pills */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 py-2 border-t border-slate-100 sm:overflow-x-auto no-scrollbar text-[11px] font-bold">
-            <span className="text-slate-500 mr-1 shrink-0">स्रोत / चैनल:</span>
-            {(
-              [
-                { key: 'ALL', label: '🌐 सभी स्रोत' },
-                { key: 'RSS', label: '📡 वेब लिंक खबरें' },
-                { key: 'REPORTER', label: '🎙️ संवाददाता खबरें' },
-                { key: 'MANUAL', label: '✍️ एडमिन द्वारा जोड़ी' },
-              ] as const
-            ).map(({ key, label }) => {
-              const active = filterChannel === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    setFilterChannel(key);
-                    setIsCreatingNew(false);
-                  }}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                    active
-                      ? 'bg-[#ED1727] border-[#ED1727] text-white shadow-xs'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <span>{label}</span>
-                  <span
-                    className={`text-[10px] px-1.5 rounded-full font-black ${
-                      active ? 'bg-white/25 text-white' : 'bg-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {channelCounts[key] || 0}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 py-1.5 border-t border-slate-100 sm:overflow-x-auto no-scrollbar text-[11px] font-bold">
-            <span className="text-slate-500 mr-1 shrink-0">श्रेणी अनुसार:</span>
-            <button
-              type="button"
-              onClick={() => setFilterCategory('ALL')}
-              className={`px-2.5 py-0.5 rounded-full border transition-all cursor-pointer ${
-                filterCategory === 'ALL'
-                  ? 'bg-slate-900 border-slate-900 text-white'
-                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              सभी ({combinedArticles.filter((a) => activeQueueTab === 'ALL' || (activeQueueTab === 'UNDER_REVIEW' ? (a.status === 'UNDER_REVIEW' || (a.status as string) === 'IN_REVIEW') : a.status === activeQueueTab)).length})
-            </button>
-            {normalizedCategories
-              .map((cat) => ({
-                cat,
-                count: combinedArticles.filter(
-                  (a) =>
-                    (activeQueueTab === 'ALL' ||
-                      (activeQueueTab === 'UNDER_REVIEW'
-                        ? a.status === 'UNDER_REVIEW' || (a.status as string) === 'IN_REVIEW'
-                        : a.status === activeQueueTab)) &&
-                    (filterChannel === 'ALL' || getArticleSourceChannel(a) === filterChannel) &&
-                    a.categoryName === cat
-                ).length,
-              }))
-              .filter((x) => x.count > 0)
-              .map(({ cat, count }) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setFilterCategory(filterCategory === cat ? 'ALL' : cat)}
-                  className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full border transition-all cursor-pointer ${
-                    filterCategory === cat
-                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <span>{cat}</span>
-                  <span
-                    className={`text-[10px] px-1 rounded-full font-black ${
-                      filterCategory === cat ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
-              ))}
-          </div>
         </div>
       </div>
 
-      {/* Multi-Dimensional Filter Bar (State, District, Category, Reporter/Author, Priority) */}
-      <div className="max-w-7xl mx-auto px-4 pt-3 pb-2">
-        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs flex flex-wrap items-center gap-2 text-xs">
-          <button
-            type="button"
-            onClick={handleStartNewArticle}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#ED1727] hover:bg-red-700 text-white rounded-lg font-bold text-xs shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>नया समाचार जोड़ें</span>
-          </button>
-          <div className="flex-1 min-w-[180px] relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="शीर्षक, विवरण, जिला या संवाददाता खोजें..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-900 focus:outline-hidden focus:ring-1 focus:ring-red-500"
-            />
+      {/* Unified Compact Action & Filter Toolbar (Replaces stacked Source & Category tab rows) */}
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-3 pb-2">
+        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs space-y-2 text-xs">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <button
+              type="button"
+              onClick={handleStartNewArticle}
+              className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#ED1727] hover:bg-red-700 text-white rounded-lg font-bold text-xs shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>नया समाचार जोड़ें</span>
+            </button>
+
+            <div className="flex-1 min-w-[180px] relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="शीर्षक, विवरण, जिला या संवाददाता खोजें..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-900 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-red-500"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-slate-500 font-bold text-[11px] whitespace-nowrap">स्रोत:</span>
+              <select
+                value={filterChannel}
+                onChange={(e) => {
+                  setFilterChannel(e.target.value as any);
+                  setIsCreatingNew(false);
+                }}
+                className="py-2 px-2.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-900 font-bold text-xs focus:outline-hidden focus:ring-1 focus:ring-red-500 cursor-pointer"
+              >
+                <option value="ALL">सभी स्रोत ({channelCounts.ALL || 0})</option>
+                <option value="RSS">वेब लिंक खबरें ({channelCounts.RSS || 0})</option>
+                <option value="REPORTER">संवाददाता खबरें ({channelCounts.REPORTER || 0})</option>
+                <option value="MANUAL">एडमिन द्वारा जोड़ी ({channelCounts.MANUAL || 0})</option>
+              </select>
+            </div>
           </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
 
           <div className="flex items-center gap-1 whitespace-nowrap">
             <span className="text-slate-500 font-semibold text-[11px]">राज्य:</span>
@@ -1604,10 +1538,12 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
             </select>
           </div>
 
-          {(searchQuery || filterState !== 'ALL' || filterDistrict !== 'ALL' || filterCategory !== 'ALL' || filterAuthor !== 'ALL' || filterPriority !== 'ALL') && (
+          {(searchQuery || filterChannel !== 'ALL' || filterState !== 'ALL' || filterDistrict !== 'ALL' || filterCategory !== 'ALL' || filterAuthor !== 'ALL' || filterPriority !== 'ALL') && (
             <button
+              type="button"
               onClick={() => {
                 setSearchQuery('');
+                setFilterChannel('ALL');
                 setFilterState('ALL');
                 setFilterDistrict('ALL');
                 setFilterCategory('ALL');
@@ -1619,6 +1555,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
               फ़िल्टर हटाएं
             </button>
           )}
+          </div>
         </div>
       </div>
 

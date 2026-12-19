@@ -4946,6 +4946,7 @@ export class LocalJsonAdapter {
     const findRoleTemplate = (kind, role, fallbackId) => {
       return (
         headerPool.find((t) => (t.templateKind || 'HEADER') === kind && t.targetPageRole === role && t.isDefault && t.isActive !== false) ||
+        headerPool.find((t) => t.id === fallbackId && t.isActive !== false) ||
         headerPool.find((t) => (t.templateKind || 'HEADER') === kind && t.targetPageRole === role && t.isActive !== false) ||
         INITIAL_HEADER_TEMPLATES.find((t) => t.id === fallbackId) ||
         null
@@ -6428,6 +6429,17 @@ export class LocalJsonAdapter {
       const tp = String(params.type).toUpperCase();
       list = list.filter((t) => String(t.type).toUpperCase() === tp);
     }
+    if (params.brand && params.brand !== 'all') {
+      const br = String(params.brand).toUpperCase();
+      list = list.filter((t) => String(t.brand || 'SHARED').toUpperCase() === br || String(t.brand || 'SHARED').toUpperCase() === 'SHARED');
+    }
+    if (params.category && params.category !== 'all') {
+      const cat = String(params.category).toUpperCase();
+      list = list.filter((t) => String(t.category || 'CUSTOM').toUpperCase() === cat);
+    }
+    if (params.isSingleLine === true) {
+      list = list.filter((t) => t.isSingleLine === true);
+    }
     if (params.activeOnly) {
       list = list.filter((t) => t.isActive !== false);
     }
@@ -6805,8 +6817,8 @@ export class LocalJsonAdapter {
     const userRole = String(user?.role || '').toUpperCase();
     const isStaff = ['ADMIN', 'MASTER_ADMIN', 'SUPER_ADMIN'].includes(userRole);
 
-    if (!data.format || !['1:1', '4:5'].includes(data.format)) {
-      const err = new Error('ERR_VALIDATION: format (1:1 या 4:5) अनिवार्य है।');
+    if (!data.format || !['1:1', '4:5', '9:16'].includes(data.format)) {
+      const err = new Error('ERR_VALIDATION: प्रारूप (1:1, 4:5 या 9:16) अनिवार्य है।');
       err.statusCode = 400;
       throw err;
     }

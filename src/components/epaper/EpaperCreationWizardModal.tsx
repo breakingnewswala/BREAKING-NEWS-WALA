@@ -175,7 +175,7 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900">
-                नया ई-पेपर संस्करण निर्माण विज़ार्ड (Step {step} of 2)
+                खबरीदास की कलम — नया ई-पेपर संस्करण विज़ार्ड (चरण {step} / 2)
               </h3>
               <p className="text-xs text-slate-500">
                 {step === 1
@@ -208,10 +208,10 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="block text-xs font-bold text-slate-700">
-                    संस्करण का प्रकार चुनें (Edition Type) *
+                    संस्करण का प्रकार चुनें *
                   </label>
-                  <span className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
-                    📐 मानक ब्रॉडशीट आयाम: 32.9 × 52.0 सेमी (Broadsheet)
+                  <span className="text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                    खबरीदास की कलम (साप्ताहिक प्रिंट) • 32.9 × 52.0 सेमी
                   </span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -227,7 +227,7 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1 mb-1">
-                      <span className="text-sm font-bold text-slate-900">दैनिक ब्रॉडशीट (Daily Edition)</span>
+                      <span className="text-sm font-bold text-slate-900">मुख्य साप्ताहिक संस्करण</span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 shrink-0">
                         12 पृष्ठ
                       </span>
@@ -249,7 +249,7 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1 mb-1">
-                      <span className="text-sm font-bold text-slate-900">विशेष संस्करण (Special Edition)</span>
+                      <span className="text-sm font-bold text-slate-900">विशेष संस्करण</span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 shrink-0">
                         1–48 पृष्ठ
                       </span>
@@ -271,7 +271,7 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1 mb-1">
-                      <span className="text-sm font-bold text-slate-900">क्विक डिजिटल एडिशन (Quick Digital)</span>
+                      <span className="text-sm font-bold text-slate-900">त्वरित डिजिटल संस्करण</span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
                         ऑटो ई-पेपर
                       </span>
@@ -622,7 +622,7 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 transition-colors"
               >
                 <ChevronLeft className="w-4 h-4" />
-                <span>वापस (Step 1)</span>
+                <span>वापस (चरण 1)</span>
               </button>
             </div>
           )}
@@ -634,7 +634,7 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
                 onClick={handleNextStep}
                 className="px-5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-1.5 shadow-2xs transition-colors"
               >
-                <span>आगे बढ़ें: पृष्ठ संरचना (Next)</span>
+                <span>आगे बढ़ें: पृष्ठ संरचना</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             ) : (
@@ -645,7 +645,7 @@ export const EpaperCreationWizardModal: React.FC<EpaperCreationWizardModalProps>
                 className="px-6 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2 shadow-2xs transition-colors cursor-pointer"
               >
                 {isSubmitting && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
-                <span>संस्करण बनाएं और समाचार चयन डेस्क पर जाएं (Proceed to News Selection) →</span>
+                <span>संस्करण बनाएं और समाचार चयन डेस्क पर जाएं →</span>
               </button>
             )}
           </div>
