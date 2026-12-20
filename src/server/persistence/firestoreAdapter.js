@@ -371,9 +371,9 @@ export class FirestoreAdapter {
     const now = Date.now();
     const lastHydrated = this._hydratedCollections.get(collectionName) || 0;
     if (now - lastHydrated < ttlMs) return;
-    try {
+    const attemptHydrate = async () => {
       const colRef = this.firestore.collection(collectionName);
-      if (!colRef || typeof colRef.get !== 'function') return;
+      if (!colRef || typeof colRef.get !== 'function') return false;
       const snapshot = await colRef.get();
       const targetMap = this._collections.get(collectionName);
       if (snapshot && targetMap) {
@@ -395,8 +395,26 @@ export class FirestoreAdapter {
           });
         }
       }
-      this._hydratedCollections.set(collectionName, now);
+      return true;
+    };
+    try {
+      const ok = await attemptHydrate();
+      if (ok) this._hydratedCollections.set(collectionName, now);
     } catch (err) {
+      // One fast retry for transient Firestore network hiccups before giving up
+      try {
+        await new Promise((r) => setTimeout(r, 250));
+        const okRetry = await attemptHydrate();
+        if (okRetry) {
+          this._hydratedCollections.set(collectionName, Date.now());
+          return;
+        }
+      } catch (retryErr) {
+        if (process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+          console.error(`[FirestoreAdapter] Failed hydrating ${collectionName} (after retry):`, retryErr?.message || retryErr);
+        }
+        return;
+      }
       if (process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
         console.error(`[FirestoreAdapter] Failed hydrating ${collectionName}:`, err?.message || err);
       }
@@ -405,37 +423,58 @@ export class FirestoreAdapter {
 
   async _persistDocToFirestore(collectionName, docId, record) {
     if (!this.firestore || typeof this.firestore.collection !== 'function' || !docId || !record) return;
-    try {
+    const isCriticalCollection = ['newsArticles', 'newsSources', 'apiProviders'].includes(collectionName);
+    const preparePayload = () => {
+      const cleanRecord = this._sanitizeForFirestore(record);
+      // Guard against Firestore's 1MB document limit (e.g. accidental raw base64 thumbnail/video)
+      const serializedSize = Buffer.byteLength(JSON.stringify(cleanRecord), 'utf8');
+      if (serializedSize > 950 * 1024) {
+        console.warn(`[FirestoreAdapter] Oversized doc ${collectionName}/${docId} (${Math.round(serializedSize / 1024)}KB) — trimming large inline data URLs so save succeeds.`);
+        const trimDataUrls = (val) => {
+          if (typeof val === 'string' && val.startsWith('data:') && val.length > 180000) {
+            return '';
+          }
+          if (Array.isArray(val)) return val.map(trimDataUrls);
+          if (val && typeof val === 'object') {
+            const out = {};
+            for (const [k, v] of Object.entries(val)) out[k] = trimDataUrls(v);
+            return out;
+          }
+          return val;
+        };
+        return trimDataUrls(cleanRecord);
+      }
+      return cleanRecord;
+    };
+
+    const payload = preparePayload();
+    const doWrite = async () => {
       const colRef = this.firestore.collection(collectionName);
       if (colRef && typeof colRef.doc === 'function') {
         const docRef = colRef.doc(docId);
         if (docRef && typeof docRef.set === 'function') {
-          const cleanRecord = this._sanitizeForFirestore(record);
-          // Guard against Firestore's 1MB document limit (e.g. accidental raw base64 thumbnail/video)
-          const serializedSize = Buffer.byteLength(JSON.stringify(cleanRecord), 'utf8');
-          if (serializedSize > 950 * 1024) {
-            console.warn(`[FirestoreAdapter] Oversized doc ${collectionName}/${docId} (${Math.round(serializedSize / 1024)}KB) — trimming large inline data URLs so save succeeds.`);
-            const trimDataUrls = (val) => {
-              if (typeof val === 'string' && val.startsWith('data:') && val.length > 180000) {
-                return '';
-              }
-              if (Array.isArray(val)) return val.map(trimDataUrls);
-              if (val && typeof val === 'object') {
-                const out = {};
-                for (const [k, v] of Object.entries(val)) out[k] = trimDataUrls(v);
-                return out;
-              }
-              return val;
-            };
-            await docRef.set(trimDataUrls(cleanRecord), { merge: true });
-            return;
-          }
-          await docRef.set(cleanRecord, { merge: true });
+          await docRef.set(payload, { merge: true });
         }
       }
+    };
+
+    try {
+      await doWrite();
     } catch (err) {
-      if (process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
-        console.error(`[FirestoreAdapter] Failed persisting ${collectionName}/${docId}:`, err?.message || err);
+      // Retry once on transient Firestore errors
+      try {
+        await new Promise((r) => setTimeout(r, 250));
+        await doWrite();
+      } catch (retryErr) {
+        if (process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+          console.error(`[FirestoreAdapter] Failed persisting ${collectionName}/${docId}:`, retryErr?.message || retryErr);
+        }
+        if (isCriticalCollection && process.env.NODE_ENV === 'production') {
+          const persistErr = new Error(`डेटाबेस में स्थायी सेव विफल (${collectionName}/${docId}): ${retryErr?.message || retryErr}`);
+          persistErr.statusCode = 503;
+          persistErr.code = 'ERR_PERSISTENCE_WRITE_FAILED';
+          throw persistErr;
+        }
       }
     }
   }
@@ -2430,9 +2469,13 @@ export class FirestoreAdapter {
       ...(existing || {}),
       ...providerData,
       id: existing ? existing.id : id,
+      // Never wipe an existing encrypted secret or masked credential during metadata-only updates (e.g. health checks)
+      encryptedSecret: providerData.encryptedSecret || existing?.encryptedSecret || undefined,
+      maskedCredential: providerData.maskedCredential || existing?.maskedCredential || null,
       updatedAt: now,
       createdAt: existing?.createdAt || now,
     };
+    if (!record.encryptedSecret) delete record.encryptedSecret;
     provMap.set(record.id, record);
     await this._persistDocToFirestore('apiProviders', record.id, record);
     return record;

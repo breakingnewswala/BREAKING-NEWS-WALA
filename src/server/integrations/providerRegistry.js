@@ -22,9 +22,19 @@ const __dirname = path.dirname(__filename);
 const ENV_FILE_PATH = path.resolve(__dirname, '../../../.env');
 const VAULT_FILE_PATH = path.resolve(__dirname, '../../../data/api_pool_vault.enc.json');
 
+function getVaultKeyCandidates() {
+  const secrets = [
+    process.env.BNW_VAULT_SECRET,
+    process.env.JWT_SECRET,
+    'bnw_dev_jwt_hmac_secret_key_2026',
+  ].filter(Boolean);
+  return [...new Set(secrets.map((s) => String(s)))].map((s) =>
+    crypto.createHash('sha256').update(s).digest()
+  );
+}
+
 function getVaultKey() {
-  const secret = process.env.BNW_VAULT_SECRET || process.env.JWT_SECRET || 'bnw_dev_jwt_hmac_secret_key_2026';
-  return crypto.createHash('sha256').update(String(secret)).digest();
+  return getVaultKeyCandidates()[0];
 }
 
 function encryptSecret(plaintext) {
@@ -36,16 +46,19 @@ function encryptSecret(plaintext) {
 }
 
 function decryptSecret(payload) {
-  try {
-    const [ivHex, tagHex, dataHex] = String(payload || '').split(':');
-    if (!ivHex || !tagHex || !dataHex) return null;
-    const decipher = crypto.createDecipheriv('aes-256-gcm', getVaultKey(), Buffer.from(ivHex, 'hex'));
-    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
-    const dec = Buffer.concat([decipher.update(Buffer.from(dataHex, 'hex')), decipher.final()]);
-    return dec.toString('utf8');
-  } catch {
-    return null;
+  const [ivHex, tagHex, dataHex] = String(payload || '').split(':');
+  if (!ivHex || !tagHex || !dataHex) return null;
+  for (const key of getVaultKeyCandidates()) {
+    try {
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
+      decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+      const dec = Buffer.concat([decipher.update(Buffer.from(dataHex, 'hex')), decipher.final()]);
+      return dec.toString('utf8');
+    } catch {
+      // Try next secret candidate
+    }
   }
+  return null;
 }
 
 export class ProviderRegistry {
@@ -135,10 +148,10 @@ export class ProviderRegistry {
     }
   }
 
-  async syncFromPersistence() {
+  async syncFromPersistence(force = false) {
     if (process.env.NODE_ENV === 'test' || !this.adapter?.getApiProviders) return;
     const now = Date.now();
-    if (this._lastSyncAt && now - this._lastSyncAt < 10000) return;
+    if (!force && this._lastSyncAt && now - this._lastSyncAt < 10000) return;
     this._lastSyncAt = now;
     try {
       const stored = await this.adapter.getApiProviders();
@@ -146,17 +159,25 @@ export class ProviderRegistry {
       for (const rec of stored) {
         if (!rec || !rec.id) continue;
         const existing = this.memoryProviders.get(rec.id);
+        const existingSecret = this.credentialVault.get(rec.id) || null;
         const decrypted = rec.encryptedSecret ? decryptSecret(rec.encryptedSecret) : null;
         const merged = { ...(existing || {}), ...rec };
         delete merged.encryptedSecret;
-        if (isRealApiKey(decrypted)) {
-          this.credentialVault.set(rec.id, decrypted);
-          merged.maskedCredential = this.maskSecret(decrypted);
+        const effectiveSecret = isRealApiKey(decrypted) ? decrypted : (isRealApiKey(existingSecret) ? existingSecret : null);
+        if (effectiveSecret) {
+          this.credentialVault.set(rec.id, effectiveSecret);
+          merged.maskedCredential = this.maskSecret(effectiveSecret);
           merged.configStatus = 'configured';
           merged.connectionStatus = merged.isEnabled !== false ? 'connected' : 'disabled';
-          if (merged.id === 'prov-gemini' && !isRealApiKey(aiProviderPool.geminiKey)) {
-            aiProviderPool.setGeminiKey(decrypted);
+          if (merged.id === 'prov-gemini' || merged.providerId === 'google_gemini') {
+            aiProviderPool.setGeminiKey(effectiveSecret);
+          } else if (merged.id === 'prov-openai' || merged.providerId === 'openai_gpt4o') {
+            aiProviderPool.setOpenAiKey(effectiveSecret);
+          } else if (merged.id === 'prov-claude' || merged.providerId === 'anthropic_claude') {
+            aiProviderPool.setAnthropicKey(effectiveSecret);
           }
+        } else if (existing?.maskedCredential && !merged.maskedCredential) {
+          merged.maskedCredential = existing.maskedCredential;
         }
         this.memoryProviders.set(rec.id, merged);
         this._syncEntryToPool(merged);
@@ -245,7 +266,8 @@ export class ProviderRegistry {
   }
 
   persistEnvKey(keyName, val) {
-    if (process.env.NODE_ENV === 'test') return;
+    // Cloud Run / Firebase App Hosting container filesystem is ephemeral; Firestore is the authoritative permanent store in production.
+    if (process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'production') return;
     try {
       let content = '';
       if (fs.existsSync(ENV_FILE_PATH)) {
@@ -538,7 +560,10 @@ export class ProviderRegistry {
         if (providerType === 'gemini') {
           const checkRes = await fetch(
             `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-            { signal: AbortSignal.timeout(8000) }
+            {
+              headers: { 'x-goog-api-key': apiKey },
+              signal: AbortSignal.timeout(8000),
+            }
           );
           const elapsed = Date.now() - started;
           if (!checkRes.ok) {
@@ -598,7 +623,8 @@ export class ProviderRegistry {
         prov.lastErrorMessage = null;
         prov.updatedAt = new Date().toISOString();
         this._syncEntryToPool(prov);
-        this.adapter?.saveApiProvider?.(this.sanitizeProviderForClient(prov)).catch(() => {});
+        const persistRec = this.getPersistenceRecord(prov.id) || this.sanitizeProviderForClient(prov);
+        this.adapter?.saveApiProvider?.(persistRec).catch(() => {});
         return this.sanitizeProviderForClient(prov);
       } catch (err) {
         prov.healthStatus = 'degraded';

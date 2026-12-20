@@ -435,12 +435,18 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
 
         if (autoSendConvertedToReview) {
           let autoQueued = 0;
-          for (const art of staged) {
-            await onAddPendingArticle({
-              ...art,
-              status: 'PENDING_REVIEW',
-            });
-            autoQueued++;
+          const batchSize = 4;
+          for (let i = 0; i < staged.length; i += batchSize) {
+            const batch = staged.slice(i, i + batchSize);
+            const results = await Promise.allSettled(
+              batch.map((art) =>
+                onAddPendingArticle({
+                  ...art,
+                  status: 'PENDING_REVIEW',
+                })
+              )
+            );
+            autoQueued += results.filter((r) => r.status === 'fulfilled').length;
           }
           setConvertedCount((c) => c + autoQueued);
           window.dispatchEvent(new CustomEvent('bnw_feed_refresh_needed'));
@@ -1327,7 +1333,7 @@ export const RssManagementDesk: React.FC<RssManagementDeskProps> = ({
                   <td className="py-3 px-4">
                     <div className="font-bold text-slate-900 text-sm">{feed.name}</div>
                     <div className="text-[11px] text-slate-500 font-mono flex items-center gap-1 truncate max-w-xs">
-                      <span>{feed.url}</span>
+                      <span title={feed.url} className="truncate block max-w-[320px]">{feed.url}</span>
                     </div>
                     <span className="text-[10px] text-indigo-700 font-semibold bg-indigo-50 px-1.5 py-0.2 rounded mt-0.5 inline-block">
                       स्रोत डोमेन: {feed.publisher}

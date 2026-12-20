@@ -398,6 +398,16 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
   const [newProvKey, setNewProvKey] = useState('');
   const [newProvBaseUrl, setNewProvBaseUrl] = useState('');
   const [newProvDailyLimit, setNewProvDailyLimit] = useState(100000);
+  const [savingNewProvider, setSavingNewProvider] = useState(false);
+
+  // Success Confirmation Popup Modal for API Key Add / Update
+  const [apiSavePopup, setApiSavePopup] = useState<{
+    title: string;
+    providerName: string;
+    maskedCredential?: string | null;
+    isPrimary?: boolean;
+    message: string;
+  } | null>(null);
 
   // Update Existing Provider Key Modal State
   const [showUpdateKeyModal, setShowUpdateKeyModal] = useState(false);
@@ -421,10 +431,27 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
   const [simWaPhone, setSimWaPhone] = useState('+919826011111');
   const [simWaKeyword, setSimWaKeyword] = useState('STOP');
 
+  const loadApiPoolData = async () => {
+    try {
+      const [provsRes, usageRes] = await Promise.allSettled([
+        apiClient.integrations.getProviders(),
+        apiClient.integrations.getUsageSummary(),
+      ]);
+      if (provsRes.status === 'fulfilled' && Array.isArray(provsRes.value)) {
+        setLiveProviders(provsRes.value);
+      }
+      if (usageRes.status === 'fulfilled' && usageRes.value) {
+        setLiveUsage(usageRes.value);
+      }
+    } catch {
+      // Non-fatal
+    }
+  };
+
   const loadIntegrationData = async () => {
     setLoadingIntegrations(true);
     try {
-      const [provs, usage, sources, items, accounts, jobs, templates, subs, logs] = await Promise.all([
+      const [provs, usage, sources, items, accounts, jobs, templates, subs, logs] = await Promise.allSettled([
         apiClient.integrations.getProviders(),
         apiClient.integrations.getUsageSummary(),
         apiClient.rss.listSources(),
@@ -435,17 +462,15 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
         apiClient.whatsapp.getSubscribers(),
         apiClient.webhooks.listLogs(20),
       ]);
-      setLiveProviders(provs);
-      setLiveUsage(usage);
-      setRssSources(sources.items);
-      setRssItems(items.items);
-      setSocialAccounts(accounts);
-      setSocialJobs(jobs);
-      setWaTemplates(templates);
-      setWaSubscribers(subs);
-      setWebhookLogs(logs);
-    } catch {
-      // Fallback gracefully
+      if (provs.status === 'fulfilled' && Array.isArray(provs.value)) setLiveProviders(provs.value);
+      if (usage.status === 'fulfilled' && usage.value) setLiveUsage(usage.value);
+      if (sources.status === 'fulfilled' && sources.value?.items) setRssSources(sources.value.items);
+      if (items.status === 'fulfilled' && items.value?.items) setRssItems(items.value.items);
+      if (accounts.status === 'fulfilled' && Array.isArray(accounts.value)) setSocialAccounts(accounts.value);
+      if (jobs.status === 'fulfilled' && Array.isArray(jobs.value)) setSocialJobs(jobs.value);
+      if (templates.status === 'fulfilled' && Array.isArray(templates.value)) setWaTemplates(templates.value);
+      if (subs.status === 'fulfilled' && Array.isArray(subs.value)) setWaSubscribers(subs.value);
+      if (logs.status === 'fulfilled' && Array.isArray(logs.value)) setWebhookLogs(logs.value);
     } finally {
       setLoadingIntegrations(false);
     }
@@ -459,9 +484,12 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 
   const handleToggleProvider = async (id: string, currentEnabled: boolean) => {
     try {
-      await apiClient.integrations.toggleProvider(id, !currentEnabled);
+      const updated = await apiClient.integrations.toggleProvider(id, !currentEnabled);
+      if (updated) {
+        setLiveProviders((prev) => prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
+      }
       setIntegrationMsg({ text: `प्रोवाइडर स्थिति सफलतापूर्वक बदली गई।` });
-      loadIntegrationData();
+      loadApiPoolData();
     } catch (err: any) {
       setIntegrationMsg({ text: err.message || 'स्थिति बदलने में विफल', isError: true });
     }
@@ -470,8 +498,11 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
   const handleTestProviderHealth = async (id: string) => {
     try {
       const res = await apiClient.integrations.testHealth(id);
+      if (res) {
+        setLiveProviders((prev) => prev.map((p) => (p.id === res.id ? { ...p, ...res } : p)));
+      }
       setIntegrationMsg({ text: `${res.name}: लाइव हेल्थ चेक संपन्न [स्थिति: ${res.healthStatus}, लेटेंसी: ${res.avgLatencyMs}ms]` });
-      loadIntegrationData();
+      loadApiPoolData();
     } catch (err: any) {
       setIntegrationMsg({ text: err.message || 'हेल्थ टेस्ट विफल', isError: true });
     }
@@ -479,18 +510,29 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 
   const handleUpdateProviderKey = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedProviderForEdit || !editKeyInput.trim()) return;
+    if (!selectedProviderForEdit || !editKeyInput.trim() || savingKey) return;
     setSavingKey(true);
     try {
-      await apiClient.integrations.updateProvider(selectedProviderForEdit.id, {
+      const targetName = selectedProviderForEdit.name;
+      const updated = await apiClient.integrations.updateProvider(selectedProviderForEdit.id, {
         apiKey: editKeyInput.trim(),
         isEnabled: true,
       });
-      setIntegrationMsg({ text: `✨ ${selectedProviderForEdit.name}: API Key सफलतापूर्वक अपडेट व सक्रिय कर दी गई!` });
+      if (updated) {
+        setLiveProviders((prev) => prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
+      }
       setShowUpdateKeyModal(false);
       setEditKeyInput('');
       setSelectedProviderForEdit(null);
-      loadIntegrationData();
+      setIntegrationMsg({ text: `✨ ${targetName}: API Key सफलतापूर्वक अपडेट व स्थायी रूप से सक्रिय कर दी गई!` });
+      setApiSavePopup({
+        title: 'API Key सफलतापूर्वक अपडेट हो गई!',
+        providerName: updated?.name || targetName,
+        maskedCredential: updated?.maskedCredential,
+        isPrimary: Boolean(updated?.isPrimary),
+        message: 'यह API Key स्थायी डेटाबेस (Firestore) में एन्क्रिप्ट होकर सुरक्षित हो गई है और तुरंत AI रीराइट व न्यूज़ रूम में सक्रिय रहेगी।',
+      });
+      loadApiPoolData();
     } catch (err: any) {
       setIntegrationMsg({ text: err.message || 'Key अपडेट विफल', isError: true });
     } finally {
@@ -500,9 +542,18 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 
   const handleSetPrimaryProvider = async (id: string, name: string) => {
     try {
-      await apiClient.integrations.setPrimaryProvider(id);
+      const updated = await apiClient.integrations.setPrimaryProvider(id);
+      if (updated) {
+        setLiveProviders((prev) =>
+          prev.map((p) => ({
+            ...p,
+            isPrimary: p.id === updated.id,
+            ...(p.id === updated.id ? updated : {}),
+          }))
+        );
+      }
       setIntegrationMsg({ text: `⭐ "${name}" को प्राथमिक AI प्रोवाइडर सेट किया गया! अन्य सक्रिय कुंजियाँ ऑटो-स्विच बैकअप के रूप में कार्य करेंगी।` });
-      loadIntegrationData();
+      loadApiPoolData();
     } catch (err: any) {
       setIntegrationMsg({ text: err.message || 'प्राथमिक प्रोवाइडर सेट करने में विफल', isError: true });
     }
@@ -510,7 +561,8 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
 
   const handleAddProviderSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newProvName.trim() || !newProvKey.trim()) return;
+    if (!newProvName.trim() || !newProvKey.trim() || savingNewProvider) return;
+    setSavingNewProvider(true);
     try {
       const typeMap: Record<string, string> = {
         GEMINI: 'gemini',
@@ -535,14 +587,29 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
         costPer1kInputTokensUsd: 0.0015,
         costPer1kOutputTokensUsd: 0.002,
       });
+      setLiveProviders((prev) => {
+        const next = created.isPrimary
+          ? prev.map((p) => (p.category === 'ai_services' ? { ...p, isPrimary: false } : p))
+          : prev;
+        return [...next.filter((p) => p.id !== created.id), created];
+      });
       setShowAddProviderModal(false);
       setNewProvName('');
       setNewProvKey('');
       setNewProvBaseUrl('');
-      setIntegrationMsg({ text: `✨ नया API प्रोवाइडर "${created.name}" पूल में जोड़कर सक्रिय कर दिया गया!` });
-      loadIntegrationData();
+      setIntegrationMsg({ text: `✨ नया API प्रोवाइडर "${created.name}" पूल में स्थायी रूप से जुड़कर सक्रिय कर दिया गया!` });
+      setApiSavePopup({
+        title: 'API प्रोवाइडर सफलतापूर्वक सुरक्षित हो गया!',
+        providerName: created.name,
+        maskedCredential: created.maskedCredential,
+        isPrimary: Boolean(created.isPrimary),
+        message: 'आपकी नई API Key स्थायी डेटाबेस (Firestore) में सुरक्षित सेव होकर सक्रिय हो गई है। अब रिफ्रेश करने की आवश्यकता नहीं है।',
+      });
+      loadApiPoolData();
     } catch (err: any) {
       setIntegrationMsg({ text: `प्रोवाइडर जोड़ने में त्रुटि: ${err.message}`, isError: true });
+    } finally {
+      setSavingNewProvider(false);
     }
   };
 
@@ -1096,6 +1163,7 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                 setReviewQueueInitialTab('PUBLISHED');
                 setReviewQueueSignal((s) => s + 1);
                 setActiveTab('review_queue');
+                window.dispatchEvent(new CustomEvent('bnw_feed_refresh_needed'));
               }}
               className={`py-1.5 px-2.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === 'review_queue' && reviewQueueInitialTab === 'PUBLISHED'
@@ -3574,16 +3642,25 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                         <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
                           <button
                             type="button"
+                            disabled={savingNewProvider}
                             onClick={() => setShowAddProviderModal(false)}
-                            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg cursor-pointer"
+                            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg cursor-pointer disabled:opacity-50"
                           >
                             रद्द करें
                           </button>
                           <button
                             type="submit"
-                            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg shadow-sm cursor-pointer"
+                            disabled={savingNewProvider || !newProvName.trim() || !newProvKey.trim()}
+                            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg shadow-sm cursor-pointer disabled:opacity-60 inline-flex items-center gap-2"
                           >
-                            प्रोवाइडर सुरक्षित करें
+                            {savingNewProvider ? (
+                              <>
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                <span>सुरक्षित हो रहा है...</span>
+                              </>
+                            ) : (
+                              'प्रोवाइडर सुरक्षित करें'
+                            )}
                           </button>
                         </div>
                       </form>
@@ -3657,6 +3734,48 @@ export const AdminControlScreen: React.FC<AdminControlScreenProps> = ({
                           </button>
                         </div>
                       </form>
+                    </div>
+                  </div>
+                )}
+
+                {/* Prominent Save Confirmation Popup Modal (Add / Update API Key) */}
+                {apiSavePopup && (
+                  <div className="fixed inset-0 z-[70] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-2 border-emerald-400 space-y-4 text-xs">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                          <CheckCircle2 className="w-6 h-6" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-base font-black text-slate-900">{apiSavePopup.title}</h3>
+                          <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">{apiSavePopup.message}</p>
+                        </div>
+                      </div>
+                      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-700">प्रोवाइडर:</span>
+                          <span className="font-black text-slate-900 truncate">{apiSavePopup.providerName}</span>
+                        </div>
+                        {apiSavePopup.maskedCredential && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-700">सुरक्षित Key:</span>
+                            <span className="font-mono font-bold text-emerald-800">{apiSavePopup.maskedCredential}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-700">स्थिति:</span>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">
+                            {apiSavePopup.isPrimary ? 'सक्रिय • PRIMARY' : 'सक्रिय • HEALTHY'}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setApiSavePopup(null)}
+                        className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl shadow-xs cursor-pointer"
+                      >
+                        ठीक है (OK)
+                      </button>
                     </div>
                   </div>
                 )}

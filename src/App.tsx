@@ -667,7 +667,7 @@ export const App: React.FC = () => {
     async function fetchPublishedWithRetry(attempts = 3): Promise<ArticleDetail[]> {
       for (let i = 0; i < attempts; i++) {
         try {
-          const res = await apiClient.publicNews.fetchArticles({ status: 'PUBLISHED', limit: 60 });
+          const res = await apiClient.publicNews.fetchArticles({ status: 'PUBLISHED', limit: 120 });
           if (Array.isArray(res?.items) && (res.items.length > 0 || i === attempts - 1)) {
             return res.items;
           }
@@ -685,11 +685,13 @@ export const App: React.FC = () => {
         fetchPublishedWithRetry(3)
           .then((items) => {
             if (!isMounted || !Array.isArray(items)) return;
-            setArticles(items);
-            try {
-              localStorage.setItem('bnw_cached_pub_articles_v1', JSON.stringify(items.slice(0, 40)));
-            } catch {
-              // ignore storage quota errors
+            if (items.length > 0) {
+              setArticles(items);
+              try {
+                localStorage.setItem('bnw_cached_pub_articles_v1', JSON.stringify(items.slice(0, 60)));
+              } catch {
+                // ignore storage quota errors
+              }
             }
           })
           .catch(() => {});
@@ -1266,32 +1268,9 @@ export const App: React.FC = () => {
         })
         .catch(() => {});
     } catch (err: any) {
-      console.warn('[Newsroom Publish] Local fallback:', err?.message);
-      if (!target) return;
-      const publishedArticle: ArticleDetail = {
-        ...target,
-        ...metaObj,
-        title: reviewPayload.updatedTitle || target.title,
-        content: reviewPayload.updatedContent || target.content,
-        featuredImage: reviewPayload.featuredImage || target.featuredImage,
-        imageUrl: reviewPayload.imageUrl || target.imageUrl,
-        status: 'PUBLISHED',
-        publishedAt: new Date().toISOString(),
-        factChecked: true,
-        factCheckScore: 98,
-      };
-
-      setArticles((prev) => [publishedArticle, ...prev.filter((a) => a.id !== articleId)]);
-      setPendingStories((prev) => prev.filter((a) => a.id !== articleId));
-      setReporterDrafts((prev) =>
-        prev.map((d) => (d.id === articleId ? { ...d, status: 'PUBLISHED' } : d))
-      );
-      if (publishedArticle.isBreaking) {
-        setActiveAlert({
-          title: publishedArticle.title,
-          district: publishedArticle.districtName || 'मध्य प्रदेश',
-        });
-      }
+      console.error('[Newsroom Publish] Backend save failed:', err?.message);
+      setShareToast(`⚠️ खबर प्रकाशित नहीं हो सकी: ${err?.message || 'सर्वर/डेटाबेस त्रुटि। कृपया पुनः प्रयास करें।'}`);
+      setTimeout(() => setShareToast(null), 6000);
     }
   };
 

@@ -4714,7 +4714,8 @@ export async function handleApiRequest(req, res) {
     }
 
     const items = result.items || result.articles || [];
-    if (isPublicPublishedQuery) {
+    // Never cache empty published results (protects against transient Firestore cold-start errors)
+    if (isPublicPublishedQuery && items.length > 0) {
       PUBLIC_ARTICLES_CACHE.set(cacheKey, {
         expiresAt: Date.now() + PUBLIC_ARTICLES_CACHE_TTL_MS,
         items,
@@ -6356,7 +6357,8 @@ export async function handleApiRequest(req, res) {
 
   // Sync saved API Pool keys from Firestore/persistence before any AI or RSS processing
   if ((pathname.startsWith('/api/v1/ai/') || pathname.startsWith('/api/v1/rss/')) && typeof providerRegistry.syncFromPersistence === 'function') {
-    await providerRegistry.syncFromPersistence();
+    const forceSync = pathname === '/api/v1/ai/newsroom-rewrite' && aiProviderPool.getOrderedCandidateEntries().length === 0;
+    await providerRegistry.syncFromPersistence(forceSync);
   }
 
   // 10a. AI Providers & Models Information
@@ -7111,6 +7113,7 @@ export async function handleApiRequest(req, res) {
         ? (providerRegistry.getPersistenceRecord(created.id) || created)
         : created;
       await adapter.saveApiProvider(persistRecord, user);
+      providerRegistry._lastSyncAt = 0;
       adapter.addAuditLog(user?.fullName || 'एडमिन', 'API_POOL', 'PROVIDER_REGISTERED', `नया API प्रोवाइडर पंजीकृत: ${created.name} (${created.providerId})`, req);
       return sendSuccess(res, created, 201);
     } catch (err) {
@@ -7187,16 +7190,24 @@ export async function handleApiRequest(req, res) {
     }
     const providerId = apiPoolProviderIdMatch[1];
     const body = await parseRequestBody(req);
-    const updated = await providerRegistry.updateProvider(providerId, body, user);
-    if (!updated) {
-      return sendError(res, 404, 'ERR_NOT_FOUND', 'प्रोवाइडर नहीं मिला।');
+    try {
+      if (typeof providerRegistry.syncFromPersistence === 'function') {
+        await providerRegistry.syncFromPersistence(false);
+      }
+      const updated = await providerRegistry.updateProvider(providerId, body, user);
+      if (!updated) {
+        return sendError(res, 404, 'ERR_NOT_FOUND', 'प्रोवाइडर नहीं मिला।');
+      }
+      const persistRecord = typeof providerRegistry.getPersistenceRecord === 'function'
+        ? (providerRegistry.getPersistenceRecord(updated.id) || updated)
+        : updated;
+      await adapter.saveApiProvider(persistRecord, user);
+      providerRegistry._lastSyncAt = 0;
+      adapter.addAuditLog(user?.fullName || 'एडमिन', 'API_POOL', 'PROVIDER_UPDATED', `API प्रोवाइडर अपडेट हुआ: ${updated.name}`, req);
+      return sendSuccess(res, updated);
+    } catch (err) {
+      return sendError(res, err?.statusCode || 500, err?.code || 'ERR_PROVIDER_UPDATE_FAILED', err?.message || 'प्रोवाइडर अपडेट विफल।');
     }
-    const persistRecord = typeof providerRegistry.getPersistenceRecord === 'function'
-      ? (providerRegistry.getPersistenceRecord(updated.id) || updated)
-      : updated;
-    await adapter.saveApiProvider(persistRecord, user);
-    adapter.addAuditLog(user?.fullName || 'एडमिन', 'API_POOL', 'PROVIDER_UPDATED', `API प्रोवाइडर अपडेट हुआ: ${updated.name}`, req);
-    return sendSuccess(res, updated);
   }
 
   // 11f-2. Delete Provider (Admin Only)
@@ -7303,7 +7314,8 @@ export async function handleApiRequest(req, res) {
     try {
       let fallbackMeta = {};
       if (!GENERATED_WEB_RSS_FEEDS.has(feedId)) {
-        const allSources = await adapter.listRssSources({});
+        const listFn = adapter.getRssSources || adapter.listRssSources;
+        const allSources = listFn ? await listFn.call(adapter, {}) : { items: [] };
         const match = (allSources.items || []).find((s) =>
           String(s.feedUrl || '').includes(`feedId=${feedId}`)
         );

@@ -330,14 +330,14 @@ export async function enrichWebArticlesInParallel(
     })
     .slice(0, maxCount);
 
-  // Process in parallel chunks of 4 (fast, polite, avoids Cloud Run socket spikes)
-  const chunkSize = 4;
+  // Process in parallel chunks of 6 (faster Web-to-RSS conversion with polite timeout)
+  const chunkSize = 6;
   for (let i = 0; i < targets.length; i += chunkSize) {
     const chunk = targets.slice(i, i + chunkSize);
     await Promise.allSettled(
       chunk.map(async (item) => {
         try {
-          const sub = await RssManagerClass.fetchExternalDocument(item.sourceUrl, 'text/html,application/xhtml+xml', 5000);
+          const sub = await RssManagerClass.fetchExternalDocument(item.sourceUrl, 'text/html,application/xhtml+xml', 3800);
           if (!sub?.ok || !sub?.text) return;
           const html = sub.text;
 

@@ -398,16 +398,29 @@ export function paraphraseHeadline(rawTitle = '', placeLabel = '') {
   }
 
   // Genuine headline rewriting & restructuring (avoid verbatim copy-paste)
+  const originalHeadlineClean = text;
   text = paraphraseSentenceTone(text)
     .replace(/\bकी टीम\b/g, 'दल')
     .replace(/\bबनाने का आरोप\b/g, 'तैयार करने के गंभीर आरोप')
     .replace(/\bसे बाहर,/g, 'से निष्कासित;')
     .replace(/\s+:\s+/g, ' — ')
+    .replace(/;\s*/g, ' — ')
+    .replace(/मांगी\s+कार्रवाई\s+की\s+रिपोर्ट/g, 'कार्रवाई पर तलब की विस्तृत रिपोर्ट')
+    .replace(/को\s+अगली\s+सुनवाई/g, 'को होगी अगली अहम सुनवाई')
+    .replace(/\bजब्त\b/g, 'बरामद')
+    .replace(/\bगिरफ्तार\b/g, 'हिरासत में लिया गया')
     .replace(/\bबड़ी खबर\b/g, 'अहम अपडेट')
     .replace(/\bहुआ बड़ा हादसा\b/g, 'भीषण दुर्घटना से हड़कंप')
     .replace(/\bलगेगी\b/g, 'की स्थापना होगी')
     .replace(/\bडाला जाएगा\b/g, 'का कार्य प्रारंभ')
     .trim();
+
+  if (text === originalHeadlineClean && text.includes(' — ')) {
+    const [a, b] = text.split(' — ').map((s) => s.trim());
+    if (a && b && a.length >= 10 && b.length >= 10) {
+      text = `${b}: ${a}`;
+    }
+  }
 
   const effectivePlace = sanitizePlaceLabel(detectLocationFromText(text, safePlace));
   if (effectivePlace && !text.startsWith(effectivePlace) && !text.includes(`${effectivePlace}:`)) {
@@ -662,7 +675,12 @@ ${sourceBodyForPrompt}
           aiFallbackReason = 'AI से अपूर्ण JSON प्रारूप प्राप्त हुआ';
         }
       } else {
-        aiFallbackReason = 'सभी सक्रिय AI कुंजियाँ अनुपलब्ध या कोटा सीमा पर रहीं';
+        const lastFail = Array.isArray(aiRes.switchedFrom) && aiRes.switchedFrom.length > 0
+          ? aiRes.switchedFrom[aiRes.switchedFrom.length - 1]?.error
+          : '';
+        aiFallbackReason = lastFail
+          ? `लाइव AI कॉल विफल: ${String(lastFail).slice(0, 180)}`
+          : 'सभी सक्रिय AI कुंजियाँ अनुपलब्ध या कोटा सीमा पर रहीं';
       }
     } catch (err) {
       aiFallbackReason = err?.message || 'AI रीराइट त्रुटि';

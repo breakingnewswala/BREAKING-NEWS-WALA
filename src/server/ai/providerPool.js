@@ -667,7 +667,7 @@ export class ProviderPoolManager {
   async _callGemini({ apiKey, baseUrl = 'https://generativelanguage.googleapis.com/v1beta', systemPrompt, userPrompt, model, timeoutMs = 24000, temperature = 0.2, maxTokens = 3500, responseMimeType = null }) {
     const keyToUse = apiKey || this.geminiKey;
     const cleanBase = String(baseUrl || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
-    const candidateModels = [...new Set([model || AI_MODELS.GEMINI_FLASH, AI_MODELS.GEMINI_FLASH_LATEST, AI_MODELS.GEMINI_FLASH])];
+    const candidateModels = [...new Set([model || AI_MODELS.GEMINI_FLASH, AI_MODELS.GEMINI_FLASH_LATEST, AI_MODELS.GEMINI_FLASH, 'gemini-2.0-flash'])];
     let lastErr = null;
 
     for (const targetModel of candidateModels) {
@@ -697,22 +697,36 @@ export class ProviderPoolManager {
           generationConfig,
         };
 
+        const geminiHeaders = {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': keyToUse,
+        };
+
         let res = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: geminiHeaders,
           body: JSON.stringify(payload),
           signal: controller.signal,
         });
 
-        // Retry without thinkingConfig if a custom/alias endpoint rejects it with 400
-        if (res.status === 400 && generationConfig.thinkingConfig) {
+        // Retry without thinkingConfig / responseMimeType if a model/endpoint rejects optional flags with 400
+        if (res.status === 400 && (generationConfig.thinkingConfig || generationConfig.responseMimeType)) {
           delete generationConfig.thinkingConfig;
           res = await fetch(url, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: geminiHeaders,
             body: JSON.stringify(payload),
             signal: controller.signal,
           });
+          if (res.status === 400 && generationConfig.responseMimeType) {
+            delete generationConfig.responseMimeType;
+            res = await fetch(url, {
+              method: 'POST',
+              headers: geminiHeaders,
+              body: JSON.stringify(payload),
+              signal: controller.signal,
+            });
+          }
         }
 
         if (!res.ok) {
@@ -871,9 +885,10 @@ export class ProviderPoolManager {
     const promptBody = taskPrompt || userPrompt;
     const requestedProvider = providerName || this.forcedProvider;
 
+    const failoverTrail = [];
+
     if (requestedProvider !== AI_PROVIDERS.MOCK) {
       const candidates = this.getOrderedCandidateEntries(requestedProvider);
-      const failoverTrail = [];
 
       for (const entry of candidates) {
         try {
@@ -957,6 +972,7 @@ export class ProviderPoolManager {
       providerName: 'BNW Deterministic Mock',
       model: 'bnw-newsroom-v1',
       executionTimeMs: latencyMs,
+      switchedFrom: failoverTrail.length > 0 ? failoverTrail : undefined,
     };
   }
 
