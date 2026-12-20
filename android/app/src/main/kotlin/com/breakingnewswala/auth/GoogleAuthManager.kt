@@ -14,6 +14,10 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.CancellationException
@@ -114,6 +118,62 @@ class GoogleAuthManager(private val appContext: Context) {
         } catch (e: Exception) {
             Log.e("GoogleAuthManager", "Google Sign-In failed", e)
             Result.failure(e)
+        }
+    }
+
+    suspend fun signInWithEmailPassword(email: String, password: String): Result<FirebaseUser> {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank() || password.isBlank()) {
+            return Result.failure(IllegalArgumentException("कृपया ईमेल आईडी और पासवर्ड दोनों दर्ज करें।"))
+        }
+        return try {
+            val authResult = auth.signInWithEmailAndPassword(cleanEmail, password).await()
+            val user = authResult.user
+                ?: return Result.failure(IllegalStateException("साइन-इन पूरा नहीं हो सका। पुनः प्रयास करें।"))
+            Result.success(user)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthInvalidUserException) {
+            Result.failure(IllegalStateException("यह ईमेल आईडी पंजीकृत नहीं है। कृपया सही ईमेल दर्ज करें या नया खाता बनाएं।"))
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            Result.failure(IllegalStateException("गलत ईमेल आईडी या पासवर्ड। कृपया पुनः जांचकर प्रयास करें।"))
+        } catch (e: Exception) {
+            Log.e("GoogleAuthManager", "Email Sign-In failed", e)
+            Result.failure(
+                IllegalStateException(
+                    e.localizedMessage ?: "ईमेल साइन-इन असफल रहा। कृपया पुनः प्रयास करें।"
+                )
+            )
+        }
+    }
+
+    suspend fun registerWithEmailPassword(email: String, password: String): Result<FirebaseUser> {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank() || password.length < 6) {
+            return Result.failure(
+                IllegalArgumentException("कृपया मान्य ईमेल और कम से कम 6 अक्षरों का पासवर्ड दर्ज करें।")
+            )
+        }
+        return try {
+            val authResult = auth.createUserWithEmailAndPassword(cleanEmail, password).await()
+            val user = authResult.user
+                ?: return Result.failure(IllegalStateException("खाता बनाने में समस्या आई। पुनः प्रयास करें।"))
+            Result.success(user)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthWeakPasswordException) {
+            Result.failure(IllegalStateException("पासवर्ड कमजोर है। कम से कम 6 अक्षरों का पासवर्ड चुनें।"))
+        } catch (e: FirebaseAuthUserCollisionException) {
+            Result.failure(IllegalStateException("यह ईमेल आईडी पहले से पंजीकृत है। कृपया साइन इन करें।"))
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            Result.failure(IllegalStateException("कृपया मान्य ईमेल पता दर्ज करें।"))
+        } catch (e: Exception) {
+            Log.e("GoogleAuthManager", "Email Sign-Up failed", e)
+            Result.failure(
+                IllegalStateException(
+                    e.localizedMessage ?: "खाता बनाने में त्रुटि हुई। कृपया पुनः प्रयास करें।"
+                )
+            )
         }
     }
 

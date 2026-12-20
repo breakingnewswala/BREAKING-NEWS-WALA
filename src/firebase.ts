@@ -3,6 +3,8 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
   type User as FirebaseUser,
@@ -183,11 +185,47 @@ export async function signInWithGoogle(): Promise<FirebaseUser> {
   return activeSignInPromise;
 }
 
+export async function signInWithEmail(email: string, password: string): Promise<FirebaseUser> {
+  const cleanEmail = email.trim();
+  if (!cleanEmail || !password) {
+    const err = new Error('कृपया ईमेल आईडी और पासवर्ड दोनों दर्ज करें।') as Error & { code?: string };
+    err.code = 'auth/missing-credentials';
+    throw err;
+  }
+  const result = await signInWithEmailAndPassword(auth, cleanEmail, password);
+  return result.user;
+}
+
+export async function signUpWithEmail(email: string, password: string): Promise<FirebaseUser> {
+  const cleanEmail = email.trim();
+  if (!cleanEmail || password.length < 6) {
+    const err = new Error('कृपया मान्य ईमेल और कम से कम 6 अक्षरों का पासवर्ड दर्ज करें।') as Error & { code?: string };
+    err.code = 'auth/weak-password';
+    throw err;
+  }
+  const result = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+  return result.user;
+}
+
 export function getFirebaseAuthErrorMessage(error: any): string {
   const code = error?.code || '';
   const host = typeof window !== 'undefined' ? window.location.hostname : '';
 
   switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'गलत ईमेल आईडी या पासवर्ड। कृपया पुनः जांचकर प्रयास करें।';
+    case 'auth/invalid-email':
+      return 'कृपया मान्य ईमेल पता दर्ज करें (उदा. name@example.com)।';
+    case 'auth/email-already-in-use':
+      return 'यह ईमेल आईडी पहले से पंजीकृत है। कृपया साइन इन करें।';
+    case 'auth/weak-password':
+      return 'पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।';
+    case 'auth/user-disabled':
+      return 'यह उपयोगकर्ता खाता निष्क्रिय कर दिया गया है। सहायता के लिए संपर्क करें।';
+    case 'auth/missing-credentials':
+      return error?.message || 'कृपया ईमेल आईडी और पासवर्ड दोनों दर्ज करें।';
     case 'auth/unauthorized-domain':
       return `डोमेन अधिकृत नहीं है (auth/unauthorized-domain): Firebase Console → Authentication → Settings → Authorized domains में "${host}" जोड़ें।`;
     case 'auth/popup-closed-by-user':
@@ -197,15 +235,15 @@ export function getFirebaseAuthErrorMessage(error: any): string {
     case 'auth/popup-blocked':
       return 'ब्राउज़र ने Google साइन-इन पॉपअप ब्लॉक कर दिया है। कृपया एड्रेस बार में पॉपअप की अनुमति (Allow Popups) दें।';
     case 'auth/operation-not-allowed':
-      return 'Firebase Console → Authentication → Sign-in method में Google प्रोवाइडर सक्षम (Enable) नहीं है।';
+      return 'Firebase Console → Authentication → Sign-in method में यह साइन-इन विकल्प सक्षम (Enable) नहीं है।';
     case 'auth/network-request-failed':
-      return 'नेटवर्क कनेक्शन समस्या के कारण Google लॉगिन नहीं हो सका। इंटरनेट जांचें और पुनः प्रयास करें।';
+      return 'नेटवर्क कनेक्शन समस्या के कारण लॉगिन नहीं हो सका। इंटरनेट जांचें और पुनः प्रयास करें।';
     case 'auth/too-many-requests':
       return 'बहुत अधिक प्रयास किए गए। कृपया कुछ सेकंड बाद पुनः प्रयास करें।';
     default:
       return error?.message
-        ? `Google साइन-इन विफल (${code || 'error'}): ${error.message}`
-        : 'Google साइन-इन में समस्या आई। कृपया पुनः प्रयास करें।';
+        ? `साइन-इन विफल (${code || 'error'}): ${error.message}`
+        : 'साइन-इन में समस्या आई। कृपया पुनः प्रयास करें।';
   }
 }
 

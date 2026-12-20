@@ -133,9 +133,9 @@ export const Footer: React.FC<FooterProps> = ({
               <span>आधिकारिक ईमेल संपर्क</span>
             </div>
             <p className="text-[11px] text-slate-300 leading-relaxed">
-              संपादक: <span className="text-white font-semibold">editor@breakingnewswala.com</span>
+              संपादक: <a href="mailto:editor@breakingnewswala.com" className="text-white font-semibold hover:underline">editor@breakingnewswala.com</a>
               <br />
-              जनसंपर्क: <span className="text-amber-300 font-semibold">press@khabridas.com</span>
+              शिकायत निवारण: <a href="mailto:grievance@breakingnewswala.com" className="text-amber-300 font-semibold hover:underline">grievance@breakingnewswala.com</a>
             </p>
           </div>
 
@@ -145,7 +145,7 @@ export const Footer: React.FC<FooterProps> = ({
               <span>हेल्पलाइन / समाचार कक्ष</span>
             </div>
             <p className="text-[11px] text-slate-200 font-bold leading-relaxed">
-              96698-02408 / 0755-4141402
+              <a href="tel:+919669802408" className="hover:underline">96698-02408</a> / <a href="tel:+917554141402" className="hover:underline">0755-4141402</a>
             </p>
             <span className="text-[10px] text-slate-300">24×7 न्यूज़ डेस्क व पाठक सहायता</span>
           </div>

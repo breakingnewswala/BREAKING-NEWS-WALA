@@ -4,6 +4,24 @@ import androidx.annotation.Keep
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+const val DEFAULT_PUBLISHER_NAME = "ब्रेकिंग न्यूज़ वाला"
+
+fun formatArticleTimestampHi(timestamp: Timestamp?): String {
+    if (timestamp == null) return "ताज़ा अपडेट"
+    val millis = timestamp.toDate().time
+    val diffMin = (System.currentTimeMillis() - millis) / 60_000L
+    if (diffMin in 0..1) return "अभी-अभी"
+    if (diffMin in 2..59) return "$diffMin मिनट पहले"
+    if (diffMin in 60..1439) return "${diffMin / 60} घंटे पहले"
+    val sdf = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale("hi", "IN")).apply {
+        timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+    }
+    return sdf.format(timestamp.toDate())
+}
 
 enum class UserRole(val labelHi: String) {
     READER("पाठक"),
@@ -79,11 +97,16 @@ data class NewsArticle(
     val viewCount: Int = 0,
     val editorialNote: String? = null,
     val aiScore: Int? = null,
+    val publisherName: String? = null,
+    val sourceUrl: String? = null,
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
 ) {
     val articleStatus: ArticleStatus
         get() = ArticleStatus.fromRaw(status)
+
+    val displayPublisher: String
+        get() = publisherName?.takeIf { it.isNotBlank() } ?: DEFAULT_PUBLISHER_NAME
 
     val isSeedArticle: Boolean
         get() = id.startsWith("seed_")

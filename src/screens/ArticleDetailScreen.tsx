@@ -675,8 +675,16 @@ export const ArticleDetailScreen: React.FC<ArticleDetailScreenProps> = ({
                 {article.authorName === 'राजेश पटेल' ? 'न्यूज़ रूम डैशबोर्ड' : (article.authorName || 'न्यूज़ रूम डैशबोर्ड')}
                 <CheckCircle className="w-3.5 h-3.5 text-blue-600 inline" />
               </p>
-              <p className="text-[11px] text-slate-500">
-                {article.authorRole || 'संवाददाता'} • {formatNewsTimestamp(article.publishedAt || article.createdAt)}
+              <p className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <span>{article.authorRole || 'संवाददाता'}</span>
+                <span>•</span>
+                <span className="font-semibold text-slate-700">
+                  प्रकाशक / स्रोत: {(article as any).sourceName || 'ब्रेकिंग न्यूज़ वाला'}
+                </span>
+                <span>•</span>
+                <time dateTime={article.publishedAt || article.createdAt || undefined}>
+                  {formatNewsTimestamp(article.publishedAt || article.createdAt)}
+                </time>
               </p>
             </div>
           </div>

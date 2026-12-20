@@ -375,11 +375,13 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
               <p className="text-[11px] text-slate-700 leading-relaxed">
                 किसी भी लेख, तथ्य-त्रुटि या आपत्तिजनक टिप्पणी के सुधार हेतु हमारे नोडल अधिकारी से 24 घंटे में संपर्क करें।
               </p>
-              <div className="pt-2 border-t border-amber-200/60 text-xs space-y-1">
-                <p className="text-slate-900 font-bold">अधिवक्ता राजेश सक्सेना</p>
-                <p className="text-slate-600 text-[11px]">grievance@breakingnewswala.com</p>
-                <p className="text-slate-600 text-[11px]">96698-02408 / 0755-4141402</p>
-              </div>
+                  <div className="pt-2 border-t border-amber-200/60 text-xs space-y-1">
+                    <p className="text-slate-900 font-bold">अधिवक्ता राजेश सक्सेना</p>
+                    <a href="mailto:grievance@breakingnewswala.com" className="block text-red-700 hover:underline text-[11px] font-semibold">grievance@breakingnewswala.com</a>
+                    <p className="text-slate-600 text-[11px]">
+                      <a href="tel:+919669802408" className="hover:underline">96698-02408</a> / <a href="tel:+917554141402" className="hover:underline">0755-4141402</a>
+                    </p>
+                  </div>
             </div>
           </aside>
 
@@ -490,7 +492,9 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
 
                 <div className="p-4 rounded-xl bg-slate-100 border border-slate-300 text-xs space-y-2">
                   <strong className="text-slate-900 block font-bold">डेटा सुरक्षा अधिकारी संपर्क:</strong>
-                  <p>ईमेल: privacy@breakingnewswala.com | मुख्य कार्यालय: प्रेस परिसर, एमपी नगर जोन-1, भोपाल (मप्र) 462011</p>
+                  <p>
+                    ईमेल: <a href="mailto:privacy@breakingnewswala.com" className="text-red-700 font-semibold hover:underline">privacy@breakingnewswala.com</a> | फोन: <a href="tel:+919669802408" className="font-semibold hover:underline">96698-02408</a> / <a href="tel:+917554141402" className="font-semibold hover:underline">0755-4141402</a> | मुख्य कार्यालय: 1st Floor, Infront Of RKMP Railway Station, F-7, Dynasty Apartment, E-2, Arera Colony, Bhopal, Madhya Pradesh 462016
+                  </p>
                 </div>
               </article>
             )}
@@ -715,13 +719,15 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
                     </div>
                     <div>
                       <p className="text-slate-500">आधिकारिक संपर्क ईमेल:</p>
-                      <p className="text-red-700 font-bold text-sm">grievance@breakingnewswala.com</p>
-                      <p className="text-slate-600">हेल्पलाइन: 96698-02408 / 0755-4141402</p>
+                      <a href="mailto:grievance@breakingnewswala.com" className="block text-red-700 font-bold text-sm hover:underline">grievance@breakingnewswala.com</a>
+                      <p className="text-slate-600">
+                        हेल्पलाइन: <a href="tel:+919669802408" className="font-semibold hover:underline">96698-02408</a> / <a href="tel:+917554141402" className="font-semibold hover:underline">0755-4141402</a>
+                      </p>
                     </div>
                     <div className="md:col-span-2">
                       <p className="text-slate-500">पत्राचार का पता:</p>
                       <p className="text-slate-900 font-medium">
-                        शिकायत निवारण प्रकोष्ठ, BREAKING NEWS WALA, प्रेस परिसर, एमपी नगर जोन-1, भोपाल (मध्य प्रदेश) - 462011
+                        शिकायत निवारण प्रकोष्ठ, BREAKING NEWS WALA, 1st Floor, Infront Of RKMP Railway Station, F-7, Dynasty Apartment, E-2, Arera Colony, Bhopal, Madhya Pradesh 462016
                       </p>
                     </div>
                   </div>
@@ -1023,7 +1029,7 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
                     संपादकीय नेतृत्व एवं टीम
                   </h3>
                   <p>
-                    संपादकीय टीम में मध्य प्रदेश के वरिष्ठ पत्रकार, कानूनी सलाहकार, और फील्ड रिपोर्टर्स का एक मजबूत नेटवर्क शामिल है। हमारा मुख्य संपादकीय कार्यालय प्रेस परिसर, भोपाल में स्थित है।
+                    संपादकीय टीम में मध्य प्रदेश के वरिष्ठ पत्रकार, कानूनी सलाहकार, और फील्ड रिपोर्टर्स का एक मजबूत नेटवर्क शामिल है। हमारा मुख्य संपादकीय कार्यालय अरेरा कॉलोनी (RKMP रेलवे स्टेशन के सामने), भोपाल में स्थित है।
                   </p>
                 </section>
               </article>
@@ -1062,15 +1068,17 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-800 text-xs">
                     <div>
                       <span className="text-slate-400 block text-[11px]">संपादकीय डेस्क:</span>
-                      <strong className="text-amber-400">editor@breakingnewswala.com</strong>
+                      <a href="mailto:editor@breakingnewswala.com" className="font-bold text-amber-400 hover:underline">editor@breakingnewswala.com</a>
                     </div>
                     <div>
                       <span className="text-slate-400 block text-[11px]">विज्ञापन एवं मार्केटिंग:</span>
-                      <strong className="text-blue-400">ads@breakingnewswala.com</strong>
+                      <a href="mailto:ads@breakingnewswala.com" className="font-bold text-blue-400 hover:underline">ads@breakingnewswala.com</a>
                     </div>
                     <div>
                       <span className="text-slate-400 block text-[11px]">न्यूज़रूम हेल्पलाइन:</span>
-                      <strong className="text-white">96698-02408 / 0755-4141402</strong>
+                      <strong className="text-white">
+                        <a href="tel:+919669802408" className="hover:underline">96698-02408</a> / <a href="tel:+917554141402" className="hover:underline">0755-4141402</a>
+                      </strong>
                     </div>
                   </div>
                 </div>
@@ -1083,7 +1091,7 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     {[
-                      { div: 'भोपाल संभाग', city: 'भोपाल', addr: 'एमपी नगर जोन-1', phone: '96698-02408 / 0755-4141402' },
+                      { div: 'भोपाल संभाग', city: 'भोपाल', addr: '1st Floor, F-7, Dynasty Apartment, E-2, Arera Colony (Infront Of RKMP Railway Station)', phone: '96698-02408 / 0755-4141402' },
                       { div: 'इंदौर संभाग', city: 'इंदौर', addr: 'प्रेस क्लब मार्ग, एमजी रोड', phone: '+91 731 4920002' },
                       { div: 'ग्वालियर संभाग', city: 'ग्वालियर', addr: 'सिटी सेंटर, महाराज बाड़ा', phone: '+91 751 4920003' },
                       { div: 'जबलपुर संभाग', city: 'जबलपुर', addr: 'मालवीय चौक, गोलबाजार', phone: '+91 761 4920004' },
@@ -1120,7 +1128,7 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
                         <span>धन्यवाद! आपका संदेश सफलतापूर्वक प्राप्त हो गया है।</span>
                       </div>
                       <p className="text-xs text-emerald-900">
-                        हमारी संपादकीय टीम शीघ्र ही आपके दिए गए संपर्क सूत्र पर संपर्क करेगी।
+                        हमारी संपादकीय टीम शीघ्र ही आपके दिए गए संपर्क सूत्र पर संपर्क करेगी। तत्काल सहायता हेतु <a href="mailto:editor@breakingnewswala.com" className="font-bold underline">editor@breakingnewswala.com</a> या <a href="tel:+919669802408" className="font-bold underline">96698-02408</a> पर संपर्क करें।
                       </p>
                       <button
                         type="button"
@@ -1334,8 +1342,10 @@ export const PolicyHubScreen: React.FC<PolicyHubScreenProps> = ({
                   </p>
                   <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
                     <p className="font-bold text-slate-900">विज्ञापन एवं ब्रांड समाधान डेस्क:</p>
-                    <p className="text-slate-700">ईमेल: ads@breakingnewswala.com | फोन: 96698-02408 / 0755-4141402</p>
-                    <p className="text-slate-500">कार्यालय: प्रेस परिसर, एमपी नगर जोन-1, भोपाल (मप्र)</p>
+                    <p className="text-slate-700">
+                      ईमेल: <a href="mailto:ads@breakingnewswala.com" className="text-blue-700 font-semibold hover:underline">ads@breakingnewswala.com</a> | फोन: <a href="tel:+919669802408" className="font-semibold hover:underline">96698-02408</a> / <a href="tel:+917554141402" className="font-semibold hover:underline">0755-4141402</a>
+                    </p>
+                    <p className="text-slate-500">कार्यालय: 1st Floor, Infront Of RKMP Railway Station, F-7, Dynasty Apartment, E-2, Arera Colony, Bhopal, Madhya Pradesh 462016</p>
                   </div>
                 </section>
               </article>

@@ -9,7 +9,9 @@ import com.google.firebase.Timestamp
 import java.util.Date
 
 object SeedNewsData {
-    private val baseTime = Timestamp(Date(System.currentTimeMillis() - 1800_000L))
+    private fun hoursAgo(hours: Long): Timestamp =
+        Timestamp(Date(System.currentTimeMillis() - hours * 3600_000L))
+    private val baseTime = hoursAgo(1)
 
     val mandiRates: List<MandiRate> = listOf(
         MandiRate("mandi_1", "सोयाबीन", "इंदौर मंडी", 4650, 4420, 4810),
@@ -65,8 +67,8 @@ object SeedNewsData {
             live = false,
             viewCount = 3190,
             aiScore = 92,
-            createdAt = baseTime,
-            updatedAt = baseTime
+            createdAt = hoursAgo(2),
+            updatedAt = hoursAgo(2)
         ),
         NewsArticle(
             id = "seed_up_03",
@@ -88,8 +90,8 @@ object SeedNewsData {
             live = false,
             viewCount = 2410,
             aiScore = 89,
-            createdAt = baseTime,
-            updatedAt = baseTime
+            createdAt = hoursAgo(4),
+            updatedAt = hoursAgo(4)
         ),
         NewsArticle(
             id = "seed_mp_04",
@@ -111,8 +113,8 @@ object SeedNewsData {
             live = false,
             viewCount = 2890,
             aiScore = 91,
-            createdAt = baseTime,
-            updatedAt = baseTime
+            createdAt = hoursAgo(6),
+            updatedAt = hoursAgo(6)
         ),
         NewsArticle(
             id = "seed_rj_05",
@@ -134,8 +136,8 @@ object SeedNewsData {
             live = false,
             viewCount = 1950,
             aiScore = 88,
-            createdAt = baseTime,
-            updatedAt = baseTime
+            createdAt = hoursAgo(9),
+            updatedAt = hoursAgo(9)
         ),
         NewsArticle(
             id = "seed_sp_06",
@@ -157,8 +159,8 @@ object SeedNewsData {
             live = false,
             viewCount = 1640,
             aiScore = 90,
-            createdAt = baseTime,
-            updatedAt = baseTime
+            createdAt = hoursAgo(12),
+            updatedAt = hoursAgo(12)
         )
     )
 

@@ -62,6 +62,7 @@ import com.breakingnewswala.ui.components.BrandHeader
 import com.breakingnewswala.ui.components.NotificationsBottomSheet
 import com.breakingnewswala.ui.screens.ArticleDetailScreen
 import com.breakingnewswala.ui.screens.AuthScreen
+import com.breakingnewswala.ui.screens.ContactAndPolicyScreen
 import com.breakingnewswala.ui.screens.DeskScreen
 import com.breakingnewswala.ui.screens.EpaperScreen
 import com.breakingnewswala.ui.screens.HomeScreen
@@ -88,6 +89,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object DeskRoute
 @Serializable data object ProfileRoute
 @Serializable data class ArticleDetailRoute(val articleId: String)
+@Serializable data class ContactPolicyRoute(val section: String = "contact")
 
 private const val MASTER_ADMIN_EMAIL = "breakingnewswala.com@gmail.com"
 
@@ -161,7 +163,8 @@ private fun GuestMainApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val isDetailRoute = currentDestination?.hasRoute<ArticleDetailRoute>() == true
+    val isDetailRoute = currentDestination?.hasRoute<ArticleDetailRoute>() == true ||
+        currentDestination?.hasRoute<ContactPolicyRoute>() == true
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
@@ -255,6 +258,9 @@ private fun GuestMainApp(
                 onNavigateEpaper = { navController.navigateToTopTab(EpaperRoute) },
                 onNavigateDesk = { navController.navigateToTopTab(DeskRoute) },
                 onNavigateProfile = { navController.navigateToTopTab(ProfileRoute) },
+                onNavigateContactPolicy = { section ->
+                    navController.navigate(ContactPolicyRoute(section))
+                },
                 onSelectCategory = { cat ->
                     selectedCategory = cat
                     navController.navigateToTopTab(HomeRoute)
@@ -335,11 +341,31 @@ private fun GuestMainApp(
                     }
 
                     composable<DeskRoute> {
-                        AuthScreen(authManager = authManager, embedded = true)
+                        AuthScreen(
+                            authManager = authManager,
+                            embedded = true,
+                            onOpenContactPolicy = { section ->
+                                navController.navigate(ContactPolicyRoute(section))
+                            }
+                        )
                     }
 
                     composable<ProfileRoute> {
-                        AuthScreen(authManager = authManager, embedded = true)
+                        AuthScreen(
+                            authManager = authManager,
+                            embedded = true,
+                            onOpenContactPolicy = { section ->
+                                navController.navigate(ContactPolicyRoute(section))
+                            }
+                        )
+                    }
+
+                    composable<ContactPolicyRoute> { entry ->
+                        val route = entry.toRoute<ContactPolicyRoute>()
+                        ContactAndPolicyScreen(
+                            initialSection = route.section,
+                            onBack = { navController.popBackStack() }
+                        )
                     }
 
                     composable<ArticleDetailRoute> { entry ->
@@ -358,9 +384,12 @@ private fun GuestMainApp(
                             onIncreaseFont = { fontScale = (fontScale + 0.1f).coerceAtMost(1.5f) },
                             onDecreaseFont = { fontScale = (fontScale - 0.1f).coerceAtLeast(0.8f) },
                             onGenerateAiSummary = {
-                                promptSignIn("AI सारांश देखने के लिए कृपया Google से साइन इन करें।")
+                                promptSignIn("AI सारांश देखने के लिए कृपया साइन इन करें।")
                             },
-                            onTrackView = { /* No unauthenticated Firestore writes */ }
+                            onTrackView = { /* No unauthenticated Firestore writes */ },
+                            onOpenContactPolicy = { section ->
+                                navController.navigate(ContactPolicyRoute(section))
+                            }
                         )
                     }
                 }
@@ -442,7 +471,8 @@ private fun MainAuthenticatedApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val isDetailRoute = currentDestination?.hasRoute<ArticleDetailRoute>() == true
+    val isDetailRoute = currentDestination?.hasRoute<ArticleDetailRoute>() == true ||
+        currentDestination?.hasRoute<ContactPolicyRoute>() == true
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
@@ -534,6 +564,9 @@ private fun MainAuthenticatedApp(
                 onNavigateEpaper = { navController.navigateToTopTab(EpaperRoute) },
                 onNavigateDesk = { navController.navigateToTopTab(DeskRoute) },
                 onNavigateProfile = { navController.navigateToTopTab(ProfileRoute) },
+                onNavigateContactPolicy = { section ->
+                    navController.navigate(ContactPolicyRoute(section))
+                },
                 onSelectCategory = { cat ->
                     mainViewModel.selectCategory(cat)
                     navController.navigateToTopTab(HomeRoute)
@@ -666,7 +699,18 @@ private fun MainAuthenticatedApp(
                                 scope.launch {
                                     authManager.signOut()
                                 }
+                            },
+                            onOpenContactPolicy = { section ->
+                                navController.navigate(ContactPolicyRoute(section))
                             }
+                        )
+                    }
+
+                    composable<ContactPolicyRoute> { entry ->
+                        val route = entry.toRoute<ContactPolicyRoute>()
+                        ContactAndPolicyScreen(
+                            initialSection = route.section,
+                            onBack = { navController.popBackStack() }
                         )
                     }
 
@@ -697,7 +741,10 @@ private fun MainAuthenticatedApp(
                                     detailViewModel.generateSummary(article)
                                 }
                             },
-                            onTrackView = detailViewModel::trackViewIfNeeded
+                            onTrackView = detailViewModel::trackViewIfNeeded,
+                            onOpenContactPolicy = { section ->
+                                navController.navigate(ContactPolicyRoute(section))
+                            }
                         )
                     }
                 }

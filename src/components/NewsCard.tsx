@@ -80,7 +80,9 @@ export const NewsCard: React.FC<NewsCardProps> = ({
               </>
             )}
             <span>•</span>
-            <span className="text-slate-600 font-medium">{formatNewsTimestamp(article.publishedAt)}</span>
+            <time dateTime={article.publishedAt || article.createdAt || undefined} className="text-slate-600 font-medium">
+              {formatNewsTimestamp(article.publishedAt || article.createdAt)}
+            </time>
           </div>
           <h3 className="font-news-ui font-bold text-xs sm:text-sm text-slate-900 group-hover:text-[#ED1727] transition-colors line-clamp-2 leading-snug">
             {article.title}
@@ -140,12 +142,15 @@ export const NewsCard: React.FC<NewsCardProps> = ({
                 {article.categoryName}
               </span>
             )}
-            {article.categoryName && article.publishedAt && <span>•</span>}
-            {article.publishedAt && (
-              <span className="flex items-center gap-1">
+            {article.categoryName && (article.publishedAt || article.createdAt) && <span>•</span>}
+            {(article.publishedAt || article.createdAt) && (
+              <time
+                dateTime={article.publishedAt || article.createdAt || undefined}
+                className="flex items-center gap-1"
+              >
                 <Clock className="w-3 h-3 text-slate-400" />
-                {formatNewsTimestamp(article.publishedAt)}
-              </span>
+                {formatNewsTimestamp(article.publishedAt || article.createdAt)}
+              </time>
             )}
           </div>
 
@@ -176,6 +181,7 @@ export const NewsCard: React.FC<NewsCardProps> = ({
             </span>
             <span className="truncate text-slate-700 font-medium">
               {article.authorName || 'बीएनडब्ल्यू न्यूज़ डेस्क'}
+              <span className="text-slate-500 font-normal"> • {(article as any).sourceName || 'ब्रेकिंग न्यूज़ वाला'}</span>
             </span>
             <span title="सत्यापित संवाददाता">
               <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />

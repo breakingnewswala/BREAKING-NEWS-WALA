@@ -25,17 +25,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,6 +102,7 @@ fun AppDrawerContent(
     onNavigateEpaper: () -> Unit,
     onNavigateDesk: () -> Unit,
     onNavigateProfile: () -> Unit,
+    onNavigateContactPolicy: (String) -> Unit = {},
     onSelectCategory: (String) -> Unit,
     onSelectDistrict: (String) -> Unit,
     onSignOutOrSignIn: () -> Unit,
@@ -299,6 +304,64 @@ fun AppDrawerContent(
                     item {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                         Text(
+                            text = "संपर्क एवं नीतियां (Contact & Policies)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    item {
+                        DrawerMenuRow(
+                            label = "संपर्क करें (Contact Us)",
+                            icon = Icons.Default.Call,
+                            tint = BrandBlue,
+                            onClick = {
+                                onClose()
+                                onNavigateContactPolicy("contact")
+                            }
+                        )
+                    }
+
+                    item {
+                        DrawerMenuRow(
+                            label = "हमारे बारे में (About Us)",
+                            icon = Icons.Default.Info,
+                            tint = BrandRed,
+                            onClick = {
+                                onClose()
+                                onNavigateContactPolicy("about")
+                            }
+                        )
+                    }
+
+                    item {
+                        DrawerMenuRow(
+                            label = "संपादकीय व तथ्य-जांच नीति",
+                            icon = Icons.Default.Shield,
+                            tint = BrandEmerald,
+                            onClick = {
+                                onClose()
+                                onNavigateContactPolicy("editorial")
+                            }
+                        )
+                    }
+
+                    item {
+                        DrawerMenuRow(
+                            label = "गोपनीयता नीति (Privacy Policy)",
+                            icon = Icons.Default.PrivacyTip,
+                            tint = NavTabProfileColor,
+                            onClick = {
+                                onClose()
+                                onNavigateContactPolicy("privacy")
+                            }
+                        )
+                    }
+
+                    item {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        Text(
                             text = "खाता प्रबंधन",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -308,7 +371,7 @@ fun AppDrawerContent(
 
                     item {
                         DrawerMenuRow(
-                            label = if (isSignedIn) "साइन आउट करें" else "Google से साइन इन करें",
+                            label = if (isSignedIn) "साइन आउट करें" else "साइन इन करें (Email / Google)",
                             icon = if (isSignedIn) Icons.AutoMirrored.Filled.Logout else Icons.AutoMirrored.Filled.Login,
                             tint = if (isSignedIn) BrandRed else BrandBlue,
                             onClick = {
@@ -349,19 +412,31 @@ fun AppDrawerContent(
             }
         }
 
-        // Footer version note
+        // Footer contact & version note (Play Console News Policy compliance)
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .clickable {
+                    onClose()
+                    onNavigateContactPolicy("contact")
+                }
         ) {
-            Text(
-                text = "ब्रेकिंग न्यूज़ वाला • मध्य प्रदेश व राष्ट्रीय नेटवर्क",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-            )
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Text(
+                    text = "ब्रेकिंग न्यूज़ वाला • मध्य प्रदेश व राष्ट्रीय नेटवर्क",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "editor@breakingnewswala.com • 96698-02408",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BrandBlue
+                )
+            }
         }
     }
 }

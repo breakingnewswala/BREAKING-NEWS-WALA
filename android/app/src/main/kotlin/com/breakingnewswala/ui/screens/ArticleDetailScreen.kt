@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.breakingnewswala.ai.AiArticleSummary
 import com.breakingnewswala.data.model.NewsArticle
+import com.breakingnewswala.data.model.formatArticleTimestampHi
 import com.breakingnewswala.ui.theme.BrandBlue
 import com.breakingnewswala.ui.theme.BrandRed
 import com.breakingnewswala.ui.theme.BrandYellow
@@ -73,6 +74,7 @@ fun ArticleDetailScreen(
     onDecreaseFont: () -> Unit,
     onGenerateAiSummary: () -> Unit,
     onTrackView: (NewsArticle) -> Unit,
+    onOpenContactPolicy: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -263,7 +265,13 @@ fun ArticleDetailScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "रिपोर्ट: ${article.authorName} • ${article.viewCount} पाठक",
+                        text = "लेखक / ब्यूरो: ${article.authorName} • प्रकाशक: ${article.displayPublisher}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "प्रकाशित: ${formatArticleTimestampHi(article.createdAt ?: article.updatedAt)} • ${article.viewCount} पाठक",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -373,6 +381,38 @@ fun ArticleDetailScreen(
                         ),
                         color = MaterialTheme.colorScheme.onBackground
                     )
+
+                    Spacer(modifier = Modifier.height(24.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Editorial Attribution & Contact Notice (Play Console News Policy)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = "प्रकाशक / मूल स्रोत: ${article.displayPublisher}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "इस खबर में किसी तथ्य-त्रुटि या सुझाव हेतु हमारे संपादकीय कार्यालय से संपर्क करें: editor@breakingnewswala.com • 96698-02408",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { onOpenContactPolicy("contact") },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("संपर्क करें / शिकायत निवारण")
+                            }
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(32.dp))
                 }

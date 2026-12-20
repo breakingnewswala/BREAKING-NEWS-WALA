@@ -26,10 +26,19 @@ import {
   Palette,
   Video,
   Bot,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { AppRole, ArticleDetail, ReadingHistoryRecord } from '../types';
 import { NavTab } from '../components/BottomNav';
-import { auth, signInWithGoogle, logOut, getFirebaseAuthErrorMessage } from '../firebase';
+import {
+  auth,
+  signInWithGoogle,
+  signInWithEmail,
+  signUpWithEmail,
+  logOut,
+  getFirebaseAuthErrorMessage,
+} from '../firebase';
 import { User as FirebaseUser, onAuthStateChanged } from 'firebase/auth';
 import { getLikedArticleIds, toggleLikedArticle, subscribeLikedArticles } from '../utils/likedArticles';
 import { MasterNotificationManagerCard } from '../components/admin/MasterNotificationManagerCard';
@@ -77,6 +86,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(auth.currentUser);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authSuccess, setAuthSuccess] = useState<string | null>(null);
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [activeProfileTab, setActiveProfileTab] = useState<ProfileSectionTab | null>('overview');
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [likedIds, setLikedIds] = useState<string[]>(() => getLikedArticleIds());
@@ -251,12 +265,59 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const handleGoogleSignIn = async () => {
     setIsAuthLoading(true);
     setAuthError(null);
+    setAuthSuccess(null);
     try {
       const user = await signInWithGoogle();
       if (user) {
         setCurrentUser(user);
       }
     } catch (error: any) {
+      setAuthError(getFirebaseAuthErrorMessage(error));
+    } finally {
+      setIsAuthLoading(false);
+    }
+  };
+
+  const handleEmailAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsAuthLoading(true);
+    setAuthError(null);
+    setAuthSuccess(null);
+    const trimmedEmail = emailInput.trim();
+    if (!trimmedEmail || !passwordInput) {
+      setAuthError('कृपया ईमेल आईडी और पासवर्ड दोनों दर्ज करें।');
+      setIsAuthLoading(false);
+      return;
+    }
+    try {
+      const user =
+        authMode === 'signup'
+          ? await signUpWithEmail(trimmedEmail, passwordInput)
+          : await signInWithEmail(trimmedEmail, passwordInput);
+      if (user) {
+        setCurrentUser(user);
+        setPasswordInput('');
+        setAuthSuccess(
+          authMode === 'signup'
+            ? 'आपका पाठक खाता सफलतापूर्वक बन गया है!'
+            : 'सफलतापूर्वक साइन इन हो गया।'
+        );
+      }
+    } catch (error: any) {
+      // Fallback for backend-only staff accounts (Email/Password on /api/v1/auth/login)
+      if (authMode === 'signin' && (error?.code === 'auth/user-not-found' || error?.code === 'auth/invalid-credential')) {
+        try {
+          const backendUser = await apiClient.auth.login(trimmedEmail, passwordInput);
+          if (backendUser) {
+            setPasswordInput('');
+            onBackendLoginSuccess?.(backendUser);
+            setAuthSuccess('सफलतापूर्वक साइन इन हो गया।');
+            return;
+          }
+        } catch {
+          // Keep original Firebase error for clarity
+        }
+      }
       setAuthError(getFirebaseAuthErrorMessage(error));
     } finally {
       setIsAuthLoading(false);
@@ -435,8 +496,136 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </div>
       )}
 
+      {authSuccess && (
+        <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-2.5">
+          <div className="max-w-4xl mx-auto flex items-center justify-between gap-3 text-xs text-emerald-800 font-semibold">
+            <span>{authSuccess}</span>
+            <button
+              onClick={() => setAuthSuccess(null)}
+              className="text-emerald-700 hover:text-emerald-950 font-bold shrink-0 px-1.5"
+              aria-label="संदेश बंद करें"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Top Container: Reader Coin Reward + Vertical 1-5 Accordion Tabs */}
       <div className="max-w-4xl mx-auto px-4 py-4 space-y-3">
+        {/* Email & Password + Google Login Box (for Readers & App Review Testers) */}
+        {!isLoggedIn && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+              <div>
+                <h3 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                  <LogIn className="w-4 h-4 text-[#ED1727]" />
+                  <span>{authMode === 'signin' ? 'ईमेल और पासवर्ड से लॉगिन करें' : 'नया पाठक खाता बनाएं'}</span>
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  सभी नए खाते सामान्य &apos;पाठक&apos; (Reader / User) भूमिका में खुलते हैं।
+                </p>
+              </div>
+              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signin');
+                    setAuthError(null);
+                  }}
+                  className={`px-3 py-1 rounded-md cursor-pointer transition-colors ${
+                    authMode === 'signin' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                  }`}
+                >
+                  साइन इन
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signup');
+                    setAuthError(null);
+                  }}
+                  className={`px-3 py-1 rounded-md cursor-pointer transition-colors ${
+                    authMode === 'signup' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                  }`}
+                >
+                  नया खाता
+                </button>
+              </div>
+            </div>
+
+            <form onSubmit={handleEmailAuthSubmit} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="bnw-login-email" className="block font-bold text-slate-700 mb-1">
+                    ईमेल आईडी (Email ID)
+                  </label>
+                  <input
+                    id="bnw-login-email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="name@example.com"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#344FD6] focus:outline-hidden"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="bnw-login-password" className="block font-bold text-slate-700 mb-1">
+                    पासवर्ड (Password)
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="bnw-login-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                      required
+                      minLength={authMode === 'signup' ? 6 : 1}
+                      value={passwordInput}
+                      onChange={(e) => setPasswordInput(e.target.value)}
+                      placeholder="अपना पासवर्ड दर्ज करें"
+                      className="w-full px-3 py-2.5 pr-10 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#344FD6] focus:outline-hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'पासवर्ड छुपाएं' : 'पासवर्ड देखें'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="submit"
+                  disabled={isAuthLoading}
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-[#ED1727] hover:bg-red-700 disabled:opacity-60 text-white font-extrabold rounded-xl shadow-xs transition-colors cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>
+                    {isAuthLoading
+                      ? 'प्रमाणीकरण हो रहा है...'
+                      : authMode === 'signup'
+                      ? 'ईमेल से खाता बनाएं (Sign Up)'
+                      : 'ईमेल व पासवर्ड से साइन इन करें'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={isAuthLoading}
+                  className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
+                >
+                  <span>Google से लॉगिन करें</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
         {/* Top Reader Coin Reward Card (English Only + Recharge Coins) */}
         <div className="bg-gradient-to-br from-amber-600 via-amber-700 to-orange-700 text-white p-4 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-amber-500/40">
           <div className="flex items-center gap-3">
@@ -1043,18 +1232,46 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 संपादकीय संहिता एवं शिकायत निवारण (IT Rules 2021)
               </h3>
 
-              <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-1">
+              <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-1.5">
                 <p>
-                  <strong>शिकायत निवारण अधिकारी:</strong> सुश्री वंदना शर्मा (विधिक सलाहकार)
+                  <strong>शिकायत निवारण अधिकारी:</strong> अधिवक्ता राजेश सक्सेना (नोडल विधिक अधिकारी)
                 </p>
                 <p className="flex items-center gap-1 text-[11px]">
-                  <Mail className="w-3.5 h-3.5 text-red-600" />
-                  ईमेल: grievance@breakingnewswala.com
+                  <Mail className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                  <span>ईमेल: </span>
+                  <a href="mailto:grievance@breakingnewswala.com" className="text-red-700 font-semibold hover:underline">
+                    grievance@breakingnewswala.com
+                  </a>
                 </p>
                 <p className="flex items-center gap-1 text-[11px]">
-                  <Phone className="w-3.5 h-3.5 text-blue-600" />
-                  हेल्पलाइन: 96698-02408 / 0755-4141402 (भोपाल ब्यूरो)
+                  <Mail className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span>संपादकीय: </span>
+                  <a href="mailto:editor@breakingnewswala.com" className="text-slate-800 font-semibold hover:underline">
+                    editor@breakingnewswala.com
+                  </a>
                 </p>
+                <p className="flex items-center gap-1 text-[11px]">
+                  <Phone className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span>हेल्पलाइन: </span>
+                  <a href="tel:+919669802408" className="font-semibold hover:underline">96698-02408</a>
+                  <span> / </span>
+                  <a href="tel:+917554141402" className="font-semibold hover:underline">0755-4141402</a>
+                </p>
+                <p className="text-[11px] text-slate-600">
+                  <strong>मुख्यालय:</strong> 1st Floor, Infront Of RKMP Railway Station, F-7, Dynasty Apartment, E-2, Arera Colony, Bhopal, MP 462016
+                </p>
+                {onNavigateTab && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.location.hash = '#contact';
+                      onNavigateTab('policies');
+                    }}
+                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#344FD6] hover:underline cursor-pointer"
+                  >
+                    संपर्क करें व नीतियां पेज खोलें →
+                  </button>
+                )}
               </div>
             </div>
           </div>

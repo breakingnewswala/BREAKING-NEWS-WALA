@@ -650,13 +650,17 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({
                   IT Rules 2021 व आचार संहिता
                 </p>
                 <div className="space-y-0.5 text-slate-600">
-                  <p className="flex items-center gap-1">
-                    <Mail className="w-3 h-3 text-red-600" />
+                  <a href="mailto:editor@breakingnewswala.com" className="flex items-center gap-1 hover:text-red-700 hover:underline">
+                    <Mail className="w-3 h-3 text-red-600 shrink-0" />
+                    editor@breakingnewswala.com
+                  </a>
+                  <a href="mailto:grievance@breakingnewswala.com" className="flex items-center gap-1 hover:text-red-700 hover:underline">
+                    <Mail className="w-3 h-3 text-amber-600 shrink-0" />
                     grievance@breakingnewswala.com
-                  </p>
+                  </a>
                   <p className="flex items-center gap-1 font-semibold">
                     <Phone className="w-3 h-3 text-blue-600 shrink-0" />
-                    96698-02408 &amp; 0755-4141402
+                    <a href="tel:+919669802408" className="hover:underline">96698-02408</a> &amp; <a href="tel:+917554141402" className="hover:underline">0755-4141402</a>
                   </p>
                 </div>
               </div>

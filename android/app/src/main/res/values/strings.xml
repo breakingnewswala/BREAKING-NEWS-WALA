@@ -14,4 +14,7 @@
     <string name="cd_notifications">सूचनाएं और ब्रेकिंग अलर्ट</string>
     <string name="notifications_title">ताज़ा सूचनाएं व ब्रेकिंग अलर्ट</string>
     <string name="menu_title">मुख्य मेन्यू</string>
+    <string name="sign_in_email">ईमेल व पासवर्ड से साइन इन करें</string>
+    <string name="nav_contact_us">संपर्क करें (Contact Us)</string>
+    <string name="nav_policies">हमारे बारे में व नीतियां</string>
 </resources>
