@@ -73,7 +73,8 @@ export function filterArticlesLast48Hours(items = [], nowMs = Date.now()) {
 
 /**
  * Cleans duplicate BNW/Digital desk datelines and stray English SEO lead prefixes
- * (e.g. "भोपाल (बीएनडब्ल्यू न्यूज़ डेस्क)। भोपाल (बीएनडब्ल्यू न्यूज़ डेस्क)। डिजिटल डेस्क, भोपाल/भीलड़ी।").
+ * (e.g. "भोपाल (बीएनडब्ल्यू न्यूज़ डेस्क)। भोपाल (बीएनडब्ल्यू न्यूज़ डेस्क)। सौरभ सोनी, भोपाल।").
+ * Preserves paragraph breaks (\n\n).
  */
 export function stripRepeatedDeskDatelines(rawText = '') {
   let text = String(rawText || '').trim();
@@ -82,21 +83,29 @@ export function stripRepeatedDeskDatelines(rawText = '') {
   // Remove repeated leading English slug prefixes like "CM Mohan Yadav Gujarat Visit:"
   text = text.replace(/^(?:[A-Za-z0-9 ,.&'-]{6,70}:\s*)+/, '');
 
-  // Collapse repeated BNW desk datelines at the start or inline
+  // Collapse repeated BNW desk datelines at the start or inline (with or without markdown ** bold)
   text = text.replace(
-    /((?:[\u0900-\u097F]+\s*)?\(\s*(?:बीएनडब्ल्यू|BNW)\s*न्यूज़\s*डेस्क\s*\)\s*[।|:\-–—]?\s*){2,}/gi,
+    /(\*{0,2}(?:[\u0900-\u097F]+\s*)?\(\s*(?:बीएनडब्ल्यू|BNW)\s*न्यूज़\s*डेस्क\s*\)\s*[।|:\-–—]?\*{0,2})(?:\s*\*{0,2}(?:[\u0900-\u097F]+\s*)?\(\s*(?:बीएनडब्ल्यू|BNW)\s*न्यूज़\s*डेस्क\s*\)\s*[।|:\-–—]?\*{0,2})+/giu,
     '$1'
   );
   // Remove stray secondary "डिजिटल डेस्क, भोपाल/भीलड़ी।" stopping strictly at the first delimiter
   text = text.replace(
-    /डिजिटल\s*डेस्क\s*,?\s*[\u0900-\u097F/\s,-]{1,30}[।|]/gi,
+    /डिजिटल\s*डेस्क\s*,?\s*[\u0900-\u097F/\s,-]{1,30}[।|]/giu,
     ''
+  );
+  // Remove bare journalist byline directly following a BNW desk dateline (e.g. "सौरभ सोनी, भोपाल।")
+  text = text.replace(
+    /(\(\s*(?:बीएनडब्ल्यू|BNW)\s*न्यूज़\s*डेस्क\s*\)\s*[।|]\*{0,2})\s*[\u0900-\u097F]{2,18}(?:\s+[\u0900-\u097F]{2,18}){1,2}\s*,\s*[\u0900-\u097F]{2,20}\s*[।|]/giu,
+    '$1'
   );
   // Deduplicate exact consecutive sentences/dateline tokens
   text = text.replace(
-    /([\u0900-\u097F]{2,20}\s*\([^)]{3,30}\)[।|])\s*\1+/g,
+    /([\u0900-\u097F]{2,20}\s*\([^)]{3,30}\)[।|])\s*\1+/gu,
     '$1 '
   );
 
-  return text.replace(/\s+/g, ' ').trim();
+  return text
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }

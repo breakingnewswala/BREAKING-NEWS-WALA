@@ -427,6 +427,47 @@ export function buildArticleSeoPath(
   return `/${segments.filter(Boolean).join('/')}`;
 }
 
+const ALL_KNOWN_DISTRICT_SLUGS = new Set(Object.values(DISTRICT_SLUG_MAP));
+const ALL_KNOWN_CATEGORY_SLUGS = new Set(Object.values(CATEGORY_SLUG_MAP));
+const REVERSE_DISTRICT_SLUG_MAP: Record<string, string> = {};
+for (const [hi, slug] of Object.entries(DISTRICT_SLUG_MAP)) {
+  if (!REVERSE_DISTRICT_SLUG_MAP[slug] && !hi.includes('(')) {
+    REVERSE_DISTRICT_SLUG_MAP[slug] = hi;
+  }
+}
+
+/**
+ * Extracts state/district feed target from hierarchical URLs such as `/mp/` or `/mp/bhopal/`.
+ * Returns null if the path is an article detail route (e.g. `/mp/bhopal/news/bnw-1cw5vrg8135`).
+ */
+export function parseDistrictRouteFromLocation(pathname: string): { stateSlug: string; districtSlug?: string; districtNameHi?: string } | null {
+  let cleanPath = String(pathname || '').trim();
+  if (cleanPath === '/testing') cleanPath = '/';
+  else if (cleanPath.startsWith('/testing/')) {
+    cleanPath = cleanPath.replace(/^\/testing/, '');
+  }
+  cleanPath = cleanPath.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (!cleanPath) return null;
+  const parts = cleanPath.split('/').filter(Boolean);
+  if (parts.length < 1 || parts.length > 2) return null;
+  const first = parts[0];
+  if (KNOWN_RESERVED_ROOT_PATHS.has(first)) return null;
+  const knownStates = new Set(Object.values(STATE_SLUG_MAP));
+  if (!knownStates.has(first)) return null;
+  if (parts.length === 1) {
+    return { stateSlug: first };
+  }
+  const second = parts[1];
+  if (ALL_KNOWN_DISTRICT_SLUGS.has(second)) {
+    return {
+      stateSlug: first,
+      districtSlug: second,
+      districtNameHi: REVERSE_DISTRICT_SLUG_MAP[second] || undefined,
+    };
+  }
+  return null;
+}
+
 /**
  * Extracts article slug or ID from either legacy URLs (`/article/:slug`, `#article-:slug`)
  * OR canonical hierarchical SEO URLs (`/mp/jabalpur/education-jobs/:slug`).
@@ -457,6 +498,11 @@ export function parseArticleSlugFromLocation(pathname: string, hash: string): st
 
   const knownStates = new Set(Object.values(STATE_SLUG_MAP));
   if (knownStates.has(first) && parts.length >= 2) {
+    const last = parts[parts.length - 1].toLowerCase();
+    // Do NOT treat district/category index URLs like `/mp/bhopal/` or `/mp/politics/` as article IDs
+    if (parts.length === 2 && (ALL_KNOWN_DISTRICT_SLUGS.has(last) || ALL_KNOWN_CATEGORY_SLUGS.has(last))) {
+      return null;
+    }
     return decodeURIComponent(parts[parts.length - 1]);
   }
 

@@ -313,6 +313,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
   const [copiedSourceUrl, setCopiedSourceUrl] = useState(false);
   const featuredFileInputRef = useRef<HTMLInputElement>(null);
   const galleryFileInputRef = useRef<HTMLInputElement>(null);
+  const editorPanelRef = useRef<HTMLDivElement>(null);
 
   // Sub-editing state
   const [isEditing, setIsEditing] = useState(false);
@@ -721,13 +722,15 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
       if (Array.isArray(ext.hashtags) && ext.hashtags.length > 0) {
         setEditedHashtags(ext.hashtags.join(' '));
       }
-      setEditedSeoTitle((ext.headline || '').slice(0, 65));
-      setEditedSeoDesc((ext.subheadline || ext.summary || '').slice(0, 160));
+      setEditedSeoTitle((ext.seoTitle || ext.headline || '').slice(0, 75));
+      setEditedSeoDesc((ext.seoDescription || ext.subheadline || ext.summary || '').slice(0, 165));
       setEditedAuthorName('बीएनडब्ल्यू न्यूज़ डेस्क');
       setNewSourceUrl(ext.sourceUrl || trimmed);
       setDeskNotice({
-        type: 'success',
-        text: `✨ वेब लिंक से हेडलाइन, सब-हेडलाइन, खबर और ${imgs.length} फ़ोटो ऑटो-फ़िल हो गए हैं (${ext.isAiAssisted ? 'Gemini AI एडिटर' : 'स्मार्ट एडिटर'})! अब क्रॉस-चेक करके सहेजें या प्रकाशित करें।`,
+        type: ext.isAiAssisted ? 'success' : 'error',
+        text: ext.isAiAssisted
+          ? `✨ वेब लिंक से लाइव AI (${ext.provider || 'AI'}) द्वारा हेडलाइन, सब-हेडलाइन, खबर, SEO और ${imgs.length} फ़ोटो रीराइट कर भर दिए गए हैं!`
+          : `⚠️ वेब लिंक से सामग्री व ${imgs.length} फ़ोटो निकाल लिए गए, पर लाइव AI रीराइट सक्रिय नहीं हुआ (${ext.aiFallbackReason || 'AI API Pool में सक्रिय कुंजी जांचें'})।`,
       });
     } catch (err: any) {
       setDeskNotice({
@@ -1775,9 +1778,28 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                   return (
                     <div
                       key={art.id}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => {
                         setSelectedArticleId(art.id);
                         setIsCreatingNew(false);
+                        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                          setTimeout(() => {
+                            editorPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }, 60);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedArticleId(art.id);
+                          setIsCreatingNew(false);
+                          if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                            setTimeout(() => {
+                              editorPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }, 60);
+                          }
+                        }
                       }}
                       className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
                         isSelected
@@ -1865,7 +1887,7 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
 
             {/* Right Column: Editorial & Sub-Editing Workspace (8 cols) */}
             {(selectedArticle || isCreatingNew) ? (
-              <div className="lg:col-span-8 space-y-4">
+              <div ref={editorPanelRef} className="lg:col-span-8 space-y-4 scroll-mt-20">
                 <div className="bg-white p-5 md:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
                   {/* Top Metadata Header & Quick Action Buttons */}
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -2210,9 +2232,10 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           onChange={(e) => setMasterInputText(e.target.value)}
                           onPaste={(e) => {
                             const pasted = e.clipboardData?.getData('text');
-                            if (pasted && pasted.trim().length >= 25) {
+                            const trimmed = String(pasted || '').trim();
+                            if (trimmed.length >= 20 || trimmed.includes('#') || /[:：]/.test(trimmed)) {
                               setTimeout(() => {
-                                applyMasterInputScript(pasted);
+                                applyMasterInputScript(trimmed);
                               }, 0);
                             }
                           }}
@@ -2858,12 +2881,12 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                           <div>
                             <label className="text-[11px] font-bold text-slate-700 block mb-0.5">समाचार टैग्स (कॉमा से अलग):</label>
-                            <input
-                              type="text"
+                            <textarea
+                              rows={2}
                               value={editedTags}
                               onChange={(e) => setEditedTags(e.target.value)}
                               placeholder="उदा. भोपाल, विकास कार्य, मध्य प्रदेश"
-                              className="w-full p-2 border border-indigo-300 rounded-lg bg-white text-xs font-medium"
+                              className="w-full p-2 border border-indigo-300 rounded-lg bg-white text-xs font-medium leading-relaxed resize-y"
                             />
                           </div>
                           <div>
@@ -2871,12 +2894,12 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                               <Hash className="w-3 h-3 text-red-600" />
                               <span>हैशटैग्स (स्पेस से अलग):</span>
                             </label>
-                            <input
-                              type="text"
+                            <textarea
+                              rows={2}
                               value={editedHashtags}
                               onChange={(e) => setEditedHashtags(e.target.value)}
                               placeholder="उदा. #MadhyaPradesh #BreakingNewsWala #MPNews"
-                              className="w-full p-2 border border-indigo-300 rounded-lg bg-white text-xs font-mono"
+                              className="w-full p-2 border border-indigo-300 rounded-lg bg-white text-xs font-mono leading-relaxed resize-y"
                             />
                             <div className="flex flex-wrap gap-1 mt-1">
                               {['#BreakingNewsWala', '#MPNews', '#MadhyaPradesh', `#${(editedDistrict && editedDistrict !== 'NONE' ? editedDistrict : 'Bhopal').replace(/\s+/g, '')}`].map((hTag) => (
@@ -2898,23 +2921,23 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                           <div>
-                            <label className="text-[11px] text-slate-500">SEO टाइटल:</label>
-                            <input
-                              type="text"
+                            <label className="text-[11px] font-bold text-slate-600 block mb-0.5">SEO टाइटल:</label>
+                            <textarea
+                              rows={2}
                               value={editedSeoTitle}
                               onChange={(e) => setEditedSeoTitle(e.target.value)}
                               placeholder="गूगल सर्च के लिए अनुकूलित शीर्षक"
-                              className="w-full p-1.5 border border-slate-300 rounded bg-white text-xs"
+                              className="w-full p-1.5 border border-slate-300 rounded bg-white text-xs leading-relaxed resize-y"
                             />
                           </div>
                           <div>
-                            <label className="text-[11px] text-slate-500">मेटा विवरण:</label>
-                            <input
-                              type="text"
+                            <label className="text-[11px] font-bold text-slate-600 block mb-0.5">मेटा विवरण:</label>
+                            <textarea
+                              rows={2}
                               value={editedSeoDesc}
                               onChange={(e) => setEditedSeoDesc(e.target.value)}
                               placeholder="सोशल मीडिया शेयरिंग व गूगल सर्च परिणाम हेतु विवरण"
-                              className="w-full p-1.5 border border-slate-300 rounded bg-white text-xs"
+                              className="w-full p-1.5 border border-slate-300 rounded bg-white text-xs leading-relaxed resize-y"
                             />
                           </div>
                         </div>

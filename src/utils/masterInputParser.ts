@@ -23,26 +23,34 @@ function normalizeTagList(raw: string | string[]): string[] {
     : String(raw || '')
         .replace(/^[\[\(]|[\]\)]$/g, '')
         .split(/[,|;\n]+/);
+  const expanded: string[] = [];
+  for (const item of arr) {
+    const cleaned = cleanFieldText(String(item)).trim();
+    if (!cleaned) continue;
+    // If a single comma-less chunk contains multiple #hashtags, split them cleanly into individual tags
+    const hashParts = cleaned.match(/#[\p{L}\p{M}\p{N}_]+/gu);
+    if (hashParts && hashParts.length > 1) {
+      expanded.push(...hashParts.map((h) => h.replace(/^#+/, '')));
+    } else {
+      expanded.push(cleaned.replace(/^#+/, '').trim());
+    }
+  }
   return Array.from(
-    new Set(
-      arr
-        .map((t) => cleanFieldText(String(t)).replace(/^#+/, '').trim())
-        .filter((t) => t.length >= 2 && t.length <= 45)
-    )
-  ).slice(0, 10);
+    new Set(expanded.map((t) => t.trim()).filter((t) => t.length >= 2 && t.length <= 50))
+  ).slice(0, 15);
 }
 
 function normalizeHashtagList(raw: string | string[]): string[] {
   const text = Array.isArray(raw) ? raw.join(' ') : String(raw || '');
-  const hashMatches = text.match(/#[\p{L}\p{N}_]+/gu);
+  const hashMatches = text.match(/#[\p{L}\p{M}\p{N}_]+/gu);
   if (hashMatches && hashMatches.length > 0) {
-    return Array.from(new Set(hashMatches.map((h) => h.trim()))).slice(0, 10);
+    return Array.from(new Set(hashMatches.map((h) => h.trim()))).slice(0, 15);
   }
   const tokens = text
     .split(/[\s,;|]+/)
-    .map((t) => cleanFieldText(t).replace(/^#+/, '').replace(/[^\p{L}\p{N}_]/gu, ''))
+    .map((t) => cleanFieldText(t).replace(/^#+/, '').replace(/[^\p{L}\p{M}\p{N}_]/gu, ''))
     .filter((t) => t.length >= 2);
-  return Array.from(new Set(tokens.map((t) => `#${t}`))).slice(0, 10);
+  return Array.from(new Set(tokens.map((t) => `#${t}`))).slice(0, 15);
 }
 
 function deriveSeoAndTagsIfMissing(result: {
@@ -57,26 +65,43 @@ function deriveSeoAndTagsIfMissing(result: {
 }): ParsedMasterInput {
   const cleanHead = cleanFieldText(result.headline).replace(/[।.\s]+$/u, '');
   const cleanSub = cleanFieldText(result.subheadline);
-  const cleanBody = String(result.content || '').trim();
+  // Strip any leftover pure hashtag lines from content body defensively
+  const cleanBody = String(result.content || '')
+    .split(/\r?\n/)
+    .filter((line) => !isPureHashtagLine(line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
   const cleanOfficial = cleanFieldText(result.officialStatement || '');
 
   let hashtags = result.hashtags;
   if (hashtags.length === 0) {
-    const inlineHashes = cleanBody.match(/#[\p{L}\p{N}_]+/gu) || [];
-    hashtags = Array.from(new Set([...inlineHashes, '#BreakingNewsWala', '#MPNews', '#MadhyaPradesh'])).slice(0, 8);
+    const inlineHashes = String(result.content || '').match(/#[\p{L}\p{M}\p{N}_]+/gu) || [];
+    if (inlineHashes.length > 0) {
+      hashtags = Array.from(new Set([...inlineHashes, '#BreakingNewsWala'])).slice(0, 15);
+    } else if (result.tags.length > 0) {
+      hashtags = Array.from(
+        new Set([
+          ...result.tags.map((t) => `#${t.replace(/\s+/g, '').replace(/[^\p{L}\p{M}\p{N}_]/gu, '')}`).filter((h) => h.length > 2),
+          '#BreakingNewsWala',
+        ])
+      ).slice(0, 15);
+    } else {
+      hashtags = ['#BreakingNewsWala', '#MPNews', '#MadhyaPradesh'];
+    }
   }
 
   let tags = result.tags;
   if (tags.length === 0) {
     const fromHash = hashtags
-      .map((h) => h.replace(/^#/, ''))
-      .filter((h) => !/^(BreakingNewsWala|MPNews|MadhyaPradesh)$/i.test(h));
-    tags = Array.from(new Set([...fromHash, 'मध्य प्रदेश', 'ताज़ा खबर'])).slice(0, 7);
+      .map((h) => h.replace(/^#/, '').trim())
+      .filter((h) => h.length >= 2 && !/^(BreakingNewsWala|breakingnewswala)$/i.test(h));
+    tags = Array.from(new Set(fromHash.length > 0 ? fromHash : ['मध्य प्रदेश', 'ताज़ा खबर'])).slice(0, 15);
   }
 
   const seoTitle =
     cleanFieldText(result.seoTitle) ||
-    (cleanHead ? `${cleanHead.slice(0, 58)} | Breaking News Wala`.slice(0, 68) : '');
+    (cleanHead ? `${cleanHead.slice(0, 58)} | Breaking News Wala`.slice(0, 75) : '');
 
   const firstBodyLine = cleanBody
     .replace(/\[INLINE_IMAGE:[^\]]+\]/g, ' ')
@@ -87,7 +112,7 @@ function deriveSeoAndTagsIfMissing(result: {
     .find((s) => s.length >= 20) || '';
   const seoDescription =
     cleanFieldText(result.seoDescription) ||
-    (cleanSub || firstBodyLine || cleanHead).slice(0, 155);
+    (cleanSub || firstBodyLine || cleanHead).slice(0, 160);
 
   const filledFields: string[] = [];
   if (cleanHead) filledFields.push('मुख्य शीर्षक');
@@ -191,8 +216,12 @@ function isPureHashtagLine(line: string): string[] | null {
   if (!trimmed || !trimmed.includes('#')) return null;
   // Ignore markdown headings like "## प्रमुख बिंदु"
   if (/^#{1,4}\s+[^#\s]/.test(trimmed)) return null;
-  const words = trimmed.split(/[\s,|]+/).filter(Boolean);
-  const hashWords = words.filter((w) => /^#[\p{L}\p{N}_]+$/u.test(w));
+  const words = trimmed
+    .split(/[\s,|;]+/)
+    .map((w) => w.replace(/[।.]+$/u, '').trim())
+    .filter(Boolean);
+  // IMPORTANT: Include \p{M} so Devanagari vowel signs / matras / virama stay intact!
+  const hashWords = words.filter((w) => /^#[\p{L}\p{M}\p{N}_]+$/u.test(w));
   if (words.length > 0 && hashWords.length / words.length >= 0.6) {
     return hashWords;
   }
@@ -264,14 +293,18 @@ function parseUnlabeledBlocks(rawText: string): {
     const beforeBlocks = processedBlocks.slice(0, lastHashIdx).filter((b) => !b.isHashtagBlock).map((b) => b.text);
     const afterBlocks = processedBlocks.slice(lastHashIdx + 1).filter((b) => !b.isHashtagBlock).map((b) => b.text);
     if (beforeBlocks.length >= 2 && afterBlocks.length >= 1 && afterBlocks.length <= 2) {
-      const allShortSingleParas = afterBlocks.every((b) => b.length <= 360 && !b.includes('\n\n'));
+      const allShortSingleParas = afterBlocks.every((b) => b.length <= 450 && !b.includes('\n\n'));
       if (allShortSingleParas) {
         if (afterBlocks.length === 2) {
           extractedSeoTitle = cleanFieldText(afterBlocks[0].replace(/^#{1,4}\s+/, ''));
           extractedSeoDescription = cleanFieldText(afterBlocks[1].replace(/^#{1,4}\s+/, ''));
         } else {
           const single = cleanFieldText(afterBlocks[0].replace(/^#{1,4}\s+/, ''));
-          if (single.length <= 105) {
+          const singleLines = single.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+          if (singleLines.length === 2) {
+            extractedSeoTitle = cleanFieldText(singleLines[0].replace(/^#{1,4}\s+/, ''));
+            extractedSeoDescription = cleanFieldText(singleLines[1].replace(/^#{1,4}\s+/, ''));
+          } else if (single.length <= 125) {
             extractedSeoTitle = single;
           } else {
             extractedSeoDescription = single;
@@ -458,19 +491,64 @@ export function parseMasterNewsScript(rawScript: string): ParsedMasterInput {
           extractedSeoDescription: '',
         };
 
+  const labeledContentRaw = buckets.content.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const officialStatement = cleanFieldText(buckets.officialStatement.join(' '));
+  let inlineTrailingHashes: string[] = [];
+  let inlineTrailingSeoTitle = '';
+  let inlineTrailingSeoDesc = '';
+  let labeledContent = labeledContentRaw;
+
+  // Defensively strip any unlabeled hashtag block + trailing SEO Title / Meta Description inside labeled Content Body
+  if (labeledContentRaw && labeledContentRaw.includes('#')) {
+    const cLines = labeledContentRaw.split(/\r?\n/);
+    let hashStart = -1;
+    let hashEnd = -1;
+    for (let i = cLines.length - 1; i >= 0; i--) {
+      const pure = isPureHashtagLine(cLines[i]);
+      if (pure) {
+        inlineTrailingHashes = [...pure, ...inlineTrailingHashes];
+        if (hashEnd === -1) hashEnd = i;
+        hashStart = i;
+      } else if (hashEnd !== -1 && cLines[i].trim() !== '') {
+        break;
+      }
+    }
+    if (hashStart > 0 && hashEnd >= hashStart) {
+      const beforeText = cLines.slice(0, hashStart).join('\n').trim();
+      const afterBlocks = cLines
+        .slice(hashEnd + 1)
+        .join('\n')
+        .split(/\n{2,}/)
+        .map((b) => b.trim())
+        .filter(Boolean);
+      if (afterBlocks.length >= 1 && afterBlocks.length <= 2 && afterBlocks.every((b) => b.length <= 450)) {
+        if (afterBlocks.length === 2) {
+          inlineTrailingSeoTitle = cleanFieldText(afterBlocks[0]);
+          inlineTrailingSeoDesc = cleanFieldText(afterBlocks[1]);
+        } else if (afterBlocks[0].length <= 125) {
+          inlineTrailingSeoTitle = cleanFieldText(afterBlocks[0]);
+        } else {
+          inlineTrailingSeoDesc = cleanFieldText(afterBlocks[0]);
+        }
+        labeledContent = beforeText;
+      } else {
+        labeledContent = [beforeText, cLines.slice(hashEnd + 1).join('\n').trim()].filter(Boolean).join('\n\n');
+      }
+    }
+  }
+
   const headline = cleanFieldText(buckets.headline.join(' ')) || fallbackParsed.headline;
   const subheadline = cleanFieldText(buckets.subheadline.join(' ')) || fallbackParsed.subheadline;
-  const labeledContent = buckets.content.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   const content = labeledContent || fallbackParsed.content || (!matchedLabelsCount ? raw : '');
-  const officialStatement = cleanFieldText(buckets.officialStatement.join(' '));
   const tags = normalizeTagList(buckets.tags.join(', '));
   const hashtags = normalizeHashtagList([
     ...buckets.hashtags,
     ...standaloneHashtags,
+    ...inlineTrailingHashes,
     ...fallbackParsed.extractedHashtags,
   ]);
-  const seoTitle = cleanFieldText(buckets.seoTitle.join(' ')) || fallbackParsed.extractedSeoTitle;
-  const seoDescription = cleanFieldText(buckets.seoDescription.join(' ')) || fallbackParsed.extractedSeoDescription;
+  const seoTitle = cleanFieldText(buckets.seoTitle.join(' ')) || inlineTrailingSeoTitle || fallbackParsed.extractedSeoTitle;
+  const seoDescription = cleanFieldText(buckets.seoDescription.join(' ')) || inlineTrailingSeoDesc || fallbackParsed.extractedSeoDescription;
 
   return deriveSeoAndTagsIfMissing({
     headline,
@@ -502,17 +580,17 @@ export function buildChatGptPromptForArticle(article: {
 
   return `नीचे दी गई खबर को "ब्रेकिंग न्यूज़ वाला (Breaking News Wala)" के लिए शुद्ध, निष्पक्ष और प्रभावशाली देवनागरी हिंदी पत्रकारिता शैली में पूरी तरह रीराइट करें। किसी भी अन्य अखबार/चैनल का नाम हटा दें और सभी तथ्य सटीक रखें।
 
-उत्तर ठीक इसी फॉर्मेट में दें ताकि सीधे Master Input में पेस्ट हो सके:
+उत्तर ठीक इसी फॉर्मेट में दें (सभी लेबल अनिवार्य रूप से शामिल करें और हैशटैग/SEO को Content Body के अंदर न लिखें):
 
 Headline: (प्रभावशाली हिंदी मुख्य शीर्षक, अंत में पूर्ण विराम न लगाएं)
 Subheadline: (1-2 पंक्ति का स्पष्ट उप-शीर्षक / सारांश)
 Content Body:
-(5W1H लीड पैराग्राफ और विस्तृत समाचार पैराग्राफ; आवश्यकतानुसार ## उप-शीर्षक उपयोग करें)
+(5W1H लीड पैराग्राफ और विस्तृत समाचार पैराग्राफ; आवश्यकतानुसार ## उप-शीर्षक उपयोग करें। यहाँ कोई हैशटैग, SEO टाइटल या मेटा विवरण न डालें।)
 Official Statement: (यदि खबर में किसी अधिकारी/प्रशासन/प्रत्यक्षदर्शी का बयान हो तो लिखें, अन्यथा खाली छोड़ें)
-Tags: (कॉमा से अलग 5-6 हिंदी टैग्स)
-Hashtags: (#BreakingNewsWala #MPNews #MadhyaPradesh और संबंधित हैशटैग्स)
-SEO Title: (गूगल सर्च के लिए 55-65 अक्षर का SEO टाइटल)
-Meta Description: (120-155 अक्षर का मेटा विवरण)
+Tags: (कॉमा से अलग 6-10 सटीक हिंदी/अंग्रेज़ी टैग्स, बिना # चिह्न के — उदा. जबलपुर न्यूज़, फ्लाईओवर परियोजना, मध्य प्रदेश, PWD)
+Hashtags: (स्पेस से अलग संबंधित हैशटैग्स # के साथ — उदा. #जबलपुरन्यूज़ #MadhyaPradesh #MPNews #BreakingNewsWala)
+SEO Title: (गूगल सर्च के लिए 55-65 अक्षर का सटीक SEO टाइटल)
+Meta Description: (गूगल सर्च व सोशल शेयरिंग के लिए 120-155 अक्षर का स्पष्ट मेटा विवरण)
 
 --- मूल खबर स्क्रिप्ट ---
 राज्य/जिला: ${article.stateName || 'मध्य प्रदेश'}${article.districtName ? ` • ${article.districtName}` : ''}

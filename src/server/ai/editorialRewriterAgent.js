@@ -7,6 +7,7 @@
 import { aiProviderPool } from './providerPool.js';
 import { SafeXmlParser } from '../integrations/xmlParser.js';
 import { SsrfValidator } from '../integrations/ssrfValidator.js';
+import { stripRepeatedDeskDatelines } from '../integrations/rssFreshness.js';
 import { MP_55_DISTRICTS } from '../../shared/mpHyperlocalSeed.js';
 
 const COMPETITOR_NAMES_REGEX =
@@ -635,10 +636,15 @@ ${sourceBodyForPrompt}
               return stripCompetitorAndNoise(s, placeLabel).text;
             })
             .filter(Boolean);
-          const cleanLead = resolvedLead
-            ? `**${placeLabel} (बीएनडब्ल्यू न्यूज़ डेस्क)।** ${stripCompetitorAndNoise(resolvedLead, placeLabel).text}`
+          const cleanedLeadText = stripCompetitorAndNoise(resolvedLead, placeLabel)
+            .text
+            .replace(/^\*{0,2}(?:[\u0900-\u097F\s]{1,25})?\(\s*(?:बीएनडब्ल्यू|BNW)\s*न्यूज़\s*डेस्क\s*\)\s*[।|:\-–—]?\*{0,2}\s*/giu, '')
+            .replace(/^[\u0900-\u097F]{2,18}(?:\s+[\u0900-\u097F]{2,18}){1,2}\s*,\s*[\u0900-\u097F]{2,20}\s*[।|]\s*/u, '')
+            .trim();
+          const cleanLead = cleanedLeadText
+            ? `**${placeLabel} (बीएनडब्ल्यू न्यूज़ डेस्क)।** ${cleanedLeadText}`
             : '';
-          rewrittenBody = [cleanLead, ...aiParas].filter(Boolean).join('\n\n');
+          rewrittenBody = stripRepeatedDeskDatelines([cleanLead, ...aiParas].filter(Boolean).join('\n\n'));
           if (parsedJson.officialStatement && typeof parsedJson.officialStatement === 'string') {
             aiOfficialStatement = stripCompetitorAndNoise(parsedJson.officialStatement, placeLabel).text;
           }
@@ -710,15 +716,19 @@ ${sourceBodyForPrompt}
         cleaned = paraphraseSentenceTone(cleaned);
         if (!leadApplied) {
           leadApplied = true;
-          const startsWithPlace = cleaned.startsWith(`${placeLabel}।`) || cleaned.startsWith(`${placeLabel}:`);
-          const strippedPlace = startsWithPlace
-            ? cleaned.replace(new RegExp(`^${placeLabel}[।:\\s]+`), '').trim()
-            : cleaned;
+          let strippedPlace = cleaned
+            .replace(/^(?:\*{0,2}(?:[\u0900-\u097F\s]{1,25})?\(\s*(?:बीएनडब्ल्यू|BNW)\s*न्यूज़\s*डेस्क\s*\)\s*[।|:\-–—]?\*{0,2}\s*)+/giu, '')
+            .replace(/^[\u0900-\u097F]{2,18}(?:\s+[\u0900-\u097F]{2,18}){1,2}\s*,\s*[\u0900-\u097F]{2,20}\s*[।|]\s*/u, '')
+            .trim();
+          const startsWithPlace = strippedPlace.startsWith(`${placeLabel}।`) || strippedPlace.startsWith(`${placeLabel}:`);
+          if (startsWithPlace) {
+            strippedPlace = strippedPlace.replace(new RegExp(`^${escapeRegexChars(placeLabel)}[।:\\s]+`), '').trim();
+          }
           return `**${placeLabel} (बीएनडब्ल्यू न्यूज़ डेस्क)।** ${strippedPlace}`;
         }
         return cleaned;
       });
-      rewrittenBody = paraphrasedParas.filter(Boolean).join('\n\n');
+      rewrittenBody = stripRepeatedDeskDatelines(paraphrasedParas.filter(Boolean).join('\n\n'));
     }
   }
 

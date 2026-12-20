@@ -25,7 +25,7 @@ import { Footer } from './components/Footer';
 import { StagingBanner } from './components/common/StagingBanner';
 import { PolicySectionKey } from './types';
 import { getArticleShareUrl, isKhabaridasDomain } from './utils/domainConfig';
-import { buildArticleSeoPath, matchesArticleRouteKey, parseArticleSlugFromLocation } from './utils/locationUtils';
+import { buildArticleSeoPath, matchesArticleRouteKey, parseArticleSlugFromLocation, parseDistrictRouteFromLocation } from './utils/locationUtils';
 import { EditorialAlertModal } from './components/admin/EditorialAlertModal';
 import { PwaInstallPopup } from './components/PwaInstallPrompt';
 import { OnboardingModal } from './components/OnboardingModal';
@@ -422,6 +422,25 @@ export const App: React.FC = () => {
           }
         }
         setSelectedArticleId(matched ? matched.id : articleSlugOrId);
+        return;
+      }
+
+      // Support hierarchical state/district feed URLs (e.g. `/mp/bhopal/`, `/mp/`)
+      const districtRoute = parseDistrictRouteFromLocation(rawPath);
+      if (districtRoute && !hash) {
+        setSelectedArticleId(null);
+        setActiveTab('home');
+        if (districtRoute.districtNameHi) {
+          const matchedDist = DISTRICTS.find(
+            (d) =>
+              d.nameHi === districtRoute.districtNameHi ||
+              d.slug?.toLowerCase() === districtRoute.districtSlug ||
+              d.nameEn?.toLowerCase() === districtRoute.districtSlug
+          );
+          if (matchedDist) {
+            setInitialDistrictFilter(matchedDist.id);
+          }
+        }
         return;
       }
 

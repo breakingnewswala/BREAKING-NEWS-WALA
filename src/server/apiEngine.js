@@ -6357,8 +6357,12 @@ export async function handleApiRequest(req, res) {
 
   // Sync saved API Pool keys from Firestore/persistence before any AI or RSS processing
   if ((pathname.startsWith('/api/v1/ai/') || pathname.startsWith('/api/v1/rss/')) && typeof providerRegistry.syncFromPersistence === 'function') {
-    const forceSync = pathname === '/api/v1/ai/newsroom-rewrite' && aiProviderPool.getOrderedCandidateEntries().length === 0;
-    await providerRegistry.syncFromPersistence(forceSync);
+    const needsForceSync =
+      (pathname === '/api/v1/ai/newsroom-rewrite' ||
+        pathname === '/api/v1/ai/extract-from-url' ||
+        pathname === '/api/v1/rss/quick-extract') &&
+      aiProviderPool.getOrderedCandidateEntries().length === 0;
+    await providerRegistry.syncFromPersistence(needsForceSync);
   }
 
   // 10a. AI Providers & Models Information
@@ -7476,10 +7480,16 @@ export async function handleApiRequest(req, res) {
           officialStatement: extracted.officialStatement || undefined,
           tags: extracted.tags || [],
           hashtags: extracted.hashtags || ['#BreakingNewsWala'],
+          seoTitle: extracted.seoTitle || (extracted.title || extracted.headline || '').slice(0, 65),
+          seoDescription: extracted.seoDescription || (extracted.subheadline || extracted.summary || '').slice(0, 160),
           sourceUrl: extracted.sourceUrl || targetUrl,
           sourceName: 'बीएनडब्ल्यू न्यूज़ डेस्क',
           status: 'DRAFT',
           isAiAssisted: Boolean(extracted.isAiAssisted),
+          aiProvider: extracted.provider || '',
+          aiModel: extracted.model || '',
+          aiRewriteStatus: extracted.aiRewriteStatus || (extracted.isAiAssisted ? 'AI_REWRITTEN' : 'FALLBACK_CLEANED'),
+          aiFallbackReason: extracted.aiFallbackReason || '',
           isParaphrased: true,
           isExclusive: Boolean(extracted.isExclusive),
           exclusiveNote: extracted.exclusiveNote || '',
