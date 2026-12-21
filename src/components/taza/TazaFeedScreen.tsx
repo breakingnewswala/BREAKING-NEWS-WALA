@@ -283,7 +283,12 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
     const el = feedContainerRef.current;
     if (!el) return;
     const clamped = Math.max(0, Math.min(idx, filteredArticles.length - 1));
-    el.scrollTo({ top: clamped * el.clientHeight, behavior: 'smooth' });
+    const targetCard = el.children[clamped] as HTMLElement | undefined;
+    if (targetCard) {
+      targetCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      el.scrollTo({ top: clamped * el.clientHeight, behavior: 'smooth' });
+    }
     setActiveIndex(clamped);
   };
 
@@ -440,14 +445,15 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
             <div
               ref={feedContainerRef}
               onScroll={handleScroll}
-              className="h-full w-full min-w-0 overflow-y-scroll snap-y snap-mandatory no-scrollbar space-y-3"
+              className="h-full w-full min-w-0 overflow-y-scroll snap-y snap-mandatory no-scrollbar"
             >
             {filteredArticles.map((art, idx) => {
               const thumbUrl = art.featuredImage || art.imageUrl || (art as any).thumbnailUrl;
               const isBookmarked = bookmarkedIds.includes(art.id);
               const attr = getAttribution(art);
               const theme = TAZA_CARD_THEMES[idx % TAZA_CARD_THEMES.length];
-              const directBody = buildDirectCardBody(art, 900);
+              const directBody = buildDirectCardBody(art, 2500);
+              const reporterAvatar = (art as any).authorAvatar || (art as any).reporterPhoto || '';
               const hasDistrict = Boolean(art.districtName && !/^(?:none|auto|null)$/i.test(String(art.districtName)));
               const hideCategoryBecauseStateDuplicate =
                 hasDistrict && isRedundantStateCategory(art.categoryName, (art as any).stateName);
@@ -456,15 +462,15 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
               return (
                 <article
                   key={art.id}
-                  className={`snap-start w-full h-full lg:h-auto lg:min-h-[600px] lg:max-h-full max-w-[440px] lg:max-w-[540px] mx-auto bg-white rounded-2xl border-2 ${theme.border} shadow-md overflow-hidden flex flex-col justify-between shrink-0 relative`}
+                  className={`snap-start w-full h-full max-w-[460px] lg:max-w-[580px] mx-auto bg-white rounded-2xl border-2 ${theme.border} shadow-md overflow-hidden flex flex-col shrink-0 relative mb-3`}
                 >
                   {/* Multi-Color Top Editorial Accent Bar */}
                   <div className={`h-1 w-full shrink-0 ${theme.topBar}`} />
 
-                  {/* Top Primary Thumbnail Image (balanced 9:16-inspired vertical story proportions on mobile & web) */}
+                  {/* Top Primary Thumbnail Image — STRICT 16:9 Ratio on Mobile & Web */}
                   <div
                     onClick={() => handleOpenArticle(art.id)}
-                    className="relative h-[40%] sm:h-[44%] lg:h-auto lg:aspect-[16/10] bg-slate-900 shrink-0 cursor-pointer overflow-hidden"
+                    className="relative w-full aspect-video bg-slate-900 shrink-0 cursor-pointer overflow-hidden"
                   >
                     {thumbUrl ? (
                       <img
@@ -579,89 +585,74 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
                     )}
                   </div>
 
-                  {/* Middle Story Headline & Direct Story Body — NO Inner Scroll, NO Sub-headline, 1 Single Clean Frame */}
+                  {/* Middle Story Headline & FULL Uncropped Description */}
                   <div
                     onClick={() => handleOpenArticle(art.id)}
-                    className="flex-1 px-4 py-3 flex flex-col justify-start min-h-0 overflow-hidden cursor-pointer bg-white"
+                    className="flex-1 min-h-0 px-3.5 sm:px-4 py-2.5 sm:py-3 overflow-y-auto no-scrollbar cursor-pointer bg-white space-y-2"
                   >
-                    <div className="min-h-0 flex-1 overflow-hidden space-y-2.5">
-                      <h2 className="font-news-hero text-[18px] sm:text-[20px] md:text-[22px] text-slate-900 leading-[1.32] line-clamp-3">
-                        {art.title}
-                      </h2>
+                    <h2 className="font-news-hero text-[16px] sm:text-[19px] md:text-[21px] text-slate-900 leading-[1.32]">
+                      {art.title}
+                    </h2>
 
-                      <p className="font-news-body text-[13.5px] sm:text-[14.5px] md:text-[15.5px] text-slate-700 leading-[1.68]">
-                        {directBody}
-                      </p>
-                    </div>
+                    <p className="font-news-body text-[13px] sm:text-[14px] md:text-[15px] text-slate-700 leading-[1.65] whitespace-pre-line">
+                      {directBody}
+                    </p>
                   </div>
 
-                  {/* Unified Compact Single-Line Footer (Mobile & Desktop) */}
-                  <div className={`bg-slate-950 text-white flex items-center justify-between gap-1.5 sm:gap-2 px-1.5 sm:px-0 shrink-0 ${theme.footerBorder}`}>
-                    {/* Left: Compact RED Desk / Reporter Badge (Single-line on mobile) */}
-                    <div className="bg-[#ED1727] px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-md sm:rounded-none flex items-center gap-1.5 min-w-0 max-w-[36%] sm:max-w-[32%] shrink-0">
-                      <div className="w-5 h-5 sm:w-7 sm:h-7 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-                        {attr.isReporter ? (
-                          <User className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-white" />
-                        ) : (
-                          <Building2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-white" />
-                        )}
-                      </div>
+                  {/* Unified Clean Single-Line Footer (Reporter Photo/BNW Logo + पूरी खबर पढ़ें + स्टोरी + Counter/Arrows — NO WhatsApp, ZERO overlap) */}
+                  <div className={`bg-slate-950 text-white flex items-center justify-between gap-2 px-2 sm:px-3 py-1.5 sm:py-2 shrink-0 ${theme.footerBorder}`}>
+                    {/* Left: Red Desk / Reporter Badge with Reporter Photo or Default BNW Logo */}
+                    <div className="bg-[#ED1727] px-2 sm:px-2.5 py-1 rounded-lg flex items-center gap-1.5 min-w-0 max-w-[42%] sm:max-w-[38%] shrink">
+                      <img
+                        src={reporterAvatar || (isKhabridas ? '/brand/khabridas-favicon.png' : '/brand/bnw-logo-transparent.png')}
+                        alt={attr.label}
+                        onError={(e) => {
+                          e.currentTarget.src = '/brand/favicon.png';
+                        }}
+                        className="w-6 h-6 sm:w-7 sm:h-7 rounded-full object-cover bg-white p-0.5 shrink-0 border border-white/40"
+                      />
                       <div className="min-w-0">
-                        <p className="text-[9.5px] sm:text-xs font-black text-white truncate leading-tight">
-                          {attr.label === 'संवाददाता: राजेश पटेल' ? 'न्यूज़ रूम डैशबोर्ड' : attr.label}
+                        <p className="text-[10px] sm:text-[11px] font-black text-white truncate leading-tight">
+                          {attr.label === 'संवाददाता: राजेश पटेल' ? 'न्यूज़ रूम डैशबोर्ड' : attr.label.replace(/^संवाददाता:\s*/, '')}
                         </p>
                         <p className="text-[8.5px] sm:text-[10px] text-red-100 font-semibold truncate leading-tight">{attr.sub}</p>
                       </div>
                     </div>
 
-                    {/* Right: Single-Line Actions — पूरी खबर पढ़ें | WhatsApp | स्टोरी */}
-                    <div className="flex-1 py-1.5 sm:py-2 pr-1 sm:pr-3 flex items-center justify-end sm:justify-between gap-1 sm:gap-1.5 min-w-0">
-                      <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenArticle(art.id);
-                          }}
-                          className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[9.5px] sm:text-xs font-extrabold bg-white/15 hover:bg-white/25 text-white border border-white/20 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-                        >
-                          <span>पूरी खबर पढ़ें</span>
-                          <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setWhatsAppStoryArticle(art);
-                          }}
-                          className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[9.5px] sm:text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xs whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-                          title="9:16 WhatsApp स्टेटस / स्टोरी शेयर करें"
-                        >
-                          <MessageCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-                          <span>WhatsApp</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={downloadingId === art.id}
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            setDownloadingId(art.id);
-                            await downloadTazaStoryCardPng(art, buildDirectCardBody(art, 850));
-                            setDownloadingId(null);
-                          }}
-                          className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-full text-[9.5px] sm:text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-2xs whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60"
-                          title="डिफ़ॉल्ट डुअल-लोगो फुटर के साथ 9:16 स्टोरी डाउनलोड करें"
-                        >
-                          {downloadingId === art.id ? (
-                            <Loader2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 animate-spin shrink-0" />
-                          ) : (
-                            <Download className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-                          )}
-                          <span>स्टोरी</span>
-                        </button>
-                      </div>
+                    {/* Right: Clean Non-Overlapping Single-Line Actions — पूरी खबर पढ़ें | स्टोरी | Counter + Up/Down */}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenArticle(art.id);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-extrabold bg-white/15 hover:bg-white/25 text-white border border-white/20 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                      >
+                        <span>पूरी खबर पढ़ें</span>
+                        <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={downloadingId === art.id}
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          setDownloadingId(art.id);
+                          await downloadTazaStoryCardPng(art, buildDirectCardBody(art, 850));
+                          setDownloadingId(null);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-2xs whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60"
+                        title="डिफ़ॉल्ट डुअल-लोगो फुटर के साथ 9:16 स्टोरी डाउनलोड करें"
+                      >
+                        {downloadingId === art.id ? (
+                          <Loader2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 animate-spin shrink-0" />
+                        ) : (
+                          <Download className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                        )}
+                        <span>स्टोरी</span>
+                      </button>
 
-                      <div className="hidden sm:flex items-center gap-1 shrink-0">
+                      <div className="hidden sm:flex items-center gap-1 shrink-0 ml-0.5">
                         <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white/10 text-amber-300 border border-white/15 whitespace-nowrap">
                           {idx + 1} / {filteredArticles.length}
                         </span>

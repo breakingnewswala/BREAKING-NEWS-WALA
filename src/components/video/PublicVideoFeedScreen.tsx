@@ -40,7 +40,6 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
   onShareVideo,
 }) => {
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
-  const [sortOrder, setSortOrder] = useState<'NEWEST' | 'MOST_VIEWED'>('NEWEST');
   const [activeReelIndex, setActiveReelIndex] = useState<number | null>(null);
   const [managedCategories, setManagedCategories] = useState<string[]>(() => loadStoredVideoCategories());
   const [showCategoryModal, setShowCategoryModal] = useState(false);
@@ -59,7 +58,7 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
         p?.url &&
         !resolvedMeta[p.id] &&
         !getAutoVideoThumbnail(p) &&
-        (p.platform === 'FACEBOOK' || p.platform === 'INSTAGRAM')
+        p.platform === 'FACEBOOK'
     );
     if (missing.length === 0) return;
     let cancelled = false;
@@ -132,7 +131,9 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
   };
 
   const publishedPosts = useMemo(() => {
-    return videoPosts.filter((post) => post.status === 'PUBLISHED' || canManageVideos);
+    return videoPosts.filter(
+      (post) => post.platform !== 'INSTAGRAM' && (post.status === 'PUBLISHED' || canManageVideos)
+    );
   }, [videoPosts, canManageVideos]);
 
   const availableCategories = useMemo(() => {
@@ -153,14 +154,11 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
       return true;
     });
     return [...base].sort((a, b) => {
-      if (sortOrder === 'MOST_VIEWED') {
-        return (b.viewsCount || 0) - (a.viewsCount || 0);
-      }
       const ta = a.publishedAt || a.createdAt ? Date.parse(String(a.publishedAt || a.createdAt)) : 0;
       const tb = b.publishedAt || b.createdAt ? Date.parse(String(b.publishedAt || b.createdAt)) : 0;
       return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
     });
-  }, [publishedPosts, categoryFilter, sortOrder]);
+  }, [publishedPosts, categoryFilter]);
 
   const activePost = activeReelIndex !== null ? filteredPosts[activeReelIndex] || null : null;
 
@@ -206,12 +204,12 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
       {/* 1. Compact Light Theme Sticky Video Filter Bar (Categories Only — No Platform Filter Strip) */}
       <div className="sticky top-[56px] z-30 bg-white/95 border-b border-slate-200 backdrop-blur-md shadow-2xs">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center gap-2">
-          {/* Category Filter Pills (Default "सभी वीडियो" = Mixed Feed) */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap flex-1">
+          {/* Category Filter Pills (Left-to-Right Scrollable — No Sort Dropdown, Single-Line Hindi Pills) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap flex-1 min-w-0">
             <button
               type="button"
               onClick={() => setCategoryFilter('ALL')}
-              className={`px-3 py-1.5 rounded-full text-xs font-black transition-all shrink-0 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-full text-xs font-black transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                 categoryFilter === 'ALL'
                   ? 'bg-[#ED1727] text-white shadow-xs'
                   : 'text-slate-700 bg-slate-100 hover:bg-slate-200'
@@ -227,27 +225,17 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
                   key={cat}
                   type="button"
                   onClick={() => setCategoryFilter(cat)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                     isActive
                       ? 'bg-slate-900 text-white shadow-xs'
                       : 'text-slate-700 bg-slate-100 hover:bg-slate-200'
                   }`}
                 >
-                  {cat}{count > 0 ? ` (${count})` : ''}
+                  {cat.replace(/\s+/g, '\u00A0')}{count > 0 ? ` (${count})` : ''}
                 </button>
               );
             })}
           </div>
-
-          <select
-            value={sortOrder}
-            onChange={(e) => setSortOrder(e.target.value as 'NEWEST' | 'MOST_VIEWED')}
-            aria-label="वीडियो क्रम"
-            className="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 border border-slate-200 text-slate-800 shrink-0 focus:outline-none focus:border-red-500"
-          >
-            <option value="NEWEST">ताज़ा पहले</option>
-            <option value="MOST_VIEWED">सर्वाधिक देखे गए</option>
-          </select>
 
           {canManageVideos && (
             <button
@@ -522,31 +510,36 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
         )}
       </div>
 
-      {/* 3. Fullscreen Video Player Modal honoring Aspect Ratio */}
+      {/* 3. Fullscreen 9:16 Video Player Modal (In-Display Close Button, Headline Below, Zero Tags) */}
       {activePost && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-2 sm:p-4"
+          onClick={() => setActiveReelIndex(null)}
+        >
           <div
+            onClick={(e) => e.stopPropagation()}
             className={`relative w-full ${
-              activePost.aspectRatio === '16:9' ? 'max-w-2xl' : 'max-w-md'
-            } bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[92vh]`}
+              activePost.aspectRatio === '16:9' ? 'max-w-3xl' : 'max-w-[430px]'
+            } bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[96dvh]`}
           >
-            {/* Modal Header */}
-            <div className="px-3.5 py-2.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-                <span className="text-xs font-bold text-white truncate">{activePost.title}</span>
-              </div>
+            {/* Embed Frame — Plays Full Uncropped 9:16 on Mobile & Web with In-Display Close Button */}
+            <div
+              className={`relative ${
+                activePost.aspectRatio === '16:9'
+                  ? 'w-full aspect-video max-h-[70dvh]'
+                  : 'w-full aspect-[9/16] max-h-[78dvh]'
+              } bg-black flex items-center justify-center overflow-hidden mx-auto`}
+            >
+              {/* Floating In-Display Close Button */}
               <button
+                type="button"
                 onClick={() => setActiveReelIndex(null)}
-                className="p-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0 cursor-pointer"
+                className="absolute top-3 right-3 z-20 p-2 rounded-full bg-black/75 hover:bg-red-600 text-white border border-white/25 shadow-lg cursor-pointer"
                 aria-label="बंद करें"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
-            </div>
 
-            {/* Embed Frame (Uses normalized/resolved URL + native video tag for direct MP4) */}
-            <div className={`relative ${getAspectClass(activePost.aspectRatio)} max-h-[68vh] w-full bg-black flex items-center justify-center`}>
               {(() => {
                 if (isDirectVideoUrl(activePost.url)) {
                   return (
@@ -561,7 +554,11 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
                 }
                 const targetOriginal = resolvedMeta[activePost.id]?.resolvedUrl || activePost.url;
                 const reparsed = targetOriginal ? parseVideoUrl(targetOriginal) : null;
-                const finalEmbedUrl = reparsed?.isValid && reparsed.embedUrl ? reparsed.embedUrl : activePost.embedUrl;
+                let finalEmbedUrl = reparsed?.isValid && reparsed.embedUrl ? reparsed.embedUrl : activePost.embedUrl;
+                // Ensure Facebook vertical reels request proper portrait width matching 9:16 frame
+                if (finalEmbedUrl && finalEmbedUrl.includes('facebook.com/plugins/video.php') && activePost.aspectRatio !== '16:9') {
+                  finalEmbedUrl = finalEmbedUrl.replace(/width=\d+/, 'width=380') + (finalEmbedUrl.includes('height=') ? '' : '&height=675');
+                }
                 if (!finalEmbedUrl) {
                   return (
                     <div className="p-6 text-center space-y-3">
@@ -574,7 +571,7 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
                   <iframe
                     src={finalEmbedUrl}
                     title={activePost.title}
-                    className="w-full h-full border-0 bg-white"
+                    className="w-full h-full border-0 bg-black"
                     allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; fullscreen"
                     allowFullScreen
                     referrerPolicy="no-referrer-when-downgrade"
@@ -585,7 +582,7 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
               {activeReelIndex !== null && activeReelIndex > 0 && (
                 <button
                   onClick={() => setActiveReelIndex((i) => (i !== null && i > 0 ? i - 1 : i))}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/70 hover:bg-black text-white border border-white/20 cursor-pointer"
+                  className="absolute left-2 top-1/2 -translate-y-1/2 z-20 p-2 rounded-full bg-black/70 hover:bg-black text-white border border-white/20 cursor-pointer"
                   aria-label="पिछली रील"
                 >
                   <ChevronLeft className="w-5 h-5" />
@@ -594,7 +591,7 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
               {activeReelIndex !== null && activeReelIndex < filteredPosts.length - 1 && (
                 <button
                   onClick={() => setActiveReelIndex((i) => (i !== null && i < filteredPosts.length - 1 ? i + 1 : i))}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/70 hover:bg-black text-white border border-white/20 cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 z-20 p-2 rounded-full bg-black/70 hover:bg-black text-white border border-white/20 cursor-pointer"
                   aria-label="अगली रील"
                 >
                   <ChevronRight className="w-5 h-5" />
@@ -602,17 +599,17 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
               )}
             </div>
 
-            {/* Footer Controls */}
-            <div className="p-3 bg-slate-950 border-t border-slate-800 space-y-2">
-              {activePost.caption && (
-                <p className="text-xs text-slate-300 line-clamp-2">{activePost.caption}</p>
-              )}
-              <div className="flex items-center justify-between gap-2 text-xs flex-wrap">
+            {/* Footer Below Video: Headline + Open Original + Share (+ Admin Delete) — NO Tags */}
+            <div className="p-3 bg-slate-950 border-t border-slate-800 space-y-2.5 shrink-0">
+              <h3 className="text-xs sm:text-sm font-bold text-white leading-snug line-clamp-2">
+                {activePost.title}
+              </h3>
+              <div className="flex items-center justify-between gap-2 text-xs">
                 <a
                   href={activePost.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-lg transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-lg transition-colors whitespace-nowrap"
                 >
                   <span>मूल ऐप में खोलें</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -622,7 +619,7 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
                     <button
                       type="button"
                       onClick={(e) => handleConfirmDeleteVideo(activePost, e)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>डिलीट करें</span>
@@ -630,7 +627,7 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
                   )}
                   <button
                     onClick={(e) => handleShare(activePost, e)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-lg transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Share2 className="w-3.5 h-3.5" />
                     <span>शेयर करें</span>

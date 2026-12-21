@@ -823,8 +823,12 @@ export const App: React.FC = () => {
       })
       .then((items) => {
         if (!active || !Array.isArray(items)) return;
-        setInAppNotifications(items);
-        setUnreadNotificationCount(items.length > 0 ? Math.min(items.length, 9) : 0);
+        const isStaffAccount = ['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'REPORTER'].includes(currentRole);
+        const visibleItems = items.filter(
+          (n) => isStaffAccount || (n?.type !== 'RSS_AUTO_SYNC' && n?.targetAudience !== 'STAFF_ONLY' && n?.targetAudience !== 'REPORTERS')
+        );
+        setInAppNotifications(visibleItems);
+        setUnreadNotificationCount(visibleItems.length > 0 ? Math.min(visibleItems.length, 9) : 0);
       })
       .catch(() => {});
 
@@ -857,6 +861,14 @@ export const App: React.FC = () => {
         es.addEventListener('notification', async (ev: MessageEvent) => {
           try {
             const payload = JSON.parse(ev.data);
+            const isStaffAccount = ['MASTER_ADMIN', 'ADMIN', 'EDITOR', 'REPORTER'].includes(currentRole);
+            const isInternalRss =
+              payload?.type === 'RSS_AUTO_SYNC' ||
+              payload?.targetAudience === 'STAFF_ONLY' ||
+              payload?.targetAudience === 'REPORTERS';
+            // Normal readers must NEVER see internal RSS review-queue sync alerts
+            if (isInternalRss && !isStaffAccount) return;
+
             const title = payload.title || payload.message || 'ताज़ा ब्रेकिंग न्यूज़ अलर्ट';
             const district = payload.district || 'मध्य प्रदेश';
             const isUrgent =
@@ -864,18 +876,18 @@ export const App: React.FC = () => {
               payload.priority === 'breaking' ||
               String(payload.type || '').toUpperCase().includes('BREAKING') ||
               String(payload.type || '').toUpperCase().includes('PUBLISH');
-            setActiveAlert({ title, district });
             setInAppNotifications((prev) => [payload, ...prev].slice(0, 40));
             setUnreadNotificationCount((c) => c + 1);
-            setLiveBannerAlert(payload);
+            // Show real user alerts as an in-app popup (never a top banner cropping Taza / Video screens)
+            if (!isInternalRss) {
+              setLiveBannerAlert({ ...payload, title, district });
+              setActiveAlert(null);
+            }
             playNotificationChime(isUrgent);
             // If a new article was published, immediately refresh Home/Taza feed!
             if (isUrgent) {
               window.dispatchEvent(new CustomEvent('bnw_feed_refresh_needed'));
             }
-            window.setTimeout(() => {
-              setLiveBannerAlert((cur: any) => (cur?.id === payload.id ? null : cur));
-            }, 8000);
 
             // Browser push notification (respects user quiet hours)
             let suppressPush = false;
@@ -1913,36 +1925,68 @@ export const App: React.FC = () => {
         }}
       />
 
-      {/* Live In-App Breaking / Follow-Up Notification Banner */}
+      {/* Live Breaking News In-App Popup Modal (Never crops Taza / Video viewport!) */}
       {liveBannerAlert && (
-        <div className="bg-slate-900 text-white border-b-2 border-[#ED1727] px-3 sm:px-4 py-2 shadow-lg z-30">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 text-xs">
-            <div
-              onClick={() => {
-                if (liveBannerAlert.articleId) {
-                  handleArticleClick(liveBannerAlert.articleId);
-                }
-                setLiveBannerAlert(null);
-              }}
-              className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer"
-            >
-              <span className="shrink-0 px-2 py-0.5 bg-[#ED1727] text-white font-black rounded text-[10px] animate-pulse">
-                अलर्ट
-              </span>
-              <span className="font-bold truncate">{liveBannerAlert.title}</span>
-              {liveBannerAlert.district && (
-                <span className="hidden sm:inline shrink-0 text-[10px] text-amber-300 font-bold">
-                  ({liveBannerAlert.district})
-                </span>
-              )}
+        <div
+          className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setLiveBannerAlert(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white rounded-2xl border-2 border-[#ED1727] shadow-2xl overflow-hidden"
+          >
+            <div className="bg-gradient-to-r from-[#ED1727] to-rose-700 px-4 py-2.5 flex items-center justify-between text-white">
+              <div className="flex items-center gap-2 text-xs font-black">
+                <Bell className="w-4 h-4 text-[#FDE900] animate-bounce" />
+                <span>ब्रेकिंग न्यूज़ अलर्ट</span>
+                {liveBannerAlert.district && (
+                  <span className="bg-white/20 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                    {liveBannerAlert.district}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setLiveBannerAlert(null)}
+                className="text-white/80 hover:text-white cursor-pointer"
+                aria-label="बंद करें"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setLiveBannerAlert(null)}
-              className="text-slate-400 hover:text-white px-1 cursor-pointer"
-            >
-              ✕
-            </button>
+            <div className="p-4 space-y-3">
+              <h4 className="text-sm font-black text-slate-900 leading-snug">
+                {liveBannerAlert.title}
+              </h4>
+              {liveBannerAlert.message && liveBannerAlert.message !== liveBannerAlert.title && (
+                <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                  {liveBannerAlert.message}
+                </p>
+              )}
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setLiveBannerAlert(null)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  बंद करें
+                </button>
+                {liveBannerAlert.articleId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = liveBannerAlert.articleId;
+                      setLiveBannerAlert(null);
+                      handleArticleClick(targetId);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#ED1727] hover:bg-red-700 text-white text-xs font-black shadow cursor-pointer flex items-center gap-1"
+                  >
+                    <span>पूरी खबर पढ़ें</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -1989,27 +2033,7 @@ export const App: React.FC = () => {
         }}
       />
 
-      {/* 3. Statewide Emergency Breaking Notice Banner if active (compact single-line) */}
-      {activeAlert && (
-        <div className="bg-[#ED1727] text-white px-3 sm:px-4 py-1 flex items-center justify-between text-xs font-bold shadow-xs">
-          <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 truncate pr-2">
-              <Radio className="w-3.5 h-3.5 text-white animate-pulse shrink-0" />
-              <span className="bg-white text-red-600 px-1.5 py-0.5 rounded text-[10px] shrink-0 font-black">
-                आपात अलर्ट [{activeAlert.district}]
-              </span>
-              <span className="truncate text-[11px] sm:text-xs">{activeAlert.title}</span>
-            </div>
-            <button
-              onClick={() => setActiveAlert(null)}
-              className="text-white hover:text-red-200 shrink-0 p-0.5"
-              title="हटाएं"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Emergency Breaking Notice removed from top bar to prevent cropping Taza/Video screens */}
 
       {shareToast && (
         <div className="bg-slate-900 text-white px-4 py-2 text-xs font-bold flex items-center justify-between border-b border-slate-700">
@@ -2070,6 +2094,8 @@ export const App: React.FC = () => {
                 userCoins={userCoins}
                 initialCategoryId={initialCategoryFilter}
                 initialDistrictId={initialDistrictFilter}
+                userHomeDistrict={authUser?.homeDistrict || null}
+                userFavoriteCategories={Array.isArray((authUser as any)?.favoriteCategories) ? (authUser as any).favoriteCategories : []}
                 onArticleClick={handleArticleClick}
                 onBookmarkToggle={handleBookmarkToggle}
                 onShareArticle={handleShareArticle}

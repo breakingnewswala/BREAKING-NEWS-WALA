@@ -106,8 +106,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           }`}
         >
           <Flame className={`w-5 h-5 ${activeTab === 'taza' ? 'text-[#ED1727]' : 'text-amber-500'}`} />
-          <span className={`text-[11px] mt-0.5 ${activeTab === 'taza' ? 'font-bold text-[#ED1727]' : 'font-medium'}`}>
-            ताज़ा
+          <span className={`text-[10px] leading-tight mt-0.5 whitespace-nowrap ${activeTab === 'taza' ? 'font-bold text-[#ED1727]' : 'font-medium'}`}>
+            ताज़ा खबरें
           </span>
           {activeTab === 'taza' && (
             <div className="absolute top-0 w-8 h-[2px] bg-[#ED1727] rounded-full" />

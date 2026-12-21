@@ -40,6 +40,8 @@ interface HomeScreenProps {
   userCoins: number;
   initialCategoryId?: string | null;
   initialDistrictId?: string | null;
+  userHomeDistrict?: string | null;
+  userFavoriteCategories?: string[];
   onArticleClick: (articleId: string) => void;
   onBookmarkToggle: (articleId: string, e: React.MouseEvent) => void;
   onShareArticle: (article: ArticleItem, e: React.MouseEvent) => void;
@@ -61,6 +63,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   userCoins,
   initialCategoryId = null,
   initialDistrictId = null,
+  userHomeDistrict = null,
+  userFavoriteCategories = [],
   onArticleClick,
   onBookmarkToggle,
   onShareArticle,
@@ -85,17 +89,37 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }, [initialDistrictId]);
 
-  // All published articles sorted strictly NEWEST-FIRST (by publishedAt, createdAt, updatedAt)
+  // All published articles sorted strictly NEWEST-FIRST, boosting signed-up user's home district / favorite categories within recent 24h stories
   const publishedArticles = useMemo(() => {
     const getArticleTs = (a: ArticleDetail) => {
       const raw = a.publishedAt || a.createdAt || a.updatedAt || '';
       const ts = raw ? Date.parse(String(raw)) : NaN;
       return Number.isFinite(ts) ? ts : 0;
     };
+    const homeDist = String(userHomeDistrict || '').trim().toLowerCase();
+    const favCats = (userFavoriteCategories || []).map((c) => String(c || '').trim().toLowerCase()).filter(Boolean);
+    const nowMs = Date.now();
+    const getPrefBoost = (a: ArticleDetail) => {
+      if (!homeDist && favCats.length === 0) return 0;
+      const ageHours = (nowMs - getArticleTs(a)) / (60 * 60 * 1000);
+      if (ageHours > 48) return 0;
+      let boost = 0;
+      if (homeDist && (String(a.districtName || '').toLowerCase().includes(homeDist) || String(a.districtId || '').toLowerCase().includes(homeDist))) {
+        boost += 2;
+      }
+      if (favCats.length > 0 && favCats.some((fc) => String(a.categoryName || a.categoryId || '').toLowerCase().includes(fc))) {
+        boost += 1;
+      }
+      return boost;
+    };
     return [...articles]
       .filter((a) => a.status === 'PUBLISHED')
-      .sort((a, b) => getArticleTs(b) - getArticleTs(a));
-  }, [articles]);
+      .sort((a, b) => {
+        const boostDiff = getPrefBoost(b) - getPrefBoost(a);
+        if (boostDiff !== 0) return boostDiff;
+        return getArticleTs(b) - getArticleTs(a);
+      });
+  }, [articles, userHomeDistrict, userFavoriteCategories]);
 
   const formatDisplayAuthor = (name?: string) => {
     const clean = String(name || '').trim();
@@ -380,7 +404,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div className="max-w-7xl mx-auto px-3 sm:px-4 py-1.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
             <span className="flex items-center gap-1 text-[11px] font-black text-slate-700 shrink-0 whitespace-nowrap">
               <MapPin className="w-3.5 h-3.5 text-[#ED1727]" />
-              <span>म.प्र. ज़िले:</span>
+              <span>मध्य प्रदेश</span>
             </span>
 
             <button
@@ -472,42 +496,39 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         />
       )}
 
-      {/* 5. Active Filter Context Bar */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-3 pb-1 flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2">
-          <span className="w-1.5 h-5 bg-[#ED1727] rounded-full inline-block" />
-          <h1 className="text-sm sm:text-base font-news-editorial font-bold text-slate-900">
-            {showOnlyBookmarks
-              ? 'सहेजे गए समाचार (Saved)'
-              : activeDistrictObj
-              ? `${activeDistrictObj.nameHi} ज़िले की ताज़ा खबरें`
-              : activeCategoryObj
-              ? `${activeCategoryObj.nameHi} — विशेष कवरेज`
-              : isKhabaridasDomain()
-              ? 'खबरीदास की कलम — मध्य प्रदेश प्रमुख समाचार डेस्क'
-              : 'BREAKING NEWS WALA — प्रमुख समाचार डेस्क'}
-          </h1>
-          <span className="text-[11px] bg-slate-200 text-slate-800 font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
-            {filteredArticles.length} खबरें
-          </span>
+      {/* 5. Compact Filter Context & Single-Line Utility Row (No redundant title or count badge) */}
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-2 pb-1 flex items-center justify-between gap-2 flex-nowrap">
+        <div className="flex items-center gap-2 min-w-0 truncate">
+          {(showOnlyBookmarks || activeDistrictObj || activeCategoryObj) && (
+            <>
+              <span className="w-1.5 h-4 bg-[#ED1727] rounded-full inline-block shrink-0" />
+              <h1 className="text-xs sm:text-sm font-news-editorial font-bold text-slate-900 truncate">
+                {showOnlyBookmarks
+                  ? 'सहेजे गए समाचार'
+                  : activeDistrictObj
+                  ? `${activeDistrictObj.nameHi} की ताज़ा खबरें`
+                  : activeCategoryObj?.nameHi}
+              </h1>
+            </>
+          )}
         </div>
 
-        {/* Mobile Saved + Coins */}
-        <div className="flex md:hidden items-center gap-1.5">
-          <div className="flex items-center gap-1 px-2 py-0.5 bg-amber-50 border border-amber-200 rounded-full text-amber-900 text-[11px] font-bold">
-            <Sparkles className="w-3 h-3 text-amber-500" />
+        {/* Single-Line Coins + Saved Pill Row (Mobile & Desktop) */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 px-2 py-0.5 bg-amber-50 border border-amber-200 rounded-full text-amber-900 text-[11px] font-bold whitespace-nowrap">
+            <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
             <span>{userCoins}</span>
           </div>
           <button
             onClick={() => setShowOnlyBookmarks(!showOnlyBookmarks)}
-            className={`flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border ${
+            className={`flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full border whitespace-nowrap cursor-pointer ${
               showOnlyBookmarks
                 ? 'bg-red-50 border-red-300 text-red-700 font-bold'
                 : 'bg-white border-slate-200 text-slate-700 font-medium'
             }`}
           >
-            <Bookmark className="w-3 h-3" />
-            <span>{bookmarkedIds.length}</span>
+            <Bookmark className="w-3 h-3 shrink-0" />
+            <span>सहेजे ({bookmarkedIds.length})</span>
           </button>
         </div>
       </div>
@@ -670,44 +691,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       </>
                     )}
 
-                    {/* Floating Badges */}
-                    <div className="absolute top-3 left-3 flex items-center gap-2 flex-wrap">
-                      <span className="bg-[#ED1727] text-white text-xs font-news-stylish px-2.5 py-1 rounded shadow-sm tracking-wide flex items-center gap-1">
+                    {/* Floating Badges — Cleanly limited to ONLY "बड़ी खबर" + Location */}
+                    <div className="absolute top-3 left-3 flex items-center gap-2 flex-nowrap">
+                      <span className="bg-[#ED1727] text-white text-xs font-news-stylish px-2.5 py-1 rounded shadow-sm tracking-wide flex items-center gap-1 whitespace-nowrap">
                         <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
                         बड़ी खबर
                       </span>
                       {(leadStory.districtName || leadStory.stateName) && (
-                        <span className="bg-black/75 backdrop-blur-xs text-[#FDE900] text-xs font-bold px-2.5 py-0.5 rounded flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-red-400" />
+                        <span className="bg-black/75 backdrop-blur-xs text-[#FDE900] text-xs font-bold px-2.5 py-0.5 rounded flex items-center gap-1 whitespace-nowrap">
+                          <MapPin className="w-3.5 h-3.5 text-red-400 shrink-0" />
                           {formatLocationBadge(leadStory.districtName, leadStory.stateName)}
                         </span>
                       )}
-                      {leadStory.categoryName && (
-                        <span className="bg-white/95 text-slate-900 text-[11px] font-bold px-2 py-0.5 rounded">
-                          {leadStory.categoryName}
-                        </span>
-                      )}
                     </div>
-
-                    {/* Slide Counter & Indicator Dots */}
-                    {heroSlides.length > 1 && (
-                      <div className="absolute top-3 right-3 flex items-center gap-1 bg-black/60 backdrop-blur-xs px-2 py-1 rounded-full">
-                        {heroSlides.map((s, sIdx) => (
-                          <button
-                            key={`hero-dot-${s.id}`}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setHeroSlideIdx(sIdx);
-                            }}
-                            aria-label={`खबर ${sIdx + 1}`}
-                            className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                              sIdx === heroSlideIdx ? 'w-4 bg-[#FDE900]' : 'w-1.5 bg-white/50 hover:bg-white/80'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                    )}
 
                     {/* Overlay Headline */}
                     <div className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 text-white">

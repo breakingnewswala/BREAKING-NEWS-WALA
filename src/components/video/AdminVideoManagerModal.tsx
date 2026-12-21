@@ -44,7 +44,7 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
 
   // Form states
   const [urlInput, setUrlInput] = useState<string>('');
-  const [platform, setPlatform] = useState<'FACEBOOK' | 'INSTAGRAM' | 'YOUTUBE'>('YOUTUBE');
+  const [platform, setPlatform] = useState<'FACEBOOK' | 'YOUTUBE'>('YOUTUBE');
   const [aspectRatio, setAspectRatio] = useState<'4:5' | '16:9' | '9:16'>('9:16');
   const [title, setTitle] = useState<string>('');
   const [caption, setCaption] = useState<string>('');
@@ -74,7 +74,7 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
   if (!isOpen) return null;
 
   const platformHindi =
-    platform === 'YOUTUBE' ? 'यूट्यूब' : platform === 'INSTAGRAM' ? 'इंस्टाग्राम' : 'फ़ेसबुक';
+    platform === 'YOUTUBE' ? 'यूट्यूब' : 'फ़ेसबुक';
 
   const handleThumbFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -96,11 +96,11 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
   const handleValidateUrl = () => {
     setFormError(null);
     const parsed = parseVideoUrl(urlInput);
-    if (parsed.isValid && ['FACEBOOK', 'INSTAGRAM', 'YOUTUBE'].includes(parsed.platform)) {
-      setPlatform(parsed.platform as 'FACEBOOK' | 'INSTAGRAM' | 'YOUTUBE');
+    if (parsed.isValid && ['FACEBOOK', 'YOUTUBE'].includes(parsed.platform)) {
+      setPlatform(parsed.platform as 'FACEBOOK' | 'YOUTUBE');
       if (parsed.platform === 'YOUTUBE' && !urlInput.toLowerCase().includes('/shorts/')) {
         setAspectRatio('16:9');
-      } else if (parsed.platform === 'INSTAGRAM' || urlInput.toLowerCase().includes('/reel')) {
+      } else if (urlInput.toLowerCase().includes('/reel')) {
         setAspectRatio('9:16');
       }
     }
@@ -341,7 +341,7 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
                     <input
                       type="url"
                       required
-                      placeholder="यूट्यूब, इंस्टाग्राम रील या फ़ेसबुक वीडियो लिंक पेस्ट करें..."
+                      placeholder="यूट्यूब या फ़ेसबुक वीडियो लिंक पेस्ट करें..."
                       value={urlInput}
                       onChange={(e) => {
                         const nextUrl = e.target.value;
@@ -350,8 +350,6 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
                         const lower = nextUrl.toLowerCase();
                         if (lower.includes('facebook.com') || lower.includes('fb.watch')) {
                           setPlatform('FACEBOOK');
-                        } else if (lower.includes('instagram.com') || lower.includes('instagr.am')) {
-                          setPlatform('INSTAGRAM');
                         } else if (lower.includes('youtube.com') || lower.includes('youtu.be')) {
                           setPlatform('YOUTUBE');
                         }
@@ -398,11 +396,10 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
                     </label>
                     <select
                       value={platform}
-                      onChange={(e) => setPlatform(e.target.value as 'FACEBOOK' | 'INSTAGRAM' | 'YOUTUBE')}
+                      onChange={(e) => setPlatform(e.target.value as 'FACEBOOK' | 'YOUTUBE')}
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs font-medium text-white focus:outline-none focus:border-red-500"
                     >
                       <option value="YOUTUBE">यूट्यूब वीडियो व शॉर्ट्स</option>
-                      <option value="INSTAGRAM">इंस्टाग्राम रील्स व पोस्ट</option>
                       <option value="FACEBOOK">फ़ेसबुक वीडियो व रील्स</option>
                     </select>
                   </div>

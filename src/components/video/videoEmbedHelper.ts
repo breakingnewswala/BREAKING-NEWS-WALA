@@ -69,21 +69,14 @@ export function parseVideoUrl(inputUrl: string): ParsedVideoUrl {
       };
     }
 
-    // 2. Instagram Reel / Post / TV
+    // 2. Instagram disabled per editorial policy (Instagram blocks inline iframe playback)
     if (host.includes('instagram.com') || host.includes('instagr.am')) {
-      let basePath = urlObj.pathname.replace(/\/+$/, '');
-      if (basePath.endsWith('/embed/captioned')) {
-        basePath = basePath.replace('/embed/captioned', '');
-      } else if (basePath.endsWith('/embed')) {
-        basePath = basePath.replace('/embed', '');
-      }
-      // Normalize /reels/<id> -> /reel/<id> (Instagram's embed endpoint expects singular /reel/)
-      basePath = basePath.replace(/^\/reels\//i, '/reel/');
       return {
-        isValid: true,
-        platform: 'INSTAGRAM',
-        embedUrl: `https://www.instagram.com${basePath}/embed/captioned/`,
+        isValid: false,
+        platform: 'DIRECT',
+        embedUrl: '',
         originalUrl: clean,
+        errorMessage: 'Instagram वीडियो ऑप्शन बंद कर दिया गया है। कृपया केवल Facebook या YouTube वीडियो लिंक जोड़ें।',
       };
     }
 
@@ -118,7 +111,7 @@ export function parseVideoUrl(inputUrl: string): ParsedVideoUrl {
       platform: 'DIRECT',
       embedUrl: '',
       originalUrl: clean,
-      errorMessage: 'केवल Facebook, Instagram एवं YouTube वीडियो लिंक समर्थित हैं।',
+      errorMessage: 'केवल Facebook एवं YouTube वीडियो लिंक समर्थित हैं।',
     };
   } catch {
     return {

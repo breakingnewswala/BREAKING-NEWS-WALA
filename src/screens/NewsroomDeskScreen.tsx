@@ -1859,6 +1859,26 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                       <div className="text-[11px] text-slate-500 mt-2 flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
                         <span className="truncate flex-1 min-w-0">
                           स्रोत/डेस्क: <strong className="text-slate-700">{resolveDisplayAuthor(art)}</strong>
+                          {(art.createdAt || art.publishedAt || art.updatedAt) && (
+                            <span className="text-slate-400 font-semibold">
+                              {' | '}
+                              {(() => {
+                                try {
+                                  const d = new Date(String(art.createdAt || art.publishedAt || art.updatedAt));
+                                  if (Number.isNaN(d.getTime())) return '';
+                                  return d.toLocaleString('hi-IN', {
+                                    day: 'numeric',
+                                    month: 'short',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    hour12: true,
+                                  });
+                                } catch {
+                                  return '';
+                                }
+                              })()}
+                            </span>
+                          )}
                         </span>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {art.assignedEditorName && (
@@ -2516,11 +2536,11 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                         </div>
 
                         {editedFeaturedImage && (
-                          <div className="relative rounded-xl overflow-hidden border border-slate-200 max-h-56 bg-slate-900 flex items-center justify-center">
+                          <div className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-950 flex items-center justify-center">
                             <img
                               src={editedFeaturedImage}
                               alt="मुख्य फोटो पूर्वावलोकन"
-                              className="w-full h-48 sm:h-56 object-cover"
+                              className="w-full h-auto max-h-[540px] object-contain"
                             />
                             <div className="absolute top-2 right-2 flex items-center gap-1.5">
                               <div className="bg-slate-900/80 text-white text-[10px] px-2 py-0.5 rounded backdrop-blur-xs font-semibold">
@@ -2624,11 +2644,11 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                     ) : (
                       <div className="space-y-2.5">
                         {(editedFeaturedImage || selectedArticle?.featuredImage) ? (
-                          <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
+                          <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-950">
                             <img
                               src={editedFeaturedImage || selectedArticle?.featuredImage}
                               alt="ग्राउंड फोटो"
-                              className="w-full h-48 sm:h-56 object-cover"
+                              className="w-full h-auto max-h-[540px] object-contain mx-auto"
                             />
                             <div className="text-[11px] text-slate-700 bg-slate-50 p-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-2 min-w-0">
@@ -2690,14 +2710,51 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
                           <ImageIcon className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                           <span>अतिरिक्त / इनलाइन फोटो सेटअप ({galleryImages.length})</span>
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setShowAddGalleryModal(true)}
-                          className="text-[11px] font-bold text-red-600 hover:text-red-700 bg-red-50 border border-red-200 px-2.5 py-1 rounded-lg flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>नई फ़ोटो जोड़ें</span>
-                        </button>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {galleryImages.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!isEditing && !isCreatingNew) setIsEditing(true);
+                                const cleaned = String(editedContent || '')
+                                  .replace(/\n*\[INLINE_IMAGE:[^\]]+\]\n*/g, '\n\n')
+                                  .trim();
+                                const paras = cleaned.split(/\n{2,}/).filter((p) => p.trim());
+                                const out: string[] = [];
+                                let gIdx = 0;
+                                for (let i = 0; i < paras.length; i++) {
+                                  out.push(paras[i]);
+                                  if ((i + 1) % 2 === 0 && gIdx < galleryImages.length) {
+                                    const g = galleryImages[gIdx++];
+                                    out.push(`[INLINE_IMAGE:${g.url}|${g.caption || 'संबंधित दृश्य'}|MID_BODY|${g.credit || 'बीएनडब्ल्यू न्यूज़ डेस्क'}]`);
+                                  }
+                                }
+                                while (gIdx < galleryImages.length) {
+                                  const g = galleryImages[gIdx++];
+                                  out.push(`[INLINE_IMAGE:${g.url}|${g.caption || 'संबंधित दृश्य'}|END_GALLERY|${g.credit || 'बीएनडब्ल्यू न्यूज़ डेस्क'}]`);
+                                }
+                                setEditedContent(out.join('\n\n'));
+                                setDeskNotice({
+                                  type: 'success',
+                                  text: `✅ ${galleryImages.length} अतिरिक्त फ़ोटो हर 2 पैराग्राफ के बाद ऑटो-सेट कर दी गई हैं!`,
+                                });
+                              }}
+                              className="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-lg flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                              title="सभी अतिरिक्त फ़ोटो को हर 2 पैराग्राफ के बाद क्रम से जोड़ें"
+                            >
+                              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                              <span>हर 2 पैरा के बाद ऑटो लगाएँ</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setShowAddGalleryModal(true)}
+                            className="text-[11px] font-bold text-red-600 hover:text-red-700 bg-red-50 border border-red-200 px-2.5 py-1 rounded-lg flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>नई फ़ोटो जोड़ें</span>
+                          </button>
+                        </div>
                       </div>
 
                       {galleryImages.length > 0 ? (

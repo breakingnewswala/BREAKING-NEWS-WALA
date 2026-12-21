@@ -560,6 +560,7 @@ export function publishLiveNotificationEvent(payload = {}) {
     message: payload.message || payload.title || '',
     district: payload.district || 'पूरा मध्य प्रदेश',
     articleId: payload.articleId || null,
+    targetAudience: payload.targetAudience || 'ALL_USERS',
     priority: payload.priority || 'high',
     createdAt: payload.createdAt || new Date().toISOString(),
   };
@@ -660,7 +661,7 @@ export async function runRssAutoSyncCycle() {
         title: `लेटेस्ट RSS सिंक: ${totalNewStories} नई खबरें समीक्षा कतार में आईं`,
         message: `स्रोत: ${syncedNames.slice(0, 4).join(', ')} — अभी समीक्षा कतार में देखें।`,
         articleId: null,
-        targetAudience: 'REPORTERS',
+        targetAudience: 'STAFF_ONLY',
         districtName: '',
         categoryName: '',
         createdAt: new Date().toISOString(),
@@ -676,6 +677,7 @@ export async function runRssAutoSyncCycle() {
         title: notif.title,
         message: notif.message,
         district: 'समीक्षा कतार',
+        targetAudience: 'STAFF_ONLY',
         priority: 'normal',
         createdAt: notif.createdAt,
       });
@@ -1358,8 +1360,14 @@ export async function handleApiRequest(req, res) {
   if (pathname === '/api/v1/public/notifications' && req.method === 'GET') {
     const districtFilter = (query.get('district') || '').trim().toLowerCase();
     const categoryFilter = (query.get('category') || '').trim().toLowerCase();
+    const isStaffViewer = Boolean(
+      user && Array.isArray(user.roles) && user.roles.some((r) => ['REPORTER', 'EDITOR', 'ADMIN', 'MASTER_ADMIN', 'SUPER_ADMIN'].includes(r))
+    );
     const list = (globalThis.__bnwInAppNotifications || []).filter((n) => {
-      if (n.targetAudience === 'REPORTERS' && (!user || !Array.isArray(user.roles) || !user.roles.some((r) => ['REPORTER', 'EDITOR', 'ADMIN', 'MASTER_ADMIN'].includes(r)))) {
+      if ((n.targetAudience === 'STAFF_ONLY' || n.type === 'RSS_AUTO_SYNC') && !isStaffViewer) {
+        return false;
+      }
+      if (n.targetAudience === 'REPORTERS' && !isStaffViewer) {
         return false;
       }
       if (n.targetAudience === 'DISTRICT' && districtFilter && n.districtName && n.districtName.toLowerCase() !== districtFilter) {
