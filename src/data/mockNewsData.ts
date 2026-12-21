@@ -155,7 +155,7 @@ const BASE_INITIAL_ARTICLES: ArticleDetail[] = [
     districtName: 'भोपाल',
     divisionId: 'div-bhopal',
     authorId: 'rep-101',
-    authorName: 'राजेश पटेल',
+    authorName: 'न्यूज़ रूम डैशबोर्ड',
     authorRole: 'राज्य ब्यूरो प्रमुख (भोपाल)',
     isBreaking: true,
     viewCount: 18450,
@@ -676,7 +676,7 @@ export const MOCK_AUDIT_LOGS: SystemAuditLogItem[] = [
   },
   {
     id: 'log-3',
-    actorName: 'राजेश पटेल',
+    actorName: 'न्यूज़ रूम डैशबोर्ड',
     actorRole: 'REPORTER',
     actionType: 'USER_VERIFIED',
     description: 'संवाददाता प्रोफाइल भोपाल-सीहोर बीट हेतु नवीनीकृत की गई।',

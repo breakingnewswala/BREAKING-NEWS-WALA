@@ -2120,6 +2120,7 @@ export const App: React.FC = () => {
                 currentRole={currentRole}
                 isAuthenticated={Boolean(authUser)}
                 onOpenVideoManager={() => setIsVideoManagerOpen(true)}
+                onDeleteVideoPost={handleDeleteVideoPost}
                 onShareVideo={(post) => {
                   if (navigator.share) {
                     navigator.share({ title: post.title, text: post.caption, url: post.url }).catch(() => {});

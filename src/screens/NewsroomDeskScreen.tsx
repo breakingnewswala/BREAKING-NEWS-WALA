@@ -1044,7 +1044,10 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
     if (parsed.seoTitle) setEditedSeoTitle(parsed.seoTitle);
     if (parsed.seoDescription) setEditedSeoDesc(parsed.seoDescription);
 
-    const summaryText = `✓ मास्टर इनपुट से ऑटो-फ़िल पूर्ण: ${parsed.filledFields.join(' • ')}`;
+    // Clear the Master Input box immediately after filling all fields so script doesn't stay stuck
+    setMasterInputText('');
+
+    const summaryText = `✓ मास्टर इनपुट से ऑटो-फ़िल पूर्ण (बॉक्स साफ़ किया गया): ${parsed.filledFields.join(' • ')}`;
     setMasterInputFeedback(summaryText);
     setDeskNotice({ type: 'success', text: summaryText });
   };
@@ -1889,190 +1892,179 @@ export const NewsroomDeskScreen: React.FC<NewsroomDeskScreenProps> = ({
             {(selectedArticle || isCreatingNew) ? (
               <div ref={editorPanelRef} className="lg:col-span-8 space-y-4 scroll-mt-20">
                 <div className="bg-white p-5 md:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-                  {/* Top Metadata Header & Quick Action Buttons */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                    <div className="flex flex-wrap items-center gap-2">
+                  {/* Top Metadata Header & Quick Action Buttons (Strictly Single-Line Scrollable) */}
+                  <div className="border-b border-slate-100 pb-2.5">
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap pb-0.5">
                       {isCreatingNew ? (
                         <>
-                          <span className="bg-red-600 text-white text-xs font-bold px-2.5 py-0.5 rounded flex items-center gap-1 shadow-xs whitespace-nowrap">
+                          <span className="bg-red-600 text-white text-[11px] font-bold px-2.5 py-1 rounded flex items-center gap-1 shadow-xs shrink-0">
                             <PlusCircle className="w-3.5 h-3.5" />
                             नया समाचार निर्माण
                           </span>
-                          <span className="bg-blue-100 text-blue-800 text-xs font-semibold px-2 py-0.5 rounded">
+                          <span className="bg-blue-100 text-blue-800 text-[11px] font-semibold px-2 py-1 rounded shrink-0">
                             संपादकीय डेस्क ड्राफ्ट
                           </span>
+                          <button
+                            type="button"
+                            onClick={handleCancelNewArticle}
+                            className="ml-auto flex items-center justify-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-bold transition-colors shrink-0 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>रद्द करें</span>
+                          </button>
                         </>
                       ) : (
                         <>
-                          <span className="bg-red-600 text-white text-xs font-bold px-2.5 py-0.5 rounded">
+                          <span className="bg-red-600 text-white text-[11px] font-bold px-2 py-1 rounded shrink-0">
                             {formatLocationBadge(selectedArticle?.districtName, selectedArticle?.stateName)}
                           </span>
-                          <span className="bg-slate-100 text-slate-700 text-xs font-semibold px-2 py-0.5 rounded">
+                          <span className="bg-slate-100 text-slate-700 text-[11px] font-semibold px-2 py-1 rounded shrink-0">
                             {selectedArticle?.categoryName}
                           </span>
                           {selectedArticle?.isParaphrased && (
-                            <span className="bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold px-2 py-0.5 rounded">
+                            <span className="bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold px-2 py-1 rounded shrink-0">
                               ✨ BNW पैराफ्रेज़
                             </span>
                           )}
                           {selectedArticle?.isAiAssisted && (
-                            <span className="bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold px-2 py-0.5 rounded whitespace-nowrap">
+                            <span className="bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold px-2 py-1 rounded shrink-0">
                               🤖 AI{(selectedArticle as any)?.aiModel ? ` • ${(selectedArticle as any).aiModel}` : ''}
                             </span>
                           )}
-                          {renderPriorityBadge(editedPriority || selectedArticle?.priority)}
-                          {renderStatusBadge(selectedArticle?.status || 'PENDING_REVIEW')}
-                        </>
-                      )}
-                    </div>
+                          <span className="shrink-0">{renderPriorityBadge(editedPriority || selectedArticle?.priority)}</span>
+                          <span className="shrink-0">{renderStatusBadge(selectedArticle?.status || 'PENDING_REVIEW')}</span>
 
-                    <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-1.5 w-full">
-                      {isCreatingNew ? (
-                        <button
-                          type="button"
-                          onClick={handleCancelNewArticle}
-                          className="col-span-2 flex items-center justify-center gap-1 px-3 py-2 sm:py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                          <span>रद्द करें</span>
-                        </button>
-                      ) : (
-                        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-1.5 w-full">
-                          {/* Single Line Row 1: क्लेम करें | रीअसाइन | अलर्ट भेजें */}
-                          <div className="grid grid-cols-3 sm:flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={handleClaim}
-                              className={`flex items-center justify-center gap-1 px-2 py-2 sm:py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap cursor-pointer min-w-0 ${
-                                selectedArticle?.claimedBy || selectedArticle?.assignedEditorName
-                                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                              }`}
-                            >
-                              {selectedArticle?.claimedBy || selectedArticle?.assignedEditorName ? (
-                                <Lock className="w-3.5 h-3.5 shrink-0" />
-                              ) : (
-                                <Unlock className="w-3.5 h-3.5 shrink-0" />
-                              )}
-                              <span className="truncate">
-                                {selectedArticle?.claimedBy || selectedArticle?.assignedEditorName
-                                  ? `डेस्क: ${selectedArticle?.claimedBy || selectedArticle?.assignedEditorName}`
-                                  : 'क्लेम करें'}
-                              </span>
-                            </button>
+                          <span className="h-5 w-px bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
 
-                            <button
-                              type="button"
-                              onClick={() => setShowReassignModal(true)}
-                              className="flex items-center justify-center gap-1 px-2 py-2 sm:py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
-                            >
-                              <UserCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                              <span>रीअसाइन</span>
-                            </button>
+                          <button
+                            type="button"
+                            onClick={handleClaim}
+                            className={`flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors shrink-0 cursor-pointer ${
+                              selectedArticle?.claimedBy || selectedArticle?.assignedEditorName
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            }`}
+                          >
+                            {selectedArticle?.claimedBy || selectedArticle?.assignedEditorName ? (
+                              <Lock className="w-3 h-3 shrink-0" />
+                            ) : (
+                              <Unlock className="w-3 h-3 shrink-0" />
+                            )}
+                            <span>
+                              {selectedArticle?.claimedBy || selectedArticle?.assignedEditorName
+                                ? `डेस्क: ${selectedArticle?.claimedBy || selectedArticle?.assignedEditorName}`
+                                : 'क्लेम करें'}
+                            </span>
+                          </button>
 
-                            {selectedArticle && (
+                          <button
+                            type="button"
+                            onClick={() => setShowReassignModal(true)}
+                            className="flex items-center justify-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-bold transition-colors shrink-0 cursor-pointer"
+                          >
+                            <UserCheck className="w-3 h-3 text-blue-600 shrink-0" />
+                            <span>रीअसाइन</span>
+                          </button>
+
+                          {selectedArticle && (
+                            <span className="shrink-0">
                               <AdminNotifyButton
                                 articleId={selectedArticle.id}
                                 articleTitle={selectedArticle.title}
                                 articleUrl={selectedArticle.slug ? `${window.location.origin}/article/${selectedArticle.slug}` : undefined}
                               />
-                            )}
-                          </div>
+                            </span>
+                          )}
 
-                          {/* Single Line Row 2: AI रीराइट (LEFT) | सब-एडिट (RIGHT) */}
-                          <div className="grid grid-cols-2 sm:flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={handleAiRewriteStory}
-                              disabled={isAiRewriting}
-                              className="flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-lg text-[11px] sm:text-xs font-black transition-all shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                            >
-                              <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isAiRewriting ? 'animate-spin' : ''}`} />
-                              <span>{isAiRewriting ? 'रीराइट जारी...' : 'AI रीराइट करें'}</span>
-                            </button>
+                          <button
+                            type="button"
+                            onClick={handleAiRewriteStory}
+                            disabled={isAiRewriting}
+                            className="flex items-center justify-center gap-1 px-2.5 py-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-lg text-[11px] font-black transition-all shadow-2xs shrink-0 cursor-pointer disabled:opacity-50"
+                          >
+                            <Sparkles className={`w-3 h-3 shrink-0 ${isAiRewriting ? 'animate-spin' : ''}`} />
+                            <span>{isAiRewriting ? 'रीराइट जारी...' : 'AI रीराइट'}</span>
+                          </button>
 
-                            <button
-                              type="button"
-                              onClick={() => setIsEditing(!isEditing)}
-                              className={`flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                                isEditing
-                                  ? 'bg-blue-600 text-white'
-                                  : selectedArticle?.status === 'PUBLISHED'
-                                  ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-                                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                              }`}
-                            >
-                              <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                              <span>
-                                {isEditing
-                                  ? 'संपादन सक्रिय'
-                                  : selectedArticle?.status === 'PUBLISHED'
-                                  ? 'रीएडिट करें'
-                                  : 'सब-एडिट करें'}
-                              </span>
-                            </button>
-                          </div>
-                        </div>
+                          <button
+                            type="button"
+                            onClick={() => setIsEditing(!isEditing)}
+                            className={`flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors shrink-0 cursor-pointer ${
+                              isEditing
+                                ? 'bg-blue-600 text-white'
+                                : selectedArticle?.status === 'PUBLISHED'
+                                ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            }`}
+                          >
+                            <Edit3 className="w-3 h-3 shrink-0" />
+                            <span>
+                              {isEditing
+                                ? 'संपादन सक्रिय'
+                                : selectedArticle?.status === 'PUBLISHED'
+                                ? 'रीएडिट करें'
+                                : 'सब-एडिट करें'}
+                            </span>
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
 
-                  {/* Priority & Breaking Quick Controls Bar (Vertical stacked on mobile, horizontal on desktop) */}
-                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-bold text-slate-700 w-full sm:w-auto">प्राथमिकता:</span>
-                      {(['NORMAL', 'HIGH', 'CRITICAL', 'BREAKING'] as ArticlePriority[]).map((p) => (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => handlePriorityChange(p)}
-                          className={`px-2.5 py-1.5 sm:py-0.5 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
-                            editedPriority === p
-                              ? 'bg-red-600 text-white shadow-2xs'
-                              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-                          }`}
-                        >
-                          {p === 'BREAKING' ? '🚨 ब्रेकिंग' : p}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-1.5">
+                  {/* Priority & Breaking Quick Controls Bar (Strictly Single-Line Scrollable) */}
+                  <div className="flex items-center gap-1.5 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-[11px] overflow-x-auto no-scrollbar whitespace-nowrap">
+                    <span className="font-bold text-slate-700 shrink-0">प्राथमिकता:</span>
+                    {(['NORMAL', 'HIGH', 'CRITICAL', 'BREAKING'] as ArticlePriority[]).map((p) => (
                       <button
+                        key={p}
                         type="button"
-                        onClick={handleBreakingToggle}
-                        className={`flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1 rounded-lg font-bold text-xs whitespace-nowrap transition-colors cursor-pointer ${
-                          isBreakingTag
-                            ? 'bg-red-600 text-white animate-pulse'
+                        onClick={() => handlePriorityChange(p)}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 transition-colors cursor-pointer ${
+                          editedPriority === p
+                            ? 'bg-red-600 text-white shadow-2xs'
                             : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
                         }`}
                       >
-                        <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                        <span>{isBreakingTag ? 'ब्रेकिंग सक्रिय है' : 'ब्रेकिंग टैग लगाएं'}</span>
+                        {p === 'BREAKING' ? '🚨 ब्रेकिंग' : p}
                       </button>
+                    ))}
 
-                      {!isCreatingNew && selectedArticle && (
-                        <div className="grid grid-cols-2 sm:flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setShowScheduleModal(true)}
-                            className="flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
-                          >
-                            <Calendar className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                            <span>{selectedArticle.scheduledAt ? 'पुनः शेड्यूल' : 'शेड्यूल करें'}</span>
-                          </button>
+                    <span className="h-4 w-px bg-slate-300 mx-0.5 shrink-0" aria-hidden="true" />
 
-                          <button
-                            type="button"
-                            onClick={() => setShowNotesModal(true)}
-                            className="flex items-center justify-center gap-1 px-2.5 py-2 sm:py-1 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg font-bold text-xs whitespace-nowrap cursor-pointer"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                            <span>आंतरिक टिप्पणी</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={handleBreakingToggle}
+                      className={`flex items-center justify-center gap-1 px-2 py-0.5 rounded-md font-bold text-[10px] shrink-0 transition-colors cursor-pointer ${
+                        isBreakingTag
+                          ? 'bg-red-600 text-white animate-pulse'
+                          : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Flame className="w-3 h-3 text-amber-400 shrink-0" />
+                      <span>{isBreakingTag ? 'ब्रेकिंग सक्रिय' : 'ब्रेकिंग टैग लगाएं'}</span>
+                    </button>
+
+                    {!isCreatingNew && selectedArticle && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setShowScheduleModal(true)}
+                          className="flex items-center justify-center gap-1 px-2 py-0.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-md font-bold text-[10px] shrink-0 cursor-pointer"
+                        >
+                          <Calendar className="w-3 h-3 text-indigo-600 shrink-0" />
+                          <span>{selectedArticle.scheduledAt ? 'पुनः शेड्यूल' : 'शेड्यूल करें'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowNotesModal(true)}
+                          className="flex items-center justify-center gap-1 px-2 py-0.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-md font-bold text-[10px] shrink-0 cursor-pointer"
+                        >
+                          <MessageSquare className="w-3 h-3 text-emerald-600 shrink-0" />
+                          <span>आंतरिक टिप्पणी</span>
+                        </button>
+                      </>
+                    )}
                   </div>
 
                   {/* TOP SOURCE WEBSITE POPUP BANNER (Quick Redirect + 1-Click AI Rewrite) */}

@@ -112,7 +112,7 @@ export const INITIAL_ARTICLES = [
         districtName: 'भोपाल',
         divisionId: 'div-bhopal',
         authorId: 'rep-101',
-        authorName: 'राजेश पटेल',
+        authorName: 'न्यूज़ रूम डैशबोर्ड',
         authorRole: 'राज्य ब्यूरो प्रमुख (भोपाल)',
         isBreaking: true,
         viewCount: 18450,

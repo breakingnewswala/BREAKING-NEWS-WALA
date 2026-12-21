@@ -150,12 +150,12 @@ type SectionKey =
 const LABEL_PATTERNS: Array<{ key: SectionKey; regex: RegExp; standaloneRegex?: RegExp }> = [
   {
     key: 'subheadline',
-    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:sub\s*[-]?\s*headline|subhead|standfirst|उप[\s\-]*शीर्षक|सब[\s\-]*हेडलाइन|सारांश)(?:\s*\([^)]*\))?\s*[:：\-–—]\s*(.*)$/iu,
-    standaloneRegex: /^(?:sub\s*[-]?\s*headline|subhead|standfirst|उप[\s\-]*शीर्षक|सब[\s\-]*हेडलाइन)$/iu,
+    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:sub\s*[-]?\s*headline|sub\s*[-]?\s*title|meta\s*sub\s*[-]?\s*title|subhead|standfirst|deck|उप[\s\-]*शीर्षक|सब[\s\-]*हेडलाइन|सब[\s\-]*टाइटल|मेटा\s*सब[\s\-]*टाइटल|सारांश)(?:\s*\([^)]*\))?\s*[:：\-–—]\s*(.*)$/iu,
+    standaloneRegex: /^(?:sub\s*[-]?\s*headline|sub\s*[-]?\s*title|meta\s*sub\s*[-]?\s*title|subhead|standfirst|उप[\s\-]*शीर्षक|सब[\s\-]*हेडलाइन|सब[\s\-]*टाइटल|मेटा\s*सब[\s\-]*टाइटल)(?:\s*\([^)]*\))?$/iu,
   },
   {
     key: 'seoTitle',
-    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:seo\s*title|meta\s*title|एसईओ\s*(?:टाइटल|शीर्षक)|मेटा\s*(?:टाइटल|शीर्षक))(?:\s*\([^)]*\))?\s*[:：\-–—]\s*(.*)$/iu,
+    regex: /^(?:[\p{Extended_Pictographic}\s#*•\-–—\d.]*)?(?:seo\s*title|meta\s*title|search\s*title|एसईओ\s*(?:टाइटल|शीर्षक)|मेटा\s*(?:टाइटल|शीर्षक))(?:\s*\([^)]*\))?\s*[:：\-–—]\s*(.*)$/iu,
     standaloneRegex: /^(?:seo\s*title|meta\s*title|एसईओ\s*(?:टाइटल|शीर्षक)|मेटा\s*(?:टाइटल|शीर्षक))(?:\s*\([^)]*\))?$/iu,
   },
   {

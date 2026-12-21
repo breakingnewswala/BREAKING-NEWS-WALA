@@ -757,7 +757,7 @@ export const apiClient = {
       const body = {
         ...payload,
         authorId: author?.id || 'rep-001',
-        authorName: author?.name || 'राजेश पटेल',
+        authorName: author?.name || 'न्यूज़ रूम डैशबोर्ड',
         authorRole: author?.role || 'फील्ड संवाददाता',
       };
       const res = await request<ArticleDetail>('/articles/drafts', {

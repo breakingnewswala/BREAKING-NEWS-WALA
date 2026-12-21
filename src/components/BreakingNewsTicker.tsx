@@ -38,10 +38,11 @@ export const BreakingNewsTicker: React.FC<BreakingNewsTickerProps> = ({
         className="bg-gradient-to-r from-red-50 via-amber-50/60 to-red-50 border border-red-200 rounded-xl shadow-2xs px-2.5 sm:px-3 py-1.5 flex items-center gap-2 overflow-hidden"
         role="alert"
       >
-        {/* Pulsing Badge */}
-        <span className="shrink-0 bg-[#ED1727] text-white text-[11px] font-news-stylish px-2.5 py-0.5 rounded-md shadow-xs flex items-center gap-1 z-10">
-          <Volume2 className="w-3 h-3 animate-pulse" />
-          ब्रेकिंग न्यूज़ अलर्ट
+        {/* Pulsing Badge — Compact "अलर्ट" on mobile so headlines remain readable */}
+        <span className="shrink-0 bg-[#ED1727] text-white text-[10px] sm:text-[11px] font-news-stylish px-2 sm:px-2.5 py-0.5 rounded-md shadow-xs flex items-center gap-1 z-10">
+          <Volume2 className="w-3 h-3 animate-pulse shrink-0" />
+          <span className="sm:hidden">अलर्ट</span>
+          <span className="hidden sm:inline">ब्रेकिंग न्यूज़ अलर्ट</span>
         </span>
 
         {/* Continuous Scrolling News Strip (Safe-Zone Contained) */}

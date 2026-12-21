@@ -578,6 +578,131 @@ export function publishLiveNotificationEvent(payload = {}) {
 }
 
 // -------------------------------------------------------------
+// 15-MIN AUTO RSS SYNC + 48-HOUR PENDING CLEANUP (PUBLISHED NEVER DELETED)
+// -------------------------------------------------------------
+const RSS_AUTO_SYNC_INTERVAL_MS = 15 * 60 * 1000;
+const PENDING_EXPIRY_HOURS_MS = 48 * 60 * 60 * 1000;
+let rssAutoSyncTimer = null;
+let rssAutoSyncInFlight = false;
+
+export async function purgeExpiredPendingArticles(adapterInstance = adapter) {
+  let purgedCount = 0;
+  try {
+    if (typeof adapterInstance?.getArticles !== 'function' || typeof adapterInstance?.deleteArticle !== 'function') {
+      return 0;
+    }
+    const nowMs = Date.now();
+    const res = await adapterInstance.getArticles({ limit: 500 });
+    const all = Array.isArray(res) ? res : (Array.isArray(res?.items) ? res.items : []);
+    for (const art of all) {
+      if (!art?.id) continue;
+      const st = String(art.status || '').toUpperCase();
+      // IRONCLAD INVARIANT: Published articles are NEVER auto-deleted!
+      if (st === 'PUBLISHED' || st === 'APPROVED' || st === 'SCHEDULED') continue;
+      if (st !== 'DRAFT' && st !== 'PENDING_REVIEW') continue;
+      const rawDate = art.createdAt || art.updatedAt || '';
+      const ts = rawDate ? Date.parse(String(rawDate)) : NaN;
+      if (!Number.isFinite(ts)) continue;
+      if (nowMs - ts > PENDING_EXPIRY_HOURS_MS) {
+        await adapterInstance.deleteArticle(art.id).catch(() => {});
+        purgedCount += 1;
+      }
+    }
+    if (purgedCount > 0) {
+      console.log(`[BNW Cleanup] Purged ${purgedCount} unapproved pending articles older than 48h (published untouched).`);
+    }
+  } catch (err) {
+    console.warn('[BNW Cleanup] Pending purge skipped:', err?.message || err);
+  }
+  return purgedCount;
+}
+
+export async function runRssAutoSyncCycle() {
+  if (rssAutoSyncInFlight) return { skipped: true };
+  rssAutoSyncInFlight = true;
+  try {
+    // 1. Always purge unapproved pending stories older than 48h (never touches PUBLISHED)
+    await purgeExpiredPendingArticles(adapter);
+
+    // 2. Sync saved active RSS sources
+    if (typeof adapter?.getRssSources !== 'function') return { skipped: true };
+    if (typeof providerRegistry?.syncFromPersistence === 'function') {
+      await providerRegistry.syncFromPersistence(false).catch(() => {});
+    }
+    const sourcesRaw = await adapter.getRssSources({ isEnabled: true });
+    const sources = (Array.isArray(sourcesRaw) ? sourcesRaw : (sourcesRaw?.items || [])).filter(
+      (s) => s && s.id && s.isEnabled !== false
+    );
+    if (sources.length === 0) return { syncedSources: 0, newStories: 0 };
+
+    let totalNewStories = 0;
+    const syncedNames = [];
+    for (const src of sources) {
+      try {
+        const res = await rssManager.syncSource(src.id, { id: 'usr-auto-sync', fullName: 'BNW ऑटो-सिंक', roles: ['MASTER_ADMIN'] }, {
+          autoSendToReviewQueue: true,
+        });
+        const added = Number(res?.queuedCount || res?.importedCount || 0);
+        if (added > 0) {
+          totalNewStories += added;
+          syncedNames.push(`${src.name || 'RSS'} (${added})`);
+        }
+      } catch (err) {
+        console.warn(`[BNW AutoSync] Source "${src.name || src.id}" failed:`, err?.message || err);
+      }
+    }
+
+    if (totalNewStories > 0) {
+      if (!globalThis.__bnwInAppNotifications) globalThis.__bnwInAppNotifications = [];
+      const notif = {
+        id: `notif-rss-${Date.now()}`,
+        type: 'RSS_AUTO_SYNC',
+        title: `लेटेस्ट RSS सिंक: ${totalNewStories} नई खबरें समीक्षा कतार में आईं`,
+        message: `स्रोत: ${syncedNames.slice(0, 4).join(', ')} — अभी समीक्षा कतार में देखें।`,
+        articleId: null,
+        targetAudience: 'REPORTERS',
+        districtName: '',
+        categoryName: '',
+        createdAt: new Date().toISOString(),
+        createdBy: 'auto-sync',
+      };
+      globalThis.__bnwInAppNotifications.unshift(notif);
+      if (globalThis.__bnwInAppNotifications.length > 100) {
+        globalThis.__bnwInAppNotifications.length = 100;
+      }
+      publishLiveNotificationEvent({
+        id: notif.id,
+        type: 'RSS_AUTO_SYNC',
+        title: notif.title,
+        message: notif.message,
+        district: 'समीक्षा कतार',
+        priority: 'normal',
+        createdAt: notif.createdAt,
+      });
+      console.log(`[BNW AutoSync] Synced ${totalNewStories} new stories from ${syncedNames.length} sources.`);
+    }
+    return { syncedSources: sources.length, newStories: totalNewStories };
+  } finally {
+    rssAutoSyncInFlight = false;
+  }
+}
+
+export function startRssAutoSyncScheduler() {
+  if (rssAutoSyncTimer || process.env.NODE_ENV === 'test') return;
+  // Run initial 48h pending purge + first sync 45s after server boot so startup stays instant
+  const bootTimer = setTimeout(() => {
+    runRssAutoSyncCycle().catch(() => {});
+  }, 45000);
+  if (typeof bootTimer.unref === 'function') bootTimer.unref();
+
+  rssAutoSyncTimer = setInterval(() => {
+    runRssAutoSyncCycle().catch(() => {});
+  }, RSS_AUTO_SYNC_INTERVAL_MS);
+  if (typeof rssAutoSyncTimer.unref === 'function') rssAutoSyncTimer.unref();
+  console.log('[BNW AutoSync] 15-minute RSS auto-sync + 48h pending purge scheduler active.');
+}
+
+// -------------------------------------------------------------
 // CENTRAL REST API V1 INGRESS ROUTER
 // -------------------------------------------------------------
 
@@ -5080,6 +5205,47 @@ export async function handleApiRequest(req, res) {
     }
     adapter.addAuditLog(user?.fullName || 'मास्टर एडमिन', user?.roles?.[0] || 'MASTER_ADMIN', 'VIDEO_CATEGORIES_UPDATED', `वीडियो कैटेगरी अपडेट की गईं (${categories.length} श्रेणियाँ)`, req);
     return sendSuccess(res, categories);
+  }
+
+  // Public video metadata resolver (resolves shortlinks like fb.watch / share/r + extracts og:image thumbnail)
+  if (pathname === '/api/v1/video-posts/resolve-meta' && (req.method === 'GET' || req.method === 'POST')) {
+    const body = req.method === 'POST' ? await parseRequestBody(req).catch(() => ({})) : {};
+    const targetUrl = String(body.url || query.get('url') || '').trim();
+    if (!targetUrl || (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://'))) {
+      return sendError(res, 400, 'ERR_INVALID_URL', 'मान्य http/https वीडियो लिंक आवश्यक है।');
+    }
+    const ssrf = SsrfValidator.validateUrl(targetUrl);
+    if (!ssrf.isSafe) {
+      return sendError(res, 400, 'ERR_SSRF_BLOCKED', 'असुरक्षित URL अवरुद्ध किया गया।');
+    }
+    let resolvedUrl = targetUrl;
+    let thumbnailUrl = '';
+    try {
+      const resp = await fetch(targetUrl, {
+        method: 'GET',
+        redirect: 'follow',
+        headers: {
+          'User-Agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+          Accept: 'text/html,application/xhtml+xml',
+        },
+        signal: AbortSignal.timeout(7000),
+      });
+      resolvedUrl = resp.url || targetUrl;
+      if (resp.ok) {
+        const html = (await resp.text()).slice(0, 120000);
+        const ogImg =
+          html.match(/<meta[^>]+property=["']og:image(?::secure_url)?["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+          html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image(?::secure_url)?["']/i)?.[1] ||
+          html.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+          '';
+        if (ogImg && ogImg.startsWith('http')) {
+          thumbnailUrl = ogImg.replace(/&amp;/g, '&').trim();
+        }
+      }
+    } catch {
+      // Non-fatal: return original URL cleanly
+    }
+    return sendSuccess(res, { resolvedUrl, thumbnailUrl });
   }
 
   if (pathname === '/api/v1/video-posts' && req.method === 'GET') {

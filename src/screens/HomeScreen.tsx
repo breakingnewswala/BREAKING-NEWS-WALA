@@ -85,10 +85,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }, [initialDistrictId]);
 
-  // All published articles sorted newest-first
+  // All published articles sorted strictly NEWEST-FIRST (by publishedAt, createdAt, updatedAt)
   const publishedArticles = useMemo(() => {
-    return articles.filter((a) => a.status === 'PUBLISHED');
+    const getArticleTs = (a: ArticleDetail) => {
+      const raw = a.publishedAt || a.createdAt || a.updatedAt || '';
+      const ts = raw ? Date.parse(String(raw)) : NaN;
+      return Number.isFinite(ts) ? ts : 0;
+    };
+    return [...articles]
+      .filter((a) => a.status === 'PUBLISHED')
+      .sort((a, b) => getArticleTs(b) - getArticleTs(a));
   }, [articles]);
+
+  const formatDisplayAuthor = (name?: string) => {
+    const clean = String(name || '').trim();
+    if (!clean || clean === 'राजेश पटेल') return 'न्यूज़ रूम डैशबोर्ड';
+    return clean;
+  };
 
   // Top Breaking story for the ticker & featured slot
   const topBreaking = useMemo(() => {
@@ -147,10 +160,53 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     });
   }, [publishedArticles, selectedCategoryId, selectedDistrictId, showOnlyBookmarks, bookmarkedIds, categories, districts]);
 
-  // Editorial distribution — NEVER leave center column blank when fewer than 10 stories are live!
-  const leadStory = filteredArticles[0];
-  const heroBullets = filteredArticles.slice(1, 6);
-  const stripFourStories = filteredArticles.slice(6, 10);
+  // Editorial distribution — Hero rotates through up to 10 latest stories; Bulletins scroll up every 5s
+  const heroSlides = useMemo(() => filteredArticles.slice(0, 10), [filteredArticles]);
+  const [heroSlideIdx, setHeroSlideIdx] = useState(0);
+  const [isHeroPaused, setIsHeroPaused] = useState(false);
+
+  useEffect(() => {
+    setHeroSlideIdx(0);
+  }, [selectedCategoryId, selectedDistrictId, showOnlyBookmarks]);
+
+  useEffect(() => {
+    if (heroSlides.length <= 1 || isHeroPaused) return;
+    const t = window.setInterval(() => {
+      setHeroSlideIdx((prev) => (prev + 1) % heroSlides.length);
+    }, 5500);
+    return () => window.clearInterval(t);
+  }, [heroSlides.length, isHeroPaused]);
+
+  const leadStory = heroSlides[heroSlideIdx] || filteredArticles[0];
+
+  // Crimson "ताज़ा व प्रमुख बुलेटिन" — auto-scroll upward every 5 seconds through up to 10 latest stories
+  const allHeroBullets = useMemo(() => filteredArticles.slice(0, 10), [filteredArticles]);
+  const [bulletinOffset, setBulletinOffset] = useState(0);
+  const [isBulletinPaused, setIsBulletinPaused] = useState(false);
+  useEffect(() => {
+    if (allHeroBullets.length <= 4 || isBulletinPaused) return;
+    const t = window.setInterval(() => {
+      setBulletinOffset((prev) => (prev + 1) % allHeroBullets.length);
+    }, 5000);
+    return () => window.clearInterval(t);
+  }, [allHeroBullets.length, isBulletinPaused]);
+  const heroBullets = useMemo(() => {
+    if (allHeroBullets.length <= 5) return allHeroBullets;
+    const out: ArticleDetail[] = [];
+    for (let i = 0; i < 5; i++) {
+      out.push(allHeroBullets[(bulletinOffset + i) % allHeroBullets.length]);
+    }
+    return out;
+  }, [allHeroBullets, bulletinOffset]);
+
+  // Below-hero 4-card stationary strip (user can scroll left-to-right; always shows 4 cards when available)
+  const stripFourStories = useMemo(() => {
+    if (filteredArticles.length >= 4) {
+      const rest = filteredArticles.slice(1);
+      return (rest.length >= 4 ? rest : filteredArticles).slice(0, 8);
+    }
+    return filteredArticles;
+  }, [filteredArticles]);
   const centerCollageStories = useMemo(() => {
     const base = filteredArticles.length > 6 ? filteredArticles.slice(6, 10) : filteredArticles;
     return base.slice(0, 4);
@@ -173,10 +229,44 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const scrollStripOneRef = React.useRef<HTMLDivElement | null>(null);
   const scrollStripTwoRef = React.useRef<HTMLDivElement | null>(null);
+  const digestScrollRef = React.useRef<HTMLDivElement | null>(null);
+  const stripFourRef = React.useRef<HTMLDivElement | null>(null);
+  const [stripOnePaused, setStripOnePaused] = useState(false);
+  const [digestPaused, setDigestPaused] = useState(false);
+
   const scrollHorizontalStrip = (ref: React.RefObject<HTMLDivElement | null>, dir: -1 | 1) => {
     if (!ref.current) return;
     ref.current.scrollBy({ left: dir * 320, behavior: 'smooth' });
   };
+
+  // Slow-motion continuous auto-scroll for "ताज़ा फ़टाफ़ट" & "प्रमुख रिपोर्ट्स एवं संपादकीय झलक"
+  useEffect(() => {
+    if (centerScrollStripOne.length <= 1 || stripOnePaused) return;
+    const t = window.setInterval(() => {
+      const el = scrollStripOneRef.current;
+      if (!el) return;
+      if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 8) {
+        el.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        el.scrollBy({ left: 260, behavior: 'smooth' });
+      }
+    }, 3800);
+    return () => window.clearInterval(t);
+  }, [centerScrollStripOne.length, stripOnePaused]);
+
+  useEffect(() => {
+    if (centerDigestStories.length <= 1 || digestPaused) return;
+    const t = window.setInterval(() => {
+      const el = digestScrollRef.current;
+      if (!el) return;
+      if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 8) {
+        el.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        el.scrollBy({ left: 300, behavior: 'smooth' });
+      }
+    }, 4500);
+    return () => window.clearInterval(t);
+  }, [centerDigestStories.length, digestPaused]);
 
   // Trending / Most read stories
   const trendingStories = useMemo(() => {
@@ -525,14 +615,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <>
             {/* A. TOP ABP + INDIA TV BREAKING HERO BAND (Lead Photo + Crimson Bullet Panel) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-              {/* Left 8 cols: Anchor Lead Story */}
+              {/* Left 8 cols: Anchor Lead Story Slider (Up to 10 Latest Stories, Auto-Rotating Left-to-Right) */}
               {leadStory && (
                 <div
+                  onMouseEnter={() => setIsHeroPaused(true)}
+                  onMouseLeave={() => setIsHeroPaused(false)}
+                  onTouchStart={() => setIsHeroPaused(true)}
+                  onTouchEnd={() => setIsHeroPaused(false)}
                   onClick={() => onArticleClick(leadStory.id)}
-                  className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition-shadow cursor-pointer group flex flex-col"
+                  className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition-shadow cursor-pointer group flex flex-col relative"
                 >
                   <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
                     <img
+                      key={leadStory.id}
                       src={leadStory.featuredImage || leadStory.imageUrl || 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&auto=format&fit=crop&q=80'}
                       alt={leadStory.title}
                       width={1200}
@@ -543,9 +638,37 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       onError={(e) => {
                         e.currentTarget.src = 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&auto=format&fit=crop&q=80';
                       }}
-                      className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-500"
+                      className="w-full h-full object-cover group-hover:scale-[1.02] transition-all duration-500"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
+
+                    {/* Prev / Next Slider Arrows */}
+                    {heroSlides.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setHeroSlideIdx((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
+                          }}
+                          aria-label="पिछली प्रमुख खबर"
+                          className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 p-1.5 rounded-full bg-black/55 hover:bg-black/80 text-white border border-white/25 cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setHeroSlideIdx((prev) => (prev + 1) % heroSlides.length);
+                          }}
+                          aria-label="अगली प्रमुख खबर"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 p-1.5 rounded-full bg-black/55 hover:bg-black/80 text-white border border-white/25 cursor-pointer"
+                        >
+                          <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
+                        </button>
+                      </>
+                    )}
 
                     {/* Floating Badges */}
                     <div className="absolute top-3 left-3 flex items-center gap-2 flex-wrap">
@@ -566,6 +689,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       )}
                     </div>
 
+                    {/* Slide Counter & Indicator Dots */}
+                    {heroSlides.length > 1 && (
+                      <div className="absolute top-3 right-3 flex items-center gap-1 bg-black/60 backdrop-blur-xs px-2 py-1 rounded-full">
+                        {heroSlides.map((s, sIdx) => (
+                          <button
+                            key={`hero-dot-${s.id}`}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setHeroSlideIdx(sIdx);
+                            }}
+                            aria-label={`खबर ${sIdx + 1}`}
+                            className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                              sIdx === heroSlideIdx ? 'w-4 bg-[#FDE900]' : 'w-1.5 bg-white/50 hover:bg-white/80'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    )}
+
                     {/* Overlay Headline */}
                     <div className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 text-white">
                       <h2 className="font-news-hero text-lg sm:text-2xl md:text-3xl leading-snug drop-shadow-md group-hover:text-[#FDE900] transition-colors">
@@ -583,7 +726,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   <div className="px-3.5 py-2.5 bg-white flex items-center justify-between text-xs text-slate-600 border-t border-slate-100 mt-auto">
                     <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
                       <span className="font-bold text-slate-900">
-                        {leadStory.authorName || 'बीएनडब्ल्यू न्यूज़ डेस्क'}
+                        {formatDisplayAuthor(leadStory.authorName)}
                       </span>
                       <span className="flex items-center gap-1 text-slate-500">
                         <Clock className="w-3.5 h-3.5" />
@@ -619,8 +762,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </div>
               )}
 
-              {/* Right 4 cols: ABP-style Crimson Top Headlines Bullet Rail */}
-              <div className="lg:col-span-4 bg-gradient-to-b from-[#B91C1C] via-[#991B1B] to-[#7F1D1D] text-white rounded-2xl p-4 shadow-md border border-red-800 flex flex-col justify-between">
+              {/* Right 4 cols: ABP-style Crimson Top Headlines Bullet Rail (Auto-scrolls up every 5s) */}
+              <div
+                onMouseEnter={() => setIsBulletinPaused(true)}
+                onMouseLeave={() => setIsBulletinPaused(false)}
+                onTouchStart={() => setIsBulletinPaused(true)}
+                onTouchEnd={() => setIsBulletinPaused(false)}
+                className="lg:col-span-4 bg-gradient-to-b from-[#B91C1C] via-[#991B1B] to-[#7F1D1D] text-white rounded-2xl p-4 shadow-md border border-red-800 flex flex-col justify-between"
+              >
                 <div>
                   <div className="flex items-center justify-between border-b border-red-400/30 pb-2.5 mb-2.5">
                     <h3 className="text-sm font-black tracking-wide flex items-center gap-1.5">
@@ -673,19 +822,48 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </div>
             </div>
 
-            {/* B. 4-CARD HORIZONTAL NEWS STRIP (ABP Style below Hero) */}
+            {/* B. 4-CARD HORIZONTAL NEWS STRIP (Stationary, User Left-to-Right Scrollable) */}
             {stripFourStories.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                {stripFourStories.map((story) => (
-                  <NewsCard
-                    key={story.id}
-                    article={story}
-                    isBookmarked={bookmarkedIds.includes(story.id)}
-                    onArticleClick={onArticleClick}
-                    onBookmarkToggle={onBookmarkToggle}
-                    onShareClick={onShareArticle}
-                  />
-                ))}
+              <div className="relative group/strip4">
+                <div
+                  ref={stripFourRef}
+                  className="flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1"
+                >
+                  {stripFourStories.map((story) => (
+                    <div
+                      key={story.id}
+                      className="snap-start shrink-0 w-[82vw] sm:w-[46%] lg:w-[calc(25%-10.5px)]"
+                    >
+                      <NewsCard
+                        article={story}
+                        isBookmarked={bookmarkedIds.includes(story.id)}
+                        onArticleClick={onArticleClick}
+                        onBookmarkToggle={onBookmarkToggle}
+                        onShareClick={onShareArticle}
+                      />
+                    </div>
+                  ))}
+                </div>
+                {stripFourStories.length > 4 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => scrollHorizontalStrip(stripFourRef, -1)}
+                      aria-label="पीछे स्क्रॉल करें"
+                      className="hidden lg:flex absolute -left-3 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white shadow-md border border-slate-200 items-center justify-center text-slate-700 hover:bg-red-50 hover:text-[#ED1727] cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollHorizontalStrip(stripFourRef, 1)}
+                      aria-label="आगे स्क्रॉल करें"
+                      className="hidden lg:flex absolute -right-3 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white shadow-md border border-slate-200 items-center justify-center text-slate-700 hover:bg-red-50 hover:text-[#ED1727] cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
               </div>
             )}
 
@@ -898,6 +1076,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
                     <div
                       ref={scrollStripOneRef}
+                      onMouseEnter={() => setStripOnePaused(true)}
+                      onMouseLeave={() => setStripOnePaused(false)}
+                      onTouchStart={() => setStripOnePaused(true)}
+                      onTouchEnd={() => setStripOnePaused(false)}
                       className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1"
                     >
                       {centerScrollStripOne.map((story) => (
@@ -935,7 +1117,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </section>
                 )}
 
-                {/* 3. Compact 2-Column Editorial Digest Cards */}
+                {/* 3. Moving Auto-Scroll Editorial Digest Cards */}
                 {centerDigestStories.length > 0 && (
                   <section className="space-y-3">
                     <div className="flex items-center justify-between border-b-2 border-[#344FD6] pb-1.5">
@@ -943,21 +1125,50 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         <Layers className="w-4 h-4 text-[#344FD6]" />
                         <span>प्रमुख रिपोर्ट्स एवं संपादकीय झलक</span>
                       </h3>
-                      <span className="text-[11px] font-bold text-slate-500">
-                        {centerDigestStories.length} खबरें
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-bold text-slate-500">
+                          {centerDigestStories.length} खबरें
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => scrollHorizontalStrip(digestScrollRef, -1)}
+                          aria-label="पीछे स्क्रॉल करें"
+                          className="p-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => scrollHorizontalStrip(digestScrollRef, 1)}
+                          aria-label="आगे स्क्रॉल करें"
+                          className="p-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                        >
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div
+                      ref={digestScrollRef}
+                      onMouseEnter={() => setDigestPaused(true)}
+                      onMouseLeave={() => setDigestPaused(false)}
+                      onTouchStart={() => setDigestPaused(true)}
+                      onTouchEnd={() => setDigestPaused(false)}
+                      className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1"
+                    >
                       {centerDigestStories.map((story) => (
-                        <NewsCard
+                        <div
                           key={`dig-${story.id}`}
-                          article={story}
-                          compact={true}
-                          isBookmarked={bookmarkedIds.includes(story.id)}
-                          onArticleClick={onArticleClick}
-                          onBookmarkToggle={onBookmarkToggle}
-                          onShareClick={onShareArticle}
-                        />
+                          className="snap-start shrink-0 w-[85%] sm:w-[48%]"
+                        >
+                          <NewsCard
+                            article={story}
+                            compact={true}
+                            isBookmarked={bookmarkedIds.includes(story.id)}
+                            onArticleClick={onArticleClick}
+                            onBookmarkToggle={onBookmarkToggle}
+                            onShareClick={onShareArticle}
+                          />
+                        </div>
                       ))}
                     </div>
                   </section>

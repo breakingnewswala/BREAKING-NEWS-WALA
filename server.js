@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { handleHealthCheck, handleApiRequest, adapter } from './src/server/apiEngine.js';
+import { handleHealthCheck, handleApiRequest, adapter, startRssAutoSyncScheduler } from './src/server/apiEngine.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -463,6 +463,11 @@ if (typeof adapter?.init === 'function') {
   } catch (err) {
     console.warn('[server] Persistence adapter initialization deferred:', err.message);
   }
+}
+
+// Start 15-minute RSS auto-sync + 48h unapproved pending cleanup scheduler (never deletes published)
+if (typeof startRssAutoSyncScheduler === 'function') {
+  startRssAutoSyncScheduler();
 }
 
 // Initialize Vite middleware in development mode before listening

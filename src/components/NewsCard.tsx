@@ -177,10 +177,10 @@ export const NewsCard: React.FC<NewsCardProps> = ({
         <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
           <div className="flex items-center gap-1.5 truncate max-w-[65%]">
             <span className="w-5 h-5 rounded-full bg-red-100 text-red-700 font-bold flex items-center justify-center text-[10px] shrink-0">
-              {article.authorName ? article.authorName[0] : 'बी'}
+              {article.authorName && article.authorName !== 'राजेश पटेल' ? article.authorName[0] : 'बी'}
             </span>
             <span className="truncate text-slate-700 font-medium">
-              {article.authorName || 'बीएनडब्ल्यू न्यूज़ डेस्क'}
+              {!article.authorName || article.authorName === 'राजेश पटेल' ? 'न्यूज़ रूम डैशबोर्ड' : article.authorName}
               <span className="text-slate-500 font-normal"> • {(article as any).sourceName || 'ब्रेकिंग न्यूज़ वाला'}</span>
             </span>
             <span title="सत्यापित संवाददाता">

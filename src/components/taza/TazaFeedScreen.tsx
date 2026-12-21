@@ -436,7 +436,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
               </div>
             </aside>
 
-            {/* RIGHT MAIN AREA (Desktop) / FULL SCREEN VERTICAL SNAP FEED (Mobile) */}
+            {/* RIGHT MAIN AREA (Desktop: compact balanced story card with zero bloated whitespace) / FULL SCREEN VERTICAL SNAP FEED (Mobile) */}
             <div
               ref={feedContainerRef}
               onScroll={handleScroll}
@@ -447,7 +447,7 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
               const isBookmarked = bookmarkedIds.includes(art.id);
               const attr = getAttribution(art);
               const theme = TAZA_CARD_THEMES[idx % TAZA_CARD_THEMES.length];
-              const directBody = buildDirectCardBody(art);
+              const directBody = buildDirectCardBody(art, 900);
               const hasDistrict = Boolean(art.districtName && !/^(?:none|auto|null)$/i.test(String(art.districtName)));
               const hideCategoryBecauseStateDuplicate =
                 hasDistrict && isRedundantStateCategory(art.categoryName, (art as any).stateName);
@@ -456,15 +456,15 @@ export const TazaFeedScreen: React.FC<TazaFeedScreenProps> = ({
               return (
                 <article
                   key={art.id}
-                  className={`snap-start w-full h-full lg:h-full max-w-[440px] lg:max-w-none mx-auto bg-white rounded-2xl border-2 ${theme.border} shadow-md overflow-hidden flex flex-col justify-between shrink-0 relative`}
+                  className={`snap-start w-full h-full lg:h-auto lg:min-h-[600px] lg:max-h-full max-w-[440px] lg:max-w-[540px] mx-auto bg-white rounded-2xl border-2 ${theme.border} shadow-md overflow-hidden flex flex-col justify-between shrink-0 relative`}
                 >
                   {/* Multi-Color Top Editorial Accent Bar */}
                   <div className={`h-1 w-full shrink-0 ${theme.topBar}`} />
 
-                  {/* Top Primary Thumbnail Image */}
+                  {/* Top Primary Thumbnail Image (balanced 9:16-inspired vertical story proportions on mobile & web) */}
                   <div
                     onClick={() => handleOpenArticle(art.id)}
-                    className="relative h-[34%] sm:h-[38%] bg-slate-900 shrink-0 cursor-pointer overflow-hidden"
+                    className="relative h-[40%] sm:h-[44%] lg:h-auto lg:aspect-[16/10] bg-slate-900 shrink-0 cursor-pointer overflow-hidden"
                   >
                     {thumbUrl ? (
                       <img

@@ -664,15 +664,19 @@ export class ProviderPoolManager {
   /**
    * Internal call to Google Gemini API (Google AI Studio v1beta REST)
    */
-  async _callGemini({ apiKey, baseUrl = 'https://generativelanguage.googleapis.com/v1beta', systemPrompt, userPrompt, model, timeoutMs = 24000, temperature = 0.2, maxTokens = 3500, responseMimeType = null }) {
+  async _callGemini({ apiKey, baseUrl = 'https://generativelanguage.googleapis.com/v1beta', systemPrompt, userPrompt, model, timeoutMs = 12000, temperature = 0.2, maxTokens = 3500, responseMimeType = null }) {
     const keyToUse = apiKey || this.geminiKey;
     const cleanBase = String(baseUrl || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
-    const candidateModels = [...new Set([model || AI_MODELS.GEMINI_FLASH, AI_MODELS.GEMINI_FLASH_LATEST, AI_MODELS.GEMINI_FLASH, 'gemini-2.0-flash'])];
+    const candidateModels = [...new Set([model || AI_MODELS.GEMINI_FLASH, AI_MODELS.GEMINI_FLASH, 'gemini-2.0-flash'])].slice(0, 3);
+    const perModelTimeout = Math.min(Math.max(Number(timeoutMs) || 12000, 6000), 14000);
+    const overallDeadline = Date.now() + 28000;
     let lastErr = null;
 
     for (const targetModel of candidateModels) {
+      const remainingMs = overallDeadline - Date.now();
+      if (remainingMs < 3000) break;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      const timeout = setTimeout(() => controller.abort(), Math.min(perModelTimeout, remainingMs));
 
       try {
         const url = `${cleanBase}/models/${targetModel}:generateContent?key=${encodeURIComponent(keyToUse)}`;

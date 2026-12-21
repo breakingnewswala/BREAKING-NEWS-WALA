@@ -20,12 +20,14 @@ import {
 import { VideoPost, AppRole } from '../../types';
 import { loadStoredVideoCategories, VIDEO_CATEGORIES_STORAGE_KEY } from './videoCategories';
 import { getStoredAccessToken } from '../../services/apiClient';
+import { getAutoVideoThumbnail, isDirectVideoUrl, parseVideoUrl } from './videoEmbedHelper';
 
 interface PublicVideoFeedScreenProps {
   videoPosts: VideoPost[];
   currentRole: AppRole;
   isAuthenticated?: boolean;
   onOpenVideoManager?: () => void;
+  onDeleteVideoPost?: (postId: string) => void;
   onShareVideo?: (post: VideoPost) => void;
 }
 
@@ -34,6 +36,7 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
   currentRole,
   isAuthenticated = false,
   onOpenVideoManager,
+  onDeleteVideoPost,
   onShareVideo,
 }) => {
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
@@ -44,8 +47,50 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
   const [newCatName, setNewCatName] = useState('');
   const [editingCat, setEditingCat] = useState<string | null>(null);
   const [editingCatValue, setEditingCatValue] = useState('');
+  const [resolvedMeta, setResolvedMeta] = useState<Record<string, { resolvedUrl?: string; thumbnailUrl?: string }>>({});
 
   const canManageVideos = Boolean(isAuthenticated) && ['MASTER_ADMIN', 'ADMIN'].includes(currentRole);
+
+  // Auto-resolve missing thumbnails & shortlink redirects (fb.watch / share/r) for Facebook/Instagram posts
+  useEffect(() => {
+    const missing = videoPosts.filter(
+      (p) =>
+        p?.id &&
+        p?.url &&
+        !resolvedMeta[p.id] &&
+        !getAutoVideoThumbnail(p) &&
+        (p.platform === 'FACEBOOK' || p.platform === 'INSTAGRAM')
+    );
+    if (missing.length === 0) return;
+    let cancelled = false;
+    missing.slice(0, 8).forEach((post) => {
+      fetch(`/api/v1/video-posts/resolve-meta?url=${encodeURIComponent(post.url)}`)
+        .then((r) => r.json())
+        .then((json) => {
+          if (cancelled || !json?.success || !json.data) return;
+          setResolvedMeta((prev) => ({
+            ...prev,
+            [post.id]: {
+              resolvedUrl: json.data.resolvedUrl || post.url,
+              thumbnailUrl: json.data.thumbnailUrl || '',
+            },
+          }));
+        })
+        .catch(() => {});
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [videoPosts]);
+
+  const handleConfirmDeleteVideo = (post: VideoPost, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (!onDeleteVideoPost) return;
+    const ok = window.confirm(`क्या आप यह वीडियो स्थायी रूप से हटाना चाहते हैं?\n\n"${post.title}"`);
+    if (!ok) return;
+    onDeleteVideoPost(post.id);
+    if (activeReelIndex !== null) setActiveReelIndex(null);
+  };
 
   // Sync video categories from Firestore on mount so admin edits survive deploys across all devices
   useEffect(() => {
@@ -355,30 +400,71 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
                   onClick={() => setActiveReelIndex(idx)}
                   className="break-inside-avoid group rounded-2xl overflow-hidden bg-white border border-slate-200 hover:border-red-400 shadow-sm hover:shadow-lg cursor-pointer transition-all"
                 >
-                  {/* Video Frame Container honoring 4:5 / 16:9 / 9:16 ratio */}
+                  {/* Video Frame Container honoring 4:5 / 16:9 / 9:16 ratio with Auto/First-Frame Thumbnails */}
                   <div className={`relative w-full ${ratioClass} bg-slate-900 overflow-hidden flex flex-col justify-between`}>
-                    {post.thumbnailUrl ? (
-                      <img
-                        src={post.thumbnailUrl}
-                        alt={post.title}
-                        className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                    ) : (
-                      <div className="absolute inset-0 bg-gradient-to-br from-slate-800 via-slate-900 to-red-950/70 flex items-center justify-center">
-                        <VideoIcon className="w-12 h-12 text-slate-500" />
-                      </div>
-                    )}
+                    {(() => {
+                      const autoThumb = getAutoVideoThumbnail(post) || resolvedMeta[post.id]?.thumbnailUrl || '';
+                      if (autoThumb) {
+                        return (
+                          <img
+                            src={autoThumb}
+                            alt={post.title}
+                            loading="lazy"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                            className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
+                        );
+                      }
+                      if (isDirectVideoUrl(post.url)) {
+                        return (
+                          <video
+                            src={`${post.url}#t=0.1`}
+                            preload="metadata"
+                            muted
+                            playsInline
+                            className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                          />
+                        );
+                      }
+                      const grad =
+                        post.platform === 'FACEBOOK'
+                          ? 'from-blue-900 via-slate-900 to-blue-950'
+                          : post.platform === 'INSTAGRAM'
+                          ? 'from-purple-900 via-pink-900/80 to-amber-900/70'
+                          : 'from-slate-800 via-slate-900 to-red-950/70';
+                      return (
+                        <div className={`absolute inset-0 bg-gradient-to-br ${grad} flex flex-col items-center justify-center p-4 text-center gap-2`}>
+                          <VideoIcon className="w-10 h-10 text-white/40" />
+                          <span className="text-[11px] font-bold text-white/80 line-clamp-2 max-w-[85%]">{post.title}</span>
+                        </div>
+                      );
+                    })()}
 
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/45" />
 
-                    {/* Top Badges */}
+                    {/* Top Badges + Admin Delete */}
                     <div className="relative z-10 p-2.5 flex items-center justify-between gap-1.5">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black truncate max-w-[70%] ${badge.bg}`}>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black truncate max-w-[65%] ${badge.bg}`}>
                         {badge.label}
                       </span>
-                      <span className="px-1.5 py-0.5 bg-black/70 rounded-full text-[10px] text-slate-200 font-mono shrink-0">
-                        {post.aspectRatio || '9:16'}
-                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className="px-1.5 py-0.5 bg-black/70 rounded-full text-[10px] text-slate-200 font-mono">
+                          {post.aspectRatio || '9:16'}
+                        </span>
+                        {canManageVideos && onDeleteVideoPost && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleConfirmDeleteVideo(post, e)}
+                            title="वीडियो हटाएँ"
+                            aria-label="वीडियो हटाएँ"
+                            className="p-1 rounded-full bg-red-600/90 hover:bg-red-700 text-white shadow cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {/* Center Play Button */}
@@ -459,23 +545,42 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
               </button>
             </div>
 
-            {/* Embed Frame */}
+            {/* Embed Frame (Uses normalized/resolved URL + native video tag for direct MP4) */}
             <div className={`relative ${getAspectClass(activePost.aspectRatio)} max-h-[68vh] w-full bg-black flex items-center justify-center`}>
-              {activePost.embedUrl ? (
-                <iframe
-                  src={activePost.embedUrl}
-                  title={activePost.title}
-                  className="w-full h-full border-0"
-                  allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
-                  allowFullScreen
-                  sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-forms"
-                />
-              ) : (
-                <div className="p-6 text-center space-y-3">
-                  <VideoIcon className="w-12 h-12 text-slate-500 mx-auto" />
-                  <p className="text-xs text-slate-300">सीधा एम्बेड उपलब्ध नहीं है, मूल लिंक खोलें।</p>
-                </div>
-              )}
+              {(() => {
+                if (isDirectVideoUrl(activePost.url)) {
+                  return (
+                    <video
+                      src={activePost.url}
+                      controls
+                      autoPlay
+                      playsInline
+                      className="w-full h-full object-contain bg-black"
+                    />
+                  );
+                }
+                const targetOriginal = resolvedMeta[activePost.id]?.resolvedUrl || activePost.url;
+                const reparsed = targetOriginal ? parseVideoUrl(targetOriginal) : null;
+                const finalEmbedUrl = reparsed?.isValid && reparsed.embedUrl ? reparsed.embedUrl : activePost.embedUrl;
+                if (!finalEmbedUrl) {
+                  return (
+                    <div className="p-6 text-center space-y-3">
+                      <VideoIcon className="w-12 h-12 text-slate-500 mx-auto" />
+                      <p className="text-xs text-slate-300">सीधा एम्बेड उपलब्ध नहीं है, मूल लिंक खोलें।</p>
+                    </div>
+                  );
+                }
+                return (
+                  <iframe
+                    src={finalEmbedUrl}
+                    title={activePost.title}
+                    className="w-full h-full border-0 bg-white"
+                    allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; fullscreen"
+                    allowFullScreen
+                    referrerPolicy="no-referrer-when-downgrade"
+                  />
+                );
+              })()}
 
               {activeReelIndex !== null && activeReelIndex > 0 && (
                 <button
@@ -502,7 +607,7 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
               {activePost.caption && (
                 <p className="text-xs text-slate-300 line-clamp-2">{activePost.caption}</p>
               )}
-              <div className="flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center justify-between gap-2 text-xs flex-wrap">
                 <a
                   href={activePost.url}
                   target="_blank"
@@ -512,13 +617,25 @@ export const PublicVideoFeedScreen: React.FC<PublicVideoFeedScreenProps> = ({
                   <span>मूल ऐप में खोलें</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
-                <button
-                  onClick={(e) => handleShare(activePost, e)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-lg transition-colors cursor-pointer"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  <span>शेयर करें</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {canManageVideos && onDeleteVideoPost && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleConfirmDeleteVideo(activePost, e)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>डिलीट करें</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={(e) => handleShare(activePost, e)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>शेयर करें</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

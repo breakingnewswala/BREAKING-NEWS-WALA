@@ -151,7 +151,7 @@ export const AdminVideoManagerModal: React.FC<AdminVideoManagerModalProps> = ({
       aspectRatio,
       url: urlInput.trim(),
       embedUrl: parsed.embedUrl,
-      thumbnailUrl: thumbnailUrl.trim() || undefined,
+      thumbnailUrl: thumbnailUrl.trim() || parsed.autoThumbnailUrl || undefined,
       category: category.trim(),
       districtId: district ? `dist-${district.toLowerCase()}` : undefined,
       displayOrder: isFeaturedVideo ? 0 : Number(displayOrder) || 1,

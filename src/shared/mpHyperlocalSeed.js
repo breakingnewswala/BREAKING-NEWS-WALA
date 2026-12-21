@@ -100,7 +100,7 @@ export const MP_55_DISTRICTS = [
 export const MP_SEED_REPORTERS = [
   {
     id: 'rep-active',
-    name: 'राजेश पटेल',
+    name: 'न्यूज़ रूम डैशबोर्ड',
     email: 'rajesh.patel@breakingnewswala.com',
     phone: '+91 98260 12345',
     role: 'trusted_reporter',

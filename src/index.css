@@ -66,9 +66,21 @@
 .animate-bnw-marquee-ltr {
   display: flex;
   width: max-content;
-  animation: bnw-marquee-ltr 38s linear infinite;
+  animation: bnw-marquee-ltr 90s linear infinite;
 }
 
-.animate-bnw-marquee-ltr:hover {
+.animate-bnw-marquee-ltr:hover,
+.animate-bnw-marquee-ltr:active {
+  animation-play-state: paused;
+}
+
+.animate-bnw-slow-scroll {
+  display: flex;
+  width: max-content;
+  animation: bnw-marquee-ltr 65s linear infinite;
+}
+
+.animate-bnw-slow-scroll:hover,
+.animate-bnw-slow-scroll:active {
   animation-play-state: paused;
 }
